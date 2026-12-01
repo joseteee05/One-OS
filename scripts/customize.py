@@ -28,7 +28,9 @@ for alias,name,candidates in [
  ('one-files','One Files',['org.kde.dolphin.desktop']),
  ('one-browser','One Browser',['firefox-esr.desktop','firefox.desktop','chromium.desktop']),
  ('one-settings','One Settings',['systemsettings.desktop','org.kde.systemsettings.desktop']),
- ('one-store','One Store',['org.kde.discover.desktop'])]:
+ ('one-store','One Store',['org.kde.discover.desktop']),
+ ('one-notes','One Notes',['org.kde.kate.desktop','org.kde.kwrite.desktop']),
+ ('one-calendar','One Calendar',['org.kde.korganizer.desktop','org.kde.merkuro.calendar.desktop'])]:
  src=next((apps/x for x in candidates if (apps/x).is_file()),None)
  if src is None:
   print('WARNING: launcher not found:',alias); continue
@@ -40,6 +42,8 @@ for alias,name,candidates in [
 # KDE Plasma 5/6: find existing shell and global-theme layouts.
 layouts = [p('/usr/share/plasma/shells/org.kde.plasma.desktop/contents/layout.js')]
 layouts += [p('/usr/share/plasma/look-and-feel') / theme / 'contents/layouts/org.kde.plasma.desktop-layout.js' for theme in ('org.debian.desktop', 'org.kde.breeze.desktop', 'org.kde.breezedark.desktop', 'org.kde.breezetwilight.desktop')]
+layouts += sorted(p('/usr/share/plasma/look-and-feel').glob('*/contents/layouts/org.kde.plasma.desktop-layout.js'))
+layouts = list(dict.fromkeys(layouts))
 updated = 0
 for layout in layouts:
  if not layout.is_file() or layout.is_symlink():
@@ -51,6 +55,27 @@ for layout in layouts:
  updated += 1
 if not updated:
  print('WARNING: No supported Plasma layout found; retaining upstream desktop.')
+# Ship a KDE color scheme and session defaults without replacing the compositor.
+copy(brand/'OneSilver.colors','/usr/share/color-schemes/OneSilver.colors')
+put('/etc/xdg/kdeglobals.d/60-oneos.conf','[General]\nColorScheme=OneSilver\n[Icons]\nTheme=breeze\n')
+# KConfig reads system defaults from /etc/xdg; preserve existing unrelated keys.
+def merge_defaults(name,groups):
+ import configparser
+ target=p(name)
+ if target.is_symlink(): return
+ c=configparser.ConfigParser(interpolation=None,strict=False)
+ c.optionxform=str
+ if target.is_file():
+  try: c.read(target)
+  except configparser.Error:
+   print('WARNING: cannot merge',name); return
+ for section,values in groups.items():
+  if not c.has_section(section): c.add_section(section)
+  for key,val in values.items(): c.set(section,key,val)
+ target.parent.mkdir(parents=True,exist_ok=True)
+ with target.open('w') as stream: c.write(stream,space_around_delimiters=False)
+merge_defaults('/etc/xdg/kdeglobals',{'General':{'ColorScheme':'OneSilver'},'Icons':{'Theme':'breeze'}})
+merge_defaults('/etc/xdg/kwinrc',{'Plugins':{'blurEnabled':'true','contrastEnabled':'true'},'org.kde.kdecoration2':{'ButtonsOnLeft':'XIA','ButtonsOnRight':'','BorderSize':'None'}})
 # Default configuration; avoid hard disabling users' chosen themes or capabilities.
 put('/etc/xdg/oneosrc','[General]\nVersion=1.0\nChannel=Developer Preview\n')
 # Add a native About application with live OS/kernel data. No external service.

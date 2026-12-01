@@ -1,28 +1,30 @@
-// One UI: native KDE Plasma widgets, no HTML desktop.
+// One UI Silver Glass — Plasma 6 native layout.
 var wallpaper = "file:///usr/share/wallpapers/OneOS/contents/images/3840x2160.svg";
 for (var d of desktops()) {
     d.wallpaperPlugin = "org.kde.image";
     d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
     d.writeConfig("Image", wallpaper);
 }
+function widget(panel,id){try{return panel.addWidget(id);}catch(e){print("One UI: "+id+" "+e);return null;}}
 var top = new Panel;
 top.location = "top";
-top.height = 34;
+top.height = 36;
 top.lengthMode = "fill";
-var menu = top.addWidget("org.kde.plasma.kickoff");
-menu.currentConfigGroup = ["General"];
-menu.writeConfig("icon", "oneos");
-top.addWidget("org.kde.plasma.appmenu");
-top.addWidget("org.kde.plasma.panelspacer");
-top.addWidget("org.kde.plasma.systemtray");
-top.addWidget("org.kde.plasma.digitalclock");
+top.floating = true;
+var menu = widget(top,"org.kde.plasma.kickoff");
+if(menu){menu.currentConfigGroup=["General"];menu.writeConfig("icon","oneos");}
+widget(top,"org.kde.plasma.appmenu");
+widget(top,"org.kde.plasma.panelspacer");
+widget(top,"org.kde.plasma.systemtray");
+widget(top,"org.kde.plasma.digitalclock");
 var dock = new Panel;
 dock.location = "bottom";
-dock.height = 58;
+dock.height = 72;
 dock.alignment = "center";
 dock.lengthMode = "fit";
+dock.floating = true;
 dock.hiding = "dodgewindows";
-var tasks = dock.addWidget("org.kde.plasma.icontasks");
-tasks.currentConfigGroup = ["General"];
-tasks.writeConfig("launchers", ["applications:one-files.desktop", "applications:one-browser.desktop", "applications:one-settings.desktop", "applications:one-store.desktop", "applications:org.kde.konsole.desktop"]);
-dock.addWidget("org.kde.plasma.trash");
+widget(dock,"org.kde.plasma.kicker");
+var tasks = widget(dock,"org.kde.plasma.icontasks");
+if(tasks){tasks.currentConfigGroup=["General"];tasks.writeConfig("launchers",["applications:one-files.desktop","applications:one-browser.desktop","applications:one-notes.desktop","applications:one-calendar.desktop","applications:one-store.desktop","applications:one-about.desktop","applications:one-settings.desktop","applications:org.kde.konsole.desktop"]);}
+widget(dock,"org.kde.plasma.trash");
