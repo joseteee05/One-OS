@@ -83,6 +83,22 @@ chroot "$TMP/rootfs" /usr/bin/python3 -m py_compile /usr/local/bin/one-ui
 for mode in files search controls settings about dashboard; do
   chroot "$TMP/rootfs" /usr/bin/env QT_QPA_PLATFORM=offscreen ONEOS_SMOKE_TEST=1 /usr/bin/python3 /usr/local/bin/one-ui "$mode"
 done
+# CI-only serial health probe is inactive on normal boots.
+put_ci="$TMP/rootfs/etc/systemd/system/oneos-ci-probe.service"
+cat > "$put_ci" <<'UNIT'
+[Unit]
+Description=One OS CI graphical session probe
+ConditionKernelCommandLine=oneos-ci
+After=display-manager.service
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/oneos-ci-probe
+[Install]
+WantedBy=graphical.target
+UNIT
+install -m 755 "$HERE/branding/ci-probe.sh" "$TMP/rootfs/usr/local/sbin/oneos-ci-probe"
+mkdir -p "$TMP/rootfs/etc/systemd/system/graphical.target.wants"
+ln -sf ../oneos-ci-probe.service "$TMP/rootfs/etc/systemd/system/graphical.target.wants/oneos-ci-probe.service"
 # Compress preserving xattrs, permissions and filesystem owners.
 mksquashfs "$TMP/rootfs" "$TMP/filesystem.squashfs" -comp xz -noappend -processors "${ONEOS_JOBS:-2}"
 rm -rf -- "$TMP/rootfs"

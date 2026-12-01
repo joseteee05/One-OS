@@ -38,6 +38,23 @@ jobs:
       - name: Verify generated ISO hash
         run: cd dist && sha256sum --check SHA256SUMS.txt
 
+      - name: Install virtual machine test tools
+        run: sudo apt-get install -y qemu-system-x86
+
+      - name: Test live graphical session
+        run: sudo bash tests/boot-smoke.sh dist/OneOS-1.0-x86_64.iso
+
+      - name: Upload boot diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-boot-diagnostics
+          path: |
+            dist/boot-smoke*.log
+            dist/boot-smoke-result.txt
+            dist/qemu.log
+          if-no-files-found: ignore
+
       - name: Upload ISO
         uses: actions/upload-artifact@v4
         with:

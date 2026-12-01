@@ -17,7 +17,11 @@ with tempfile.TemporaryDirectory() as td:
  assert 'One OS 1.0' in (root/'usr/lib/os-release').read_text()
  assert 'Name=One Files' in (app.parent/'one-files.desktop').read_text()
  assert 'Exec=dolphin %U' in (app.parent/'one-files.desktop').read_text()
- assert layout.with_suffix('.js.upstream').read_text()=='// original'
+ assert layout.read_text()=='// original'
+ assert not layout.with_suffix('.js.upstream').exists()
+ assert (root/'usr/share/oneos/layout.js').is_file()
+ assert not (root/'etc/xdg/kwinrc').exists()
+ assert (root/'usr/local/bin/oneos-session-check').is_file()
  assert 'menuentry "One OS"' in grub.read_text() and '/live/vmlinuz boot=live' in grub.read_text()
  squash=p/'filesystem.squashfs'; squash.write_bytes(b'fixture')
  manifest=p/'md5sum.txt'; manifest.write_text('0'*32+'  ./live/filesystem.squashfs\n'+'1'*32+'  ./unchanged\n')

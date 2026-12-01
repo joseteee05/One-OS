@@ -39,43 +39,14 @@ for alias,name,candidates in [
  head=re.sub(r'^Name\[[^\]]+\]=.*\n','',head,flags=re.M)
  head=re.sub(r'^Name=.*$',f'Name={name}',head,count=1,flags=re.M)
  (apps/(alias+'.desktop')).write_text(head+(sep+tail if sep else ''))
-# KDE Plasma 5/6: find existing shell and global-theme layouts.
-layouts = [p('/usr/share/plasma/shells/org.kde.plasma.desktop/contents/layout.js')]
-layouts += [p('/usr/share/plasma/look-and-feel') / theme / 'contents/layouts/org.kde.plasma.desktop-layout.js' for theme in ('org.debian.desktop', 'org.kde.breeze.desktop', 'org.kde.breezedark.desktop', 'org.kde.breezetwilight.desktop')]
-layouts += sorted(p('/usr/share/plasma/look-and-feel').glob('*/contents/layouts/org.kde.plasma.desktop-layout.js'))
-layouts = list(dict.fromkeys(layouts))
-updated = 0
-for layout in layouts:
- if not layout.is_file() or layout.is_symlink():
-  continue
- backup = layout.with_suffix('.js.upstream')
- if not backup.exists(): shutil.copyfile(layout, backup)
- shutil.copyfile(brand/'layout.js', layout)
- print('One UI layout updated:', layout.relative_to(root))
- updated += 1
-if not updated:
- print('WARNING: No supported Plasma layout found; retaining upstream desktop.')
-# Ship a KDE color scheme and session defaults without replacing the compositor.
+# Preserve Debian's original shell, global themes, KWin and session settings.
+# The optional One UI layout is installed separately, never executed during first login.
+copy(brand/'layout.js','/usr/share/oneos/layout.js')
 copy(brand/'OneSilver.colors','/usr/share/color-schemes/OneSilver.colors')
-put('/etc/xdg/kdeglobals.d/60-oneos.conf','[General]\nColorScheme=OneSilver\n[Icons]\nTheme=breeze\n')
-# KConfig reads system defaults from /etc/xdg; preserve existing unrelated keys.
-def merge_defaults(name,groups):
- import configparser
- target=p(name)
- if target.is_symlink(): return
- c=configparser.ConfigParser(interpolation=None,strict=False)
- c.optionxform=str
- if target.is_file():
-  try: c.read(target)
-  except configparser.Error:
-   print('WARNING: cannot merge',name); return
- for section,values in groups.items():
-  if not c.has_section(section): c.add_section(section)
-  for key,val in values.items(): c.set(section,key,val)
- target.parent.mkdir(parents=True,exist_ok=True)
- with target.open('w') as stream: c.write(stream,space_around_delimiters=False)
-merge_defaults('/etc/xdg/kdeglobals',{'General':{'ColorScheme':'OneSilver'},'Icons':{'Theme':'breeze'}})
-merge_defaults('/etc/xdg/kwinrc',{'Plugins':{'blurEnabled':'true','contrastEnabled':'true'},'org.kde.kdecoration2':{'ButtonsOnLeft':'XIA','ButtonsOnRight':'','BorderSize':'None'}})
+# A ready marker is only written in the Live session after Plasma responds over D-Bus.
+copy(brand/'session-check.sh','/usr/local/bin/oneos-session-check')
+p('/usr/local/bin/oneos-session-check').chmod(0o755)
+put('/etc/xdg/autostart/oneos-session-check.desktop','[Desktop Entry]\nType=Application\nName=One OS session check\nExec=/usr/local/bin/oneos-session-check\nOnlyShowIn=KDE;\nNoDisplay=true\n')
 # Default configuration; avoid hard disabling users' chosen themes or capabilities.
 put('/etc/xdg/oneosrc','[General]\nVersion=1.0\nChannel=Developer Preview\n')
 # Add a native About application with live OS/kernel data. No external service.
