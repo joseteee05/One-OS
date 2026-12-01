@@ -95,4 +95,9 @@ for f in apps.glob('*debian*.desktop'):
 raw=grub.read_text()
 raw=re.sub(r'(?m)^(\s*menuentry\s+[\'\"])([^\'\"\n]*)([\'\"])',lambda m:m[1]+m[2].replace('Debian GNU/Linux','One OS').replace('Debian Live','One OS').replace('Debian','One OS')+m[3],raw)
 grub.write_text(raw)
+# Install the native Qt suite only when the image contains its required runtime.
+copy(brand/'one-ui.py','/usr/local/bin/one-ui')
+p('/usr/local/bin/one-ui').chmod(0o755)
+for mode,label,icon in [('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','preferences-system'),('about','Acerca de One OS','oneos'),('dashboard','One Dashboard','oneos')]:
+ put('/usr/share/applications/one-ui-'+mode+'.desktop','[Desktop Entry]\nType=Application\nName='+label+'\nExec=/usr/local/bin/one-ui '+mode+'\nIcon='+icon+'\nCategories=Utility;\nTerminal=false\n')
 print('One OS overlay applied.')

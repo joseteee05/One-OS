@@ -42,6 +42,13 @@ unsquashfs -d "$TMP/rootfs" "$TMP/original.squashfs"
 rm "$TMP/original.squashfs"
 echo '[3/6] Applying One OS branding and desktop configuration'
 python3 "$HERE/scripts/customize.py" "$TMP/rootfs" "$HERE/branding" "$TMP/grub.cfg"
+# Qt bindings are required for One UI. Install Debian packages into extracted root.
+if ! chroot "$TMP/rootfs" /usr/bin/python3 -c 'from PyQt6 import QtWidgets' ; then
+  chroot "$TMP/rootfs" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get update
+  chroot "$TMP/rootfs" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-pyqt6
+  chroot "$TMP/rootfs" apt-get clean
+fi
+chroot "$TMP/rootfs" /usr/bin/python3 -m py_compile /usr/local/bin/one-ui
 # Compress preserving xattrs, permissions and filesystem owners.
 mksquashfs "$TMP/rootfs" "$TMP/filesystem.squashfs" -comp xz -noappend -processors "${ONEOS_JOBS:-2}"
 rm -rf -- "$TMP/rootfs"

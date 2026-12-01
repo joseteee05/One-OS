@@ -1,5 +1,2 @@
-# One UI — Silver Glass preview
-
-Native Plasma panels, silver ribbon wallpaper, original ring icon, KDE color scheme, left-side window controls and enabled blur effects. Real app launchers use installed KDE and browser software. Existing boot chain and Calamares retained.
-
-This is an incremental visual implementation, not a pixel-identical reproduction. The reference screenshots depict additional custom file manager, search, login, control center, browser, widgets and installer interfaces that are not implemented here. No fictional cloud services or hardware are advertised. Plasma runtime, hardware and installation testing remain necessary.
+# One UI Silver Glass
+Native Qt desktop applications: file navigation, folder creation, search of application launchers and home directory, basic calculations, system settings shortcuts, real audio volume, theme switching, calendar and system information. KDE remains the desktop shell. Requires runtime tests. Not yet a pixel-identical implementation; browser, lock screen, installer and full compositor redesign remain upstream or pending.

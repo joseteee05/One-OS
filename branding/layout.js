@@ -26,5 +26,5 @@ dock.floating = true;
 dock.hiding = "dodgewindows";
 widget(dock,"org.kde.plasma.kicker");
 var tasks = widget(dock,"org.kde.plasma.icontasks");
-if(tasks){tasks.currentConfigGroup=["General"];tasks.writeConfig("launchers",["applications:one-files.desktop","applications:one-browser.desktop","applications:one-notes.desktop","applications:one-calendar.desktop","applications:one-store.desktop","applications:one-about.desktop","applications:one-settings.desktop","applications:org.kde.konsole.desktop"]);}
+if(tasks){tasks.currentConfigGroup=["General"];tasks.writeConfig("launchers",["applications:one-ui-dashboard.desktop", "applications:one-ui-files.desktop", "applications:one-ui-search.desktop","applications:one-browser.desktop","applications:one-notes.desktop","applications:one-calendar.desktop","applications:one-store.desktop","applications:one-about.desktop","applications:one-ui-settings.desktop", "applications:one-ui-controls.desktop","applications:org.kde.konsole.desktop"]);}
 widget(dock,"org.kde.plasma.trash");
