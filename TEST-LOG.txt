@@ -1,0 +1,5 @@
+WARNING: launcher not found: one-browser
+WARNING: launcher not found: one-settings
+WARNING: launcher not found: one-store
+One OS overlay applied.
+PASS: shell syntax, Python syntax, SVG XML, branding/manifest fixture checks.

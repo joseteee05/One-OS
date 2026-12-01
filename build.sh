@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+export LC_ALL=C
+umask 022
+HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+[[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || { echo 'Use Linux x86-64.' >&2; exit 1; }
+[[ $EUID == 0 ]] || { echo 'Run: sudo ./build.sh (SquashFS ownership preservation needs root).' >&2; exit 1; }
+for c in curl gpgv xorriso unsquashfs mksquashfs python3 sha512sum sha256sum; do command -v "$c" >/dev/null || { echo "Missing $c; run sudo ./scripts/dependencies.sh" >&2; exit 1; }; done
+WORK=${ONEOS_WORK:-"$HERE/.work"}; OUT="$HERE/dist"
+mkdir -p "$WORK" "$OUT"
+WORK=$(realpath "$WORK"); OUT=$(realpath "$OUT")
+[[ $(df -Pk "$WORK" | awk 'END{print $4}') -ge 31457280 ]] || { echo 'Need at least 30 GiB free in work directory.' >&2; exit 1; }
+TMP=$(mktemp -d "$WORK/build.XXXXXXXX")
+trap 'echo "Work files: $TMP"' EXIT
+BASE=${DEBIAN_LIVE_URL:-https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid}
+fetch(){ curl --fail --location --retry 4 --connect-timeout 30 --proto '=https' --proto-redir '=https' --output "$2" "$1"; }
+echo '[1/6] Authenticating Debian Live KDE release'
+fetch "$BASE/SHA512SUMS" "$TMP/SHA512SUMS"
+fetch "$BASE/SHA512SUMS.sign" "$TMP/SHA512SUMS.sign"
+KEYRING=''
+for k in /usr/share/keyrings/debian-role-keys.pgp /usr/share/keyrings/debian-role-keys.gpg; do [[ ! -s $k ]] || KEYRING=$k; done
+[[ -n $KEYRING ]] || { echo 'Debian role keyring not found; install debian-keyring.' >&2; exit 1; }
+gpgv --keyring "$KEYRING" --status-fd 1 "$TMP/SHA512SUMS.sign" "$TMP/SHA512SUMS" > "$TMP/signature.status"
+# Accept only Debian CD release signing keys documented by Debian.
+awk '$2=="VALIDSIG" && ($3=="DF9B9C49EAA9298432589D76DA87E80D6294BE9B" || $NF=="DF9B9C49EAA9298432589D76DA87E80D6294BE9B" || $3=="10460DAD76165AD81FBC0CE9988021A964E6EA7D" || $NF=="10460DAD76165AD81FBC0CE9988021A964E6EA7D") {ok=1} END{exit !ok}' "$TMP/signature.status" || { echo 'Unexpected Debian signing key.' >&2; exit 1; }
+ISO_NAME=$(python3 - "$TMP/SHA512SUMS" <<'PY'
+import re,sys
+matches=[]
+for line in open(sys.argv[1]):
+ m=re.fullmatch(r'([0-9a-fA-F]{128})\s+\*?(debian-live-13\.\d+\.\d+-amd64-kde\.iso)\s*',line)
+ if m: matches.append(m.group(2))
+if len(matches)!=1: raise SystemExit('Expected exactly one Debian 13 KDE image')
+print(matches[0])
+PY
+)
+ISO="$WORK/$ISO_NAME"
+if [[ ! -f $ISO ]]; then fetch "$BASE/$ISO_NAME" "$ISO.part"; mv "$ISO.part" "$ISO"; fi
+( cd "$WORK"; awk -v f="$ISO_NAME" '$2==f || $2=="*"f {print}' "$TMP/SHA512SUMS" | sha512sum --check --strict - )
+echo '[2/6] Extracting Live filesystem and metadata'
+xorriso -indev "$ISO" -osirrox on -extract /live/filesystem.squashfs "$TMP/original.squashfs" -extract /md5sum.txt "$TMP/md5sum.txt" -extract /boot/grub/grub.cfg "$TMP/grub.cfg"
+unsquashfs -d "$TMP/rootfs" "$TMP/original.squashfs"
+rm "$TMP/original.squashfs"
+echo '[3/6] Applying One OS branding and desktop configuration'
+python3 "$HERE/scripts/customize.py" "$TMP/rootfs" "$HERE/branding" "$TMP/grub.cfg"
+# Compress preserving xattrs, permissions and filesystem owners.
+mksquashfs "$TMP/rootfs" "$TMP/filesystem.squashfs" -comp xz -noappend -processors "${ONEOS_JOBS:-2}"
+rm -rf -- "$TMP/rootfs"
+# Update only modified entries in Debian's media-integrity manifest.
+python3 "$HERE/scripts/manifest.py" "$TMP/md5sum.txt" "$TMP/filesystem.squashfs" "$TMP/grub.cfg"
+echo '[4/6] Repacking the official hybrid boot layout'
+FINAL="$OUT/OneOS-1.0-x86_64.iso"; PART="$OUT/.OneOS-1.0-x86_64.iso.partial"
+[[ ! -e $PART ]] || { echo "Remove old partial output: $PART" >&2; exit 1; }
+xorriso -abort_on FAILURE -indev "$ISO" -outdev "$PART" \
+ -map "$TMP/filesystem.squashfs" /live/filesystem.squashfs \
+ -map "$TMP/grub.cfg" /boot/grub/grub.cfg \
+ -map "$TMP/md5sum.txt" /md5sum.txt \
+ -boot_image any replay -commit -end
+echo '[5/6] Inspecting boot records and ISO filesystem'
+xorriso -indev "$PART" -report_el_torito plain -report_system_area plain > "$TMP/boot-layout.txt" 2>&1
+cat "$TMP/boot-layout.txt"
+grep -Eq 'El Torito boot img.*BIOS' "$TMP/boot-layout.txt"
+grep -Eq 'El Torito boot img.*UEFI' "$TMP/boot-layout.txt"
+xorriso -indev "$PART" -ls /live/filesystem.squashfs /boot/grub/grub.cfg
+mv -f "$PART" "$FINAL"
+echo '[6/6] Generating hashes and build provenance'
+( cd "$OUT"; sha256sum OneOS-1.0-x86_64.iso > SHA256SUMS.txt )
+cp "$TMP/boot-layout.txt" "$OUT/boot-layout.txt"
+cp "$TMP/SHA512SUMS" "$TMP/SHA512SUMS.sign" "$TMP/signature.status" "$OUT/"
+printf 'Base: %s\nURL: %s\nBuild UTC: %s\nBoot records: inspected (BIOS and UEFI); boot and install not tested by this script.\n' "$ISO_NAME" "$BASE" "$(date -u +%FT%TZ)" > "$OUT/BUILD-REPORT.txt"
+rm -rf -- "$TMP"
+echo "ISO created: $FINAL"
+echo 'IMPORTANT: image still requires actual boot and installation tests before use on physical hardware.'
