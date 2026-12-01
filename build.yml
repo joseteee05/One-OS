@@ -1,1 +1,40 @@
+name: Build One OS ISO
 
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          df -h
+
+      - name: Install build tools
+        run: sudo bash scripts/dependencies.sh
+
+      - name: Test build scripts
+        run: bash tests/check.sh
+
+      - name: Build One OS ISO
+        run: sudo env ONEOS_JOBS=4 bash build.sh
+
+      - name: Verify generated ISO hash
+        run: cd dist && sha256sum --check SHA256SUMS.txt
+
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-1.0-x86_64
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
