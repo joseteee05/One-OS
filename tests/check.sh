@@ -6,6 +6,8 @@ python3 - <<'PY'
 import ast,pathlib,subprocess,tempfile,hashlib,xml.etree.ElementTree as ET
 for p in pathlib.Path('scripts').glob('*.py'): ast.parse(p.read_text())
 ast.parse(pathlib.Path('branding/one-ui.py').read_text())
+ast.parse(pathlib.Path('branding/one-shell.py').read_text())
+ET.parse('branding/openbox.xml')
 for p in pathlib.Path('branding').glob('*.svg'): ET.parse(p)
 with tempfile.TemporaryDirectory() as td:
  p=pathlib.Path(td); root=p/'root'; (root/'usr/lib').mkdir(parents=True); (root/'usr/lib/os-release').write_text('NAME="Debian"\nID=debian\nVERSION_ID="13"\nPRETTY_NAME="Debian"\n')

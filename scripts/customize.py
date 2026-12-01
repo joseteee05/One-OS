@@ -71,4 +71,11 @@ copy(brand/'one-ui.py','/usr/local/bin/one-ui')
 p('/usr/local/bin/one-ui').chmod(0o755)
 for mode,label,icon in [('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','preferences-system'),('about','Acerca de One OS','oneos'),('dashboard','One Dashboard','oneos')]:
  put('/usr/share/applications/one-ui-'+mode+'.desktop','[Desktop Entry]\nType=Application\nName='+label+'\nExec=/usr/local/bin/one-ui '+mode+'\nIcon='+icon+'\nCategories=Utility;\nTerminal=false\n')
+# Independent One Shell X11 session, selected by default in SDDM.
+for filename,target in [('one-shell.py','/usr/local/bin/one-shell'),('one-session.sh','/usr/local/bin/one-session'),('openbox.xml','/usr/share/oneos/openbox.xml')]:
+ copy(brand/filename,target)
+ if target.startswith('/usr/local/bin/'):p(target).chmod(0o755)
+put('/usr/share/xsessions/oneos.desktop','[Desktop Entry]\nName=One OS (Silver Glass)\nComment=One Shell native desktop\nExec=/usr/local/bin/one-session\nTryExec=/usr/local/bin/one-session\nType=Application\nDesktopNames=OneOS\n')
+# Do not auto-login installed systems. Override only the default session selection.
+put('/etc/sddm.conf.d/99-oneos-session.conf','[Autologin]\nSession=oneos.desktop\n[Users]\nRememberLastSession=true\n')
 print('One OS overlay applied.')

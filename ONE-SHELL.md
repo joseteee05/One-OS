@@ -1,0 +1,2 @@
+# One Shell
+Independent native Qt desktop using Openbox on X11. Provides a silver wallpaper, top bar, dock, local dashboard, menus and launchers. KDE is retained as recovery. This is a first implementation, not a finished recreation: exact glass refraction, custom browser, login, installer, notifications, window overview and complete widget integration remain incomplete. CI must confirm Live session readiness before publishing; installed boot is not tested.
