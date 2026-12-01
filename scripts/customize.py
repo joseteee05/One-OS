@@ -37,14 +37,20 @@ for alias,name,candidates in [
  head=re.sub(r'^Name\[[^\]]+\]=.*\n','',head,flags=re.M)
  head=re.sub(r'^Name=.*$',f'Name={name}',head,count=1,flags=re.M)
  (apps/(alias+'.desktop')).write_text(head+(sep+tail if sep else ''))
-# KDE initial shell layout; preserve original for audit / restoration.
-layout=p('/usr/share/plasma/shells/org.kde.plasma.desktop/contents/layout.js')
-if not layout.is_file(): raise SystemExit('Plasma default layout missing; base image changed')
-shutil.copyfile(layout,layout.with_suffix('.js.upstream'))
-shutil.copyfile(brand/'layout.js',layout)
-# A custom look-and-feel layout may take precedence; install it in the stock Breeze package too.
-for l in p('/usr/share/plasma/look-and-feel').glob('org.kde.breeze.desktop/contents/layouts/org.kde.plasma.desktop-layout.js'):
- shutil.copyfile(l,l.with_suffix('.js.upstream')); shutil.copyfile(brand/'layout.js',l)
+# KDE Plasma 5/6: find existing shell and global-theme layouts.
+layouts = [p('/usr/share/plasma/shells/org.kde.plasma.desktop/contents/layout.js')]
+layouts += [p('/usr/share/plasma/look-and-feel') / theme / 'contents/layouts/org.kde.plasma.desktop-layout.js' for theme in ('org.debian.desktop', 'org.kde.breeze.desktop', 'org.kde.breezedark.desktop', 'org.kde.breezetwilight.desktop')]
+updated = 0
+for layout in layouts:
+ if not layout.is_file() or layout.is_symlink():
+  continue
+ backup = layout.with_suffix('.js.upstream')
+ if not backup.exists(): shutil.copyfile(layout, backup)
+ shutil.copyfile(brand/'layout.js', layout)
+ print('One UI layout updated:', layout.relative_to(root))
+ updated += 1
+if not updated:
+ print('WARNING: No supported Plasma layout found; retaining upstream desktop.')
 # Default configuration; avoid hard disabling users' chosen themes or capabilities.
 put('/etc/xdg/oneosrc','[General]\nVersion=1.0\nChannel=Developer Preview\n')
 # Add a native About application with live OS/kernel data. No external service.
