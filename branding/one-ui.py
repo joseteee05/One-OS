@@ -52,7 +52,7 @@ class Files(Window):
   self.places=[home,home/'Desktop',home/'Documents',home/'Downloads',home/'Pictures',home/'Music',home/'Videos',P('/media'),P('/mnt')]
   for p in self.places:sidebar.addItem(p.name if p!=home else 'Home')
   sidebar.currentRowChanged.connect(lambda i:self.go(self.places[i]) if i>=0 else None)
-  self.model=W.QFileSystemModel();self.model.setRootPath(str(home))
+  self.model=(getattr(G,'QFileSystemModel',None) or W.QFileSystemModel)();self.model.setRootPath(str(home))
   self.view=W.QTreeView();self.view.setModel(self.model);self.view.setSortingEnabled(True);self.view.setColumnWidth(0,320);split.addWidget(self.view)
   self.info=W.QLabel('Select a file');self.info.setWordWrap(True);self.info.setMinimumWidth(170);split.addWidget(self.info);split.setSizes([170,700,220])
   self.view.doubleClicked.connect(self.activate);self.view.clicked.connect(self.inspect);self.go(home)
@@ -138,4 +138,5 @@ class Dashboard(Window):
 mode=sys.argv[1] if len(sys.argv)>1 else 'dashboard'
 win={'files':Files,'search':Search,'controls':Controls,'settings':Settings,'about':About,'dashboard':Dashboard}.get(mode,Dashboard)()
 win.show()
+if os.environ.get('ONEOS_SMOKE_TEST') == '1': C.QTimer.singleShot(200, app.quit)
 sys.exit(app.exec() if hasattr(app,'exec') else app.exec_())

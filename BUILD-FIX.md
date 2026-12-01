@@ -1,0 +1,2 @@
+# One UI Silver Glass — build repair
+Build 5 failed because the extracted Live root used an unavailable file:/run/live/medium APT source and had no working resolver. The builder now uses temporary signed Debian HTTPS sources, copies the host resolver during package installation, mounts required pseudo-filesystems, restores original configuration and executes six Qt offscreen smoke tests. This is not a full hardware or visual validation.

@@ -42,13 +42,47 @@ unsquashfs -d "$TMP/rootfs" "$TMP/original.squashfs"
 rm "$TMP/original.squashfs"
 echo '[3/6] Applying One OS branding and desktop configuration'
 python3 "$HERE/scripts/customize.py" "$TMP/rootfs" "$HERE/branding" "$TMP/grub.cfg"
-# Qt bindings are required for One UI. Install Debian packages into extracted root.
+# Install Qt in the extracted Debian root with temporary, signed network sources.
+# Keep the original Live APT configuration and resolver unchanged in the output.
 if ! chroot "$TMP/rootfs" /usr/bin/python3 -c 'from PyQt6 import QtWidgets' ; then
-  chroot "$TMP/rootfs" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get update
-  chroot "$TMP/rootfs" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-pyqt6
-  chroot "$TMP/rootfs" apt-get clean
+  (
+    ROOT="$TMP/rootfs"
+    RESOLVER="$TMP/resolv.conf.upstream"
+    POLICY="$TMP/policy-rc.d.upstream"
+    [[ -e "$ROOT/etc/resolv.conf" || -L "$ROOT/etc/resolv.conf" ]] && cp -a "$ROOT/etc/resolv.conf" "$RESOLVER"
+    [[ -e "$ROOT/usr/sbin/policy-rc.d" || -L "$ROOT/usr/sbin/policy-rc.d" ]] && cp -a "$ROOT/usr/sbin/policy-rc.d" "$POLICY"
+    cleanup_apt() {
+      rm -f "$ROOT/etc/resolv.conf" "$ROOT/usr/sbin/policy-rc.d" "$ROOT/etc/apt/oneos-build.list"
+      if [[ -e "$RESOLVER" || -L "$RESOLVER" ]]; then cp -a "$RESOLVER" "$ROOT/etc/resolv.conf"; fi
+      if [[ -e "$POLICY" || -L "$POLICY" ]]; then cp -a "$POLICY" "$ROOT/usr/sbin/policy-rc.d"; fi
+      umount "$ROOT/dev/pts" 2>/dev/null || true
+      umount "$ROOT/dev" 2>/dev/null || true
+      umount "$ROOT/proc" 2>/dev/null || true
+      umount "$ROOT/sys" 2>/dev/null || true
+    }
+    trap cleanup_apt EXIT
+    rm -f "$ROOT/etc/resolv.conf" "$ROOT/usr/sbin/policy-rc.d"
+    cp -L /etc/resolv.conf "$ROOT/etc/resolv.conf"
+    printf '#!/bin/sh\nexit 101\n' > "$ROOT/usr/sbin/policy-rc.d"
+    chmod 755 "$ROOT/usr/sbin/policy-rc.d"
+    mkdir -p "$ROOT/dev/pts" "$ROOT/proc" "$ROOT/sys"
+    mount --bind /dev "$ROOT/dev"
+    mount --bind /dev/pts "$ROOT/dev/pts"
+    mount -t proc proc "$ROOT/proc"
+    mount --bind /sys "$ROOT/sys"
+    printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie main' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian-security trixie-security main' > "$ROOT/etc/apt/oneos-build.list"
+    apt_opts=(-o Dir::Etc::sourcelist=/etc/apt/oneos-build.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 -o APT::Update::Error-Mode=any)
+    chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" update
+    chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6
+    chroot "$ROOT" apt-get clean
+  )
 fi
+chroot "$TMP/rootfs" /usr/bin/python3 -c 'from PyQt6 import QtWidgets'
 chroot "$TMP/rootfs" /usr/bin/python3 -m py_compile /usr/local/bin/one-ui
+# Smoke test the actual Qt windows offscreen, not just Python syntax.
+for mode in files search controls settings about dashboard; do
+  chroot "$TMP/rootfs" /usr/bin/env QT_QPA_PLATFORM=offscreen ONEOS_SMOKE_TEST=1 /usr/bin/python3 /usr/local/bin/one-ui "$mode"
+done
 # Compress preserving xattrs, permissions and filesystem owners.
 mksquashfs "$TMP/rootfs" "$TMP/filesystem.squashfs" -comp xz -noappend -processors "${ONEOS_JOBS:-2}"
 rm -rf -- "$TMP/rootfs"
