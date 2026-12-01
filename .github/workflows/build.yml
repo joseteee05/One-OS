@@ -2,6 +2,14 @@ name: Build One OS ISO
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'build.sh'
+      - 'scripts/**'
+      - 'branding/**'
+      - 'tests/**'
 
 permissions:
   contents: read
