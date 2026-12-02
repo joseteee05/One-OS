@@ -1,0 +1,49 @@
+name: Validate installed One OS
+
+on:
+  push:
+    branches: [validation/beta-4-install]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare VM tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils xorriso tesseract-ocr python3-pil
+      - name: Wait for the Beta 4 ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 36); do
+            result=$(gh run view 46985062789 --json status,conclusion --jq 'if .status == "completed" then .conclusion else "running" end')
+            if [[ "$result" == success ]]; then exit 0; fi
+            if [[ "$result" != running ]]; then echo "ISO build failed with $result"; exit 1; fi
+            sleep 25
+          done
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 46985062789
+          github-token: ${{ github.token }}
+          name: OneOS-1.0-beta4-x86_64
+          path: image/
+      - name: Validate ISO and install with Calamares in QEMU
+        run: |
+          ( cd image && sha256sum --check SHA256SUMS.txt )
+          sudo /usr/bin/python3 tests/install-in-qemu.py image/OneOS-1.0-beta4-x86_64.iso
+      - name: Upload installation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-installed-disk-evidence
+          path: evidence/
+          if-no-files-found: ignore
