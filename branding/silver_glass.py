@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from PyQt6 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets, sip
 
 WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'
 
@@ -19,26 +19,47 @@ def build_label():
 
 
 def run_command(owner, command, callback, timeout=1500, *, input_data=None):
-    """Deliver command output and success on Qt's event loop."""
-    process = QtCore.QProcess(owner)
+    """Deliver command output while its owner and the application are alive."""
+    app = QtCore.QCoreApplication.instance()
+    process = QtCore.QProcess(app)
     environment = QtCore.QProcessEnvironment.systemEnvironment()
     environment.insert('LC_ALL', 'C.UTF-8')
     process.setProcessEnvironment(environment)
     timer = QtCore.QTimer(process)
     timer.setSingleShot(True)
     timer.timeout.connect(process.kill)
+    finished = False
+
+    def cleanup():
+        nonlocal finished
+        finished = True
+        timer.stop()
+        for connection in lifecycle:
+            QtCore.QObject.disconnect(connection)
 
     def finish(success):
-        timer.stop()
+        if finished or sip.isdeleted(process):
+            return
+        cleanup()
         stream = process.readAllStandardOutput() if success else process.readAllStandardError()
-        text = bytes(stream).decode(errors='replace').strip()
+        output = bytes(stream).decode(errors='replace').strip()
         process.deleteLater()
-        callback(text, success)
+        callback(output, success)
+
+    def cancel():
+        if finished or sip.isdeleted(process):
+            return
+        cleanup()
+        if process.state() != QtCore.QProcess.ProcessState.NotRunning:
+            process.kill()
+            process.waitForFinished(1000)
+        process.deleteLater()
 
     def on_error(error):
         if error == QtCore.QProcess.ProcessError.FailedToStart:
             finish(False)
 
+    lifecycle = (owner.destroyed.connect(cancel), app.aboutToQuit.connect(cancel))
     process.finished.connect(lambda code, status: finish(code == 0 and status == QtCore.QProcess.ExitStatus.NormalExit))
     process.errorOccurred.connect(on_error)
     if input_data is not None:

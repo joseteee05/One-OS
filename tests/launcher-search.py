@@ -60,6 +60,12 @@ with tempfile.TemporaryDirectory() as directory:
     )
     (root / 'Northstar Document.txt').touch()
     ui = load_ui()
+    dialog = ui.W.QWidget()
+    callbacks = []
+    ui.run_command(dialog, ('sleep', '10'), lambda *args: callbacks.append(args))
+    dialog.deleteLater()
+    QTest.qWait(100)
+    assert not callbacks, 'A command callback ran after its widget was destroyed'
     from one_network import NetworkPanel, parse_scan
     wifi_scan = '\n'.join((
         r':Office\:5G:11\:22\:33\:44\:55\:66:92:WPA2',

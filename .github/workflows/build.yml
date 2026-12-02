@@ -131,7 +131,8 @@ jobs:
           test "${#parts[@]}" -eq 3
           cat "${parts[@]}" | sha256sum | awk '{print $1}' | diff - <(cut -d' ' -f1 dist/SHA256SUMS.txt)
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title 'One OS Native 1.0 Build 05'               --notes-file docs/BUILD-05-DOWNLOAD.md --draft --prerelease
+            gh release create "$TAG" --target "$GITHUB_SHA" --title 'One OS Native 1.0 Build 05' \
+              --notes-file docs/BUILD-05-DOWNLOAD.md --draft --prerelease
           fi
           gh release upload "$TAG" "${parts[@]}" dist/SHA256SUMS.txt dist/BUILD-REPORT.txt dist/PACKAGES.tsv --clobber
           gh release edit "$TAG" --draft=false
