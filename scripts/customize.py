@@ -78,4 +78,14 @@ for filename,target in [('one-shell.py','/usr/local/bin/one-shell'),('one-sessio
 put('/usr/share/xsessions/oneos.desktop','[Desktop Entry]\nName=One OS (Silver Glass)\nComment=One Shell native desktop\nExec=/usr/local/bin/one-session\nTryExec=/usr/local/bin/one-session\nType=Application\nDesktopNames=OneOS\n')
 # Do not auto-login installed systems. Override only the default session selection.
 put('/etc/sddm.conf.d/99-oneos-session.conf','[Autologin]\nSession=oneos.desktop\n[Users]\nRememberLastSession=true\n')
+# Force the One OS session only after Live configuration has generated its login.
+# Installed systems keep normal password authentication and the KDE recovery choice.
+copy(brand/'live-session.py','/usr/local/sbin/oneos-live-session')
+p('/usr/local/sbin/oneos-live-session').chmod(0o755)
+put('/etc/systemd/system/oneos-live-session.service','[Unit]\nDescription=Select One OS desktop in Live mode\nConditionKernelCommandLine=boot=live\nAfter=live-config.service\nBefore=sddm.service display-manager.service\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/oneos-live-session\nRemainAfterExit=yes\n[Install]\nWantedBy=graphical.target\n')
+# Explicit dependency prevents SDDM racing the Live session configuration.
+put('/etc/systemd/system/sddm.service.d/oneos-live.conf','[Unit]\nWants=oneos-live-session.service\nAfter=oneos-live-session.service\n')
+wants=p('/etc/systemd/system/graphical.target.wants/oneos-live-session.service')
+wants.parent.mkdir(parents=True,exist_ok=True)
+if not wants.is_symlink(): wants.symlink_to('../oneos-live-session.service')
 print('One OS overlay applied.')

@@ -1,0 +1,2 @@
+# Build 8 diagnosis
+Serial output confirmed kernel, live-config, system services and SDDM startup, then ONEOS_SHELL_TIMEOUT. Exact cause was not observable in that log. Build 9 selects One OS after live-config, preserves installed authentication, uses virtio VGA without nomodeset in QEMU, verifies mapped named shell windows and emits display/session logs on timeout. No release without passing readiness. This is not a full visual or installed-system validation.

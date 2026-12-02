@@ -41,8 +41,8 @@ class Panel(W.QWidget):
 def card(parent,title,subtitle):
  f=W.QFrame();f.setObjectName('glass');v=W.QVBoxLayout(f);v.setContentsMargins(16,12,16,12)
  h=W.QLabel(title);h.setObjectName('big');v.addWidget(h);s=W.QLabel(subtitle);s.setWordWrap(True);v.addWidget(s);parent.addWidget(f);return v
-desktop=Desktop()
-top=Panel();t=W.QHBoxLayout(top.frame);t.setContentsMargins(16,3,16,3);t.setSpacing(6)
+desktop=Desktop();desktop.setWindowTitle('One Shell Desktop')
+top=Panel();top.setWindowTitle('One Shell Top Bar');t=W.QHBoxLayout(top.frame);t.setContentsMargins(16,3,16,3);t.setSpacing(6)
 menu=W.QMenu(top)
 for name,fn in [('About One OS',lambda:native('about')),('One Settings',lambda:native('settings')),('Install One OS',lambda:run('calamares')),('Lock session',lambda:run('loginctl','lock-session')),('Log out',app.quit)]:
  a=menu.addAction(name);a.triggered.connect(fn)
@@ -50,7 +50,7 @@ brand=button('iOne',lambda:None);brand.setMenu(menu);t.addWidget(brand)
 for label,fn in [('One OS',lambda:native('about')),('Files',lambda:native('files')),('Search',lambda:native('search')),('Window',lambda:run('wmctrl','-k','on'))]:t.addWidget(button(label,fn))
 t.addStretch();t.addWidget(button('⌕',lambda:native('search')));t.addWidget(button('Controls',lambda:native('controls'),'preferences-system'));t.addWidget(button('◐',lambda:toggle()))
 clock=W.QLabel();t.addWidget(clock)
-dock=Panel();d=W.QHBoxLayout(dock.frame);d.setContentsMargins(12,9,12,9);d.setSpacing(10)
+dock=Panel();dock.setWindowTitle('One Shell Dock');d=W.QHBoxLayout(dock.frame);d.setContentsMargins(12,9,12,9);d.setSpacing(10)
 for label,ic,fn in [('Apps','view-grid',lambda:native('search')),('Files','system-file-manager',lambda:native('files')),('Web','internet-web-browser',launch_browser),('Notes','accessories-text-editor',lambda:run('kate')),('Calendar','office-calendar',lambda:native('dashboard')),('Photos','image-x-generic',lambda:run('gwenview')),('Music','multimedia-player',lambda:run('vlc')),('One OS','oneos',lambda:native('about')),('Settings','preferences-system',lambda:native('settings')),('Terminal','utilities-terminal',lambda:run('konsole'))]:
  b=button('',fn,ic);b.setToolTip(label);b.setAccessibleName(label);b.setFixedSize(52,52);b.setIconSize(C.QSize(32,32));d.addWidget(b)
 widgets=Panel(False);v=W.QVBoxLayout(widgets.frame);v.setContentsMargins(10,10,10,10);v.setSpacing(12)
@@ -74,8 +74,9 @@ app.primaryScreen().geometryChanged.connect(lambda _:place())
 timer=C.QTimer();timer.timeout.connect(tick);timer.start(1000);tick()
 def ready():
  if 'oneos-ci' in P('/proc/cmdline').read_text().split():
-  if desktop.isVisible() and top.isVisible() and dock.isVisible() and output('wmctrl','-m'):
+  tree=output('xwininfo','-root','-tree')
+  if desktop.isVisible() and top.isVisible() and dock.isVisible() and output('wmctrl','-m') and all(name in tree for name in ('One Shell Desktop','One Shell Top Bar','One Shell Dock')):
    (P.home()/'.oneos-shell-ready').touch()
-C.QTimer.singleShot(3000,ready)
+health_timer=C.QTimer();health_timer.timeout.connect(ready);health_timer.start(3000)
 if os.environ.get('ONEOS_SMOKE_TEST')=='1':C.QTimer.singleShot(300,app.quit)
 sys.exit(app.exec())

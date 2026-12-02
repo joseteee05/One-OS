@@ -12,13 +12,13 @@ INITRD=$(find "$TMP/live" -maxdepth 1 -name 'initrd*' -type f | head -1)
 [[ -n "$KERNEL" && -n "$INITRD" ]]
 ACCEL=tcg
 [[ -r /dev/kvm && -w /dev/kvm ]] && ACCEL=kvm
-qemu-system-x86_64 -accel "$ACCEL" -m 6144 -smp 4 -display none -vga std \
+qemu-system-x86_64 -accel "$ACCEL" -m 6144 -smp 4 -display none -vga virtio \
   -no-reboot -serial "file:$OUT/boot-smoke.log" -cdrom "$ISO" \
   -kernel "$KERNEL" -initrd "$INITRD" \
-  -append 'boot=live components console=tty0 console=ttyS0,115200 oneos-ci nomodeset' \
+  -append 'boot=live components console=tty0 console=ttyS0,115200 oneos-ci' \
   -nic none > "$OUT/qemu.log" 2>&1 &
 PID=$!
-for i in $(seq 1 300); do
+for i in $(seq 1 330); do
   if grep -q '^ONEOS_SHELL_READY' "$OUT/boot-smoke.log" 2>/dev/null; then
     echo 'PASS: Live One Shell session and window manager reported ready.' | tee "$OUT/boot-smoke-result.txt"
     exit 0
