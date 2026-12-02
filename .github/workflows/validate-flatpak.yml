@@ -1,0 +1,35 @@
+name: Validate Build 05 Flatpak
+on:
+  push:
+    branches: [validation/b05-flatpak]
+    paths:
+      - '.github/workflows/validate-flatpak.yml'
+      - 'tests/store-flatpak.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flatpak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flatpak and Qt test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak python3-pyqt6 python3-gi xvfb xauth dbus-x11
+      - name: Search, install and remove a real Flathub application
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/oneos-flatpak-data"
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/oneos-flatpak-config"
+          export LC_ALL=C.UTF-8
+          mkdir -p evidence
+          xvfb-run -a dbus-run-session -- /usr/bin/python3 tests/store-flatpak.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OneOS-Flatpak-evidence
+          path: evidence
+          if-no-files-found: ignore
