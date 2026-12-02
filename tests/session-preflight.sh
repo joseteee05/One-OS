@@ -42,18 +42,25 @@ if not app.primaryScreen().grabWindow(0).save(sys.argv[1]):
     raise SystemExit('Screenshot failed')
 PYTHON
 }
-capture "$OUT/desktop.png"
 [[ "$result" == 0 && -f "$HOME/.oneos-shell-ready" ]] || { echo 'FAIL: independent One Shell session did not reach readiness'; exit 1; }
-/usr/bin/python3 - "$OUT/desktop.png" <<'PYTHON'
+wallpaper_visible() {
+ capture "$OUT/desktop.png"
+ /usr/bin/python3 - "$OUT/desktop.png" <<'PYTHON'
 import sys
 from PyQt6.QtGui import QImage
 
 desktop = QImage(sys.argv[1])
 colors = {desktop.pixelColor(desktop.width() * x // 10, desktop.height() * y // 10).rgb()
           for x in range(4, 9) for y in range(2, 8)}
-if len(colors) < 3:
-    raise SystemExit('FAIL: the desktop wallpaper did not render')
+raise SystemExit(len(colors) < 3)
 PYTHON
+}
+rendered=0
+for attempt in $(seq 1 8); do
+ if wallpaper_visible; then rendered=1; break; fi
+ sleep .4
+done
+[[ "$rendered" == 1 ]] || { echo 'FAIL: the desktop wallpaper did not render'; exit 1; }
 
 # Send a desktop notification to the same D-Bus service that applications use.
 notification_service=org.freedesktop.Notifications

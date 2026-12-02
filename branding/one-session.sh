@@ -39,7 +39,13 @@ done
 if ! wmctrl -m; then echo 'Window manager not available'; exit 1; fi
 if [[ -n "${XDG_RUNTIME_DIR:-}" ]] && command -v picom >/dev/null; then
   compositor_pid_file="$XDG_RUNTIME_DIR/oneos-picom.pid"
-  if picom --daemon --config "$compositor" --backend glx --write-pid-path "$compositor_pid_file"; then
+  renderer=''
+  if command -v glxinfo >/dev/null; then
+    renderer=$(LC_ALL=C glxinfo -B 2>/dev/null | sed -n 's/^OpenGL renderer string: //p')
+  fi
+  software='llvmpipe|softpipe|swrast|software'
+  if [[ -n "$renderer" && ! "${renderer,,}" =~ $software ]] &&
+     picom --daemon --config "$compositor" --backend glx --write-pid-path "$compositor_pid_file"; then
     export ONEOS_COMPOSITOR=glx
   elif picom --daemon --config "$compositor" --backend xrender --write-pid-path "$compositor_pid_file"; then
     export ONEOS_COMPOSITOR=xrender

@@ -93,6 +93,15 @@ class Wallpaper:
         self.geometry = C.QRect()
         self.path = ''
 
+    def set_root_background(self):
+        if not has_compositor() or not shutil.which('feh'):
+            return
+        image = C.QTemporaryFile()
+        if image.open() and self.image.save(image, 'BMP'):
+            image.close()
+            app = W.QApplication.instance()
+            read_command(app, ('feh', '--no-fehbg', '--bg-scale', image.fileName()), lambda _: image.remove())
+
     def load(self, path, fallback):
         if path == self.path:
             return
@@ -116,6 +125,7 @@ class Wallpaper:
             x = (scaled.width() - geometry.width()) // 2
             y = (scaled.height() - geometry.height()) // 2
             self.image = scaled.copy(x, y, geometry.width(), geometry.height())
+            self.set_root_background()
         if not opaque and self.soft.isNull():
             low_resolution = self.image.scaled(max(1, geometry.width() // 28),
                                                max(1, geometry.height() // 28),
