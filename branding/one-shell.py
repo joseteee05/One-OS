@@ -127,11 +127,17 @@ class Wallpaper:
 
 class Desktop(W.QWidget):
     def __init__(self, wallpaper):
-        super().__init__(flags=Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint |
-                         Qt.WindowType.WindowDoesNotAcceptFocus |
-                         Qt.WindowType.X11BypassWindowManagerHint)
+        flags = (Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint |
+                 Qt.WindowType.WindowDoesNotAcceptFocus)
+        if not has_compositor():
+            flags |= Qt.WindowType.X11BypassWindowManagerHint
+        super().__init__(flags=flags)
         self.wallpaper = wallpaper
         self.setWindowTitle('One Shell Desktop')
+        if has_compositor():
+            self.setAttribute(Qt.WidgetAttribute.WA_X11NetWmWindowTypeDesktop)
+            output('xprop', '-id', hex(int(self.winId())), '-f', '_NET_WM_WINDOW_TYPE', '32a',
+                   '-set', '_NET_WM_WINDOW_TYPE', '_NET_WM_WINDOW_TYPE_DESKTOP')
 
     def paintEvent(self, event):
         painter = G.QPainter(self)

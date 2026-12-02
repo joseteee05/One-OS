@@ -44,6 +44,16 @@ PYTHON
 }
 capture "$OUT/desktop.png"
 [[ "$result" == 0 && -f "$HOME/.oneos-shell-ready" ]] || { echo 'FAIL: independent One Shell session did not reach readiness'; exit 1; }
+/usr/bin/python3 - "$OUT/desktop.png" <<'PYTHON'
+import sys
+from PyQt6.QtGui import QImage
+
+desktop = QImage(sys.argv[1])
+colors = {desktop.pixelColor(desktop.width() * x // 10, desktop.height() * y // 10).rgb()
+          for x in range(4, 9) for y in range(2, 8)}
+if len(colors) < 3:
+    raise SystemExit('FAIL: the desktop wallpaper did not render')
+PYTHON
 
 # Send a desktop notification to the same D-Bus service that applications use.
 notification_service=org.freedesktop.Notifications
@@ -96,6 +106,9 @@ for entry in '2:Welcome to One OS' '1:One Files' '0:One Launcher' '3:One Setting
  xdotool click 1
  wait_for_window "$name"
 done
+settings_id=$(xdotool search --onlyvisible --name '^One Settings$' | head -n 1)
+xdotool windowactivate --sync "$settings_id"
+sleep .3
 capture "$OUT/settings.png"
 wmctrl -c 'One Settings'
 
