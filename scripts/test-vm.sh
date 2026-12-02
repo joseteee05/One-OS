@@ -2,7 +2,7 @@
 set -euo pipefail
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source "$HERE/branding/oneos-release"
-ISO=${1:-"$HERE/dist/OneOS-$ONEOS_VERSION-$ONEOS_CHANNEL$ONEOS_BUILD-x86_64.iso"}
+ISO=${1:-"$HERE/dist/OneOS-$ONEOS_VERSION-${ONEOS_ARTIFACT_TAG:-$ONEOS_CHANNEL$ONEOS_BUILD}-x86_64.iso"}
 MODE=${2:-uefi}
 DISK=${3:-}
 [[ $ISO == - || -f $ISO ]] || { echo 'ISO not found.' >&2; exit 1; }

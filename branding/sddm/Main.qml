@@ -13,12 +13,12 @@ Item {
         leftPadding: 16
         rightPadding: 16
         font.pixelSize: 15
-        color: "#222637"
-        placeholderTextColor: "#626a82"
+        color: "#23302a"
+        placeholderTextColor: "#56655b"
         background: Rectangle {
             radius: 17
-            color: "#eaf0fa"
-            border.color: parent.activeFocus ? "#808dcc" : "#fafbff"
+            color: "#eef3ee"
+            border.color: parent.activeFocus ? "#5e7b68" : "#fbfdf8"
         }
     }
 
@@ -50,7 +50,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "#b1bacd"
+        color: "#b3c3b8"
         Image {
             anchors.fill: parent
             source: "wallpaper.svg"
@@ -60,8 +60,8 @@ Item {
         Rectangle {
             anchors.fill: parent
             gradient: Gradient {
-                GradientStop { position: 0; color: "#27dde4f5" }
-                GradientStop { position: 1; color: "#50818da9" }
+                GradientStop { position: 0; color: "#27dfe9de" }
+                GradientStop { position: 1; color: "#507c9485" }
             }
         }
     }
@@ -69,7 +69,7 @@ Item {
     Text {
         anchors { left: parent.left; top: parent.top; margins: 28 }
         text: "One OS  ·  iOne"
-        color: "#202431"
+        color: "#202f28"
         font.pixelSize: 22
         font.weight: Font.DemiBold
     }
@@ -81,13 +81,13 @@ Item {
         Text {
             text: screen.now.toLocaleDateString(Qt.locale(), Locale.LongFormat)
             font.pixelSize: 19
-            color: "#343949"
+            color: "#394840"
         }
         Text {
             text: Qt.formatTime(screen.now, "HH:mm")
             font.pixelSize: Math.min(154, screen.width * 0.105)
             font.weight: Font.Light
-            color: "#f9fbff"
+            color: "#f9fcf7"
         }
     }
 
@@ -98,10 +98,10 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         x: screen.width >= 820 ? screen.width - width - Math.max(34, screen.width * 0.07) : (screen.width - width) / 2
         radius: 32
-        border.color: "#f8faff"
+        border.color: "#f8fcf7"
         gradient: Gradient {
-            GradientStop { position: 0; color: "#eaf7f9ff" }
-            GradientStop { position: 1; color: "#ecdee4f4" }
+            GradientStop { position: 0; color: "#eaf6faf5" }
+            GradientStop { position: 1; color: "#ecdde8df" }
         }
 
         ColumnLayout {
@@ -118,14 +118,14 @@ Item {
             Text {
                 Layout.alignment: Qt.AlignHCenter
                 text: "One OS"
-                color: "#171b28"
+                color: "#1b2922"
                 font.pixelSize: 38
                 font.weight: Font.DemiBold
             }
             Text {
                 Layout.alignment: Qt.AlignHCenter
                 text: qsTr("Sign in to your local account")
-                color: "#4b5369"
+                color: "#46594d"
                 font.pixelSize: 15
             }
             GlassField {
@@ -161,7 +161,7 @@ Item {
                 onClicked: screen.authenticate()
                 background: Rectangle {
                     radius: 13
-                    color: parent.down ? "#4c59a0" : "#5969b2"
+                    color: parent.down ? "#3e5b4b" : "#526f5b"
                     opacity: parent.enabled ? 1 : 0.48
                 }
                 contentItem: Text {
@@ -175,7 +175,7 @@ Item {
             Text {
                 id: feedback
                 Layout.fillWidth: true
-                color: "#874057"
+                color: "#913d50"
                 wrapMode: Text.WordWrap
                 visible: text.length > 0
             }
@@ -185,8 +185,8 @@ Item {
                 Layout.preferredHeight: 38
                 background: Rectangle {
                     radius: 13
-                    color: "#ecf0fa"
-                    border.color: parent.activeFocus ? "#808dcc" : "#fafbff"
+                    color: "#edf2ed"
+                    border.color: parent.activeFocus ? "#5e7b68" : "#fbfdf8"
                 }
                 model: sessionModel
                 textRole: "name"

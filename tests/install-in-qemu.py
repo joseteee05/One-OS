@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Exercise the stock Calamares wizard on a disposable disk, then boot it without the ISO."""
+
+import csv
+import io
+import json
+from pathlib import Path
+import re
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+from PIL import Image, ImageOps
+
+
+EVIDENCE = Path('evidence').resolve()
+ACCOUNT = 'oneosqa'
+PASSWORD = 'OneosLab4738'
+
+
+def run(*command):
+    return subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
+
+
+class Qemu:
+    def __init__(self, directory, disk, *boot):
+        self.socket = directory / 'monitor.sock'
+        self.socket.unlink(missing_ok=True)
+        self.image = directory / 'screen.ppm'
+        acceleration = 'kvm' if Path('/dev/kvm').exists() else 'tcg'
+        self.process = subprocess.Popen((
+            'qemu-system-x86_64', '-accel', acceleration, '-m', '6144', '-smp', '4',
+            '-display', 'none', '-vga', 'std', '-device', 'qemu-xhci', '-device', 'usb-tablet',
+            '-drive', f'file={disk},format=qcow2,if=virtio', '-nic', 'none', '-no-reboot',
+            '-qmp', f'unix:{self.socket},server=on,wait=off', *boot,
+        ), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+    def __enter__(self):
+        deadline = time.monotonic() + 20
+        while not self.socket.exists() and self.process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if self.process.poll() is not None:
+            raise RuntimeError(self.process.stderr.read().decode(errors='replace'))
+        self.connection = socket.socket(socket.AF_UNIX)
+        self.connection.settimeout(8)
+        self.connection.connect(str(self.socket))
+        self.reader = self.connection.makefile('rb')
+        self.reader.readline()
+        self.command('qmp_capabilities')
+        return self
+
+    def __exit__(self, *_):
+        self.reader.close()
+        self.connection.close()
+        if self.process.poll() is None:
+            self.process.terminate()
+            self.process.wait(timeout=25)
+        if self.process.stderr:
+            with (EVIDENCE / 'qemu.log').open('ab') as log:
+                log.write(self.process.stderr.read())
+            self.process.stderr.close()
+
+    def command(self, name, **parameters):
+        self.connection.sendall(json.dumps({'execute': name, 'arguments': parameters}).encode() + b'\n')
+        while line := self.reader.readline():
+            reply = json.loads(line)
+            if 'error' in reply:
+                raise RuntimeError(reply['error'])
+            if 'return' in reply:
+                return reply['return']
+        raise RuntimeError('QEMU stopped responding')
+
+    def key(self, *keys):
+        self.command('send-key', keys=[{'type': 'qcode', 'data': key} for key in keys], **{'hold-time': 50})
+        time.sleep(0.06)
+
+    def text(self, value):
+        for character in value:
+            keys = ('shift', character.lower()) if character.isupper() else (character,)
+            self.key(*keys)
+
+    def click(self, x, y):
+        width, height = self.size
+        move = [{'type': 'abs', 'data': {'axis': axis, 'value': int(position * 32767 / dimension)}}
+                for axis, position, dimension in (('x', x, width), ('y', y, height))]
+        press = {'type': 'btn', 'data': {'down': True, 'button': 'left'}}
+        release = {'type': 'btn', 'data': {'down': False, 'button': 'left'}}
+        self.command('input-send-event', events=move + [press])
+        time.sleep(0.1)
+        self.command('input-send-event', events=[release])
+        time.sleep(0.15)
+
+    def screen_text(self):
+        self.command('screendump', filename=str(self.image))
+        with Image.open(self.image) as screen:
+            self.size = screen.size
+            bitmap = ImageOps.autocontrast(screen.convert('L').resize((screen.width * 2, screen.height * 2)))
+            bitmap.save(self.image.with_suffix('.png'))
+        table = run('tesseract', str(self.image.with_suffix('.png')), 'stdout', '--psm', '11', 'tsv').decode()
+        lines = {}
+        for row in csv.DictReader(io.StringIO(table), delimiter='\t'):
+            if not row['text'].strip() or row['level'] != '5':
+                continue
+            key = row['block_num'], row['par_num'], row['line_num']
+            lines.setdefault(key, []).append(row)
+        return list(lines.values())
+
+    def wait_text(self, patterns, timeout=100, *, stage):
+        deadline = time.monotonic() + timeout
+        patterns = [re.compile(pattern, re.I) for pattern in patterns]
+        matches = []
+        while time.monotonic() < deadline:
+            lines = self.screen_text()
+            matches = [' '.join(row['text'] for row in line) for line in lines]
+            for pattern in patterns:
+                for line, text in reversed(list(zip(lines, matches))):
+                    if pattern.search(text):
+                        with Image.open(self.image) as screen:
+                            screen.save(EVIDENCE / f'{stage}.png')
+                        print(f'{stage}: {text}', flush=True)
+                        return line
+            if stage == '07-installation-completed' and any(re.search(r'installation failed|error occurred', text, re.I) for text in matches):
+                break
+            time.sleep(1)
+        with Image.open(self.image) as screen:
+            screen.save(EVIDENCE / f'{stage}-timeout.png')
+        raise RuntimeError(f'{stage}: screen did not show an expected control. Text: {matches}')
+
+    def click_text(self, pattern, stage, timeout=100):
+        line = self.wait_text([pattern], timeout, stage=stage)
+        left = min(int(row['left']) for row in line)
+        right = max(int(row['left']) + int(row['width']) for row in line)
+        top = min(int(row['top']) for row in line)
+        bottom = max(int(row['top']) + int(row['height']) for row in line)
+        self.click((left + right) / 4, (top + bottom) / 4)
+
+
+def extract_boot(iso, directory):
+    entries = run('xorriso', '-indev', str(iso), '-find', '/live', '-type', 'f', '-exec', 'echo').decode().splitlines()
+    extracted = []
+    for prefix in ('vmlinuz', 'initrd'):
+        names = [shlex.split(line)[0] for line in entries if Path(shlex.split(line)[0]).name.startswith(prefix)]
+        if not names:
+            raise RuntimeError(f'{prefix} is missing from the ISO')
+        output = directory / prefix
+        run('xorriso', '-indev', str(iso), '-osirrox', 'on', '-extract', names[0], str(output))
+        extracted.append(output)
+    return extracted
+
+
+def install(iso, directory, disk):
+    kernel, initrd = extract_boot(iso, directory)
+    serial = EVIDENCE / 'live-diagnostics.log'
+    with Qemu(directory, disk, '-cdrom', str(iso), '-kernel', str(kernel), '-initrd', str(initrd),
+              '-append', 'boot=live components oneos-ci locales=en_US.UTF-8 keyboard-layouts=us',
+              '-device', 'virtio-serial-pci', '-chardev', f'file,id=diag,path={serial}',
+              '-device', 'virtserialport,chardev=diag,name=org.ione.diagnostics') as vm:
+        vm.wait_text([r'Welcome to the .* installer', r'One OS Installer'], timeout=420, stage='01-installer')
+        for _ in range(3):
+            vm.key('alt', 'n')
+            time.sleep(2)
+        vm.click_text(r'Erase disk', '02-erase-disposable-disk')
+        vm.key('alt', 'n')
+        name = vm.wait_text([r'What is your name'], stage='03-create-user')
+        vm.click(int(name[0]['left']) / 2 + 65, max(int(row['top']) + int(row['height']) for row in name) / 2 + 18)
+        vm.text(ACCOUNT)
+        for _ in range(3):
+            vm.key('tab')
+        vm.text(PASSWORD)
+        vm.key('tab')
+        vm.text(PASSWORD)
+        vm.key('alt', 'n')
+        vm.wait_text([r'Erase disk /dev/vda'], stage='04-install-summary')
+        vm.key('alt', 'i')
+        confirmation = vm.wait_text([r'^Install Now$', r'Toggle log', r'Filling up filesystems',
+                                     r'The rest of the installation is automated', r'All done'],
+                                    stage='05-confirmation')
+        if ' '.join(row['text'] for row in confirmation).lower() == 'install now':
+            vm.key('alt', 'i')
+        vm.wait_text([r'All done', r'Installation complete', r'Restart now'], timeout=1800, stage='07-installation-completed')
+        vm.command('quit')
+
+
+def boot_installed(directory, disk):
+    with Qemu(directory, disk, '-boot', 'order=c') as vm:
+        vm.wait_text([r'Sign in to your local account'], timeout=420, stage='08-login-from-disk')
+        vm.click_text(r'^(Username|oneosqa)$', '09-username')
+        vm.key('ctrl', 'a')
+        vm.text(ACCOUNT)
+        vm.key('tab')
+        vm.text(PASSWORD)
+        vm.key('ret')
+        vm.wait_text([r'Welcome to One OS', r'Settings.*Controls'], timeout=180, stage='10-installed-desktop')
+        vm.command('quit')
+
+
+def firmware_boot(iso, directory, disk):
+    bios_media = ('-cdrom', str(iso), '-boot', 'order=d')
+    for name in ('BIOS', 'UEFI'):
+        firmware = ()
+        if name == 'UEFI':
+            ovmf = Path('/usr/share/OVMF')
+            variables = directory / 'OVMF_VARS.fd'
+            shutil.copyfile(ovmf / 'OVMF_VARS_4M.fd', variables)
+            firmware = ('-machine', 'q35',
+                        '-drive', f"if=pflash,format=raw,readonly=on,file={ovmf / 'OVMF_CODE_4M.fd'}",
+                        '-drive', f'if=pflash,format=raw,file={variables}')
+        with Qemu(directory, disk, *bios_media, *firmware) as vm:
+            vm.wait_text([r'Welcome to One OS'], timeout=420,
+                         stage=f'live-firmware-{name.lower()}')
+            vm.command('quit')
+        print(f'PASS: {name} booted the Live desktop through the ISO bootloader.', flush=True)
+
+
+if __name__ == '__main__':
+    EVIDENCE.mkdir(exist_ok=True)
+    image = Path(sys.argv[1]).resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix='oneos-installed-') as name:
+        directory = Path(name)
+        disk = directory / 'disposable.qcow2'
+        run('qemu-img', 'create', '-f', 'qcow2', str(disk), '40G')
+        if '--firmware' in sys.argv[2:]:
+            firmware_boot(image, directory, disk)
+        else:
+            install(image, directory, disk)
+            boot_installed(directory, disk)
+            print('PASS: Installed with Calamares, booted without ISO and signed in to One Shell.', flush=True)

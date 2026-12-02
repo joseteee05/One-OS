@@ -4,7 +4,7 @@ export LC_ALL=C
 umask 022
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$HERE/branding/oneos-release"
-ARTIFACT="OneOS-$ONEOS_VERSION-$ONEOS_CHANNEL$ONEOS_BUILD-x86_64"
+ARTIFACT="OneOS-$ONEOS_VERSION-${ONEOS_ARTIFACT_TAG:-$ONEOS_CHANNEL$ONEOS_BUILD}-x86_64"
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || { echo 'Use Linux x86-64.' >&2; exit 1; }
 [[ $EUID == 0 ]] || { echo 'Run: sudo ./build.sh (SquashFS ownership preservation needs root).' >&2; exit 1; }
 for c in curl gpgv xorriso unsquashfs mksquashfs python3 sha512sum sha256sum; do command -v "$c" >/dev/null || { echo "Missing $c; run sudo ./scripts/dependencies.sh" >&2; exit 1; }; done
@@ -46,7 +46,7 @@ echo '[3/6] Applying One OS branding and desktop configuration'
 python3 "$HERE/scripts/customize.py" "$TMP/rootfs" "$HERE/branding" "$TMP/grub.cfg"
 # Install Qt in the extracted Debian root with temporary, signed network sources.
 # Keep the original Live APT configuration and resolver unchanged in the output.
-if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; from gi.repository import Gio" && command -v openbox && command -v wmctrl && command -v xrandr && command -v wpctl && command -v picom && command -v feh && command -v glxinfo && command -v flatpak && command -v xsecurelock && command -v nmcli && command -v setxkbmap && dpkg-query -W qt6-svg-plugins polkit-kde-agent-1 plasma-discover-backend-flatpak >/dev/null 2>&1' ; then
+if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; from gi.repository import Gio" && command -v openbox && command -v wmctrl && command -v xrandr && command -v wpctl && command -v pactl && command -v pkcon && command -v brightnessctl && command -v powerprofilesctl && command -v blueman-manager && command -v lpstat && command -v xinput && command -v lsusb && command -v lspci && command -v mokutil && command -v picom && command -v feh && command -v glxinfo && command -v flatpak && command -v xsecurelock && command -v nmcli && command -v setxkbmap && dpkg-query -W kde-config-flatpak fonts-inter qt6-svg-plugins polkit-kde-agent-1 plasma-discover-backend-flatpak >/dev/null 2>&1' ; then
   (
     ROOT="$TMP/rootfs"
     RESOLVER="$TMP/resolv.conf.upstream"
@@ -75,7 +75,7 @@ if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; f
     printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie main' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian-security trixie-security main' > "$ROOT/etc/apt/oneos-build.list"
     apt_opts=(-o Dir::Etc::sourcelist=/etc/apt/oneos-build.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 -o APT::Update::Error-Mode=any)
     chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" update
-    chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg qt6-svg-plugins openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils wireplumber network-manager network-manager-gnome breeze-icon-theme picom feh mesa-utils flatpak plasma-discover-backend-flatpak polkit-kde-agent-1 xsecurelock
+    chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg qt6-svg-plugins openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils wireplumber network-manager network-manager-gnome breeze-icon-theme picom feh mesa-utils flatpak plasma-discover-backend-flatpak polkit-kde-agent-1 xsecurelock fonts-inter pulseaudio-utils packagekit-tools brightnessctl power-profiles-daemon blueman cups-client kde-config-flatpak xinput usbutils pciutils mokutil
     chroot "$ROOT" apt-get clean
   )
 fi
@@ -83,10 +83,13 @@ chroot "$TMP/rootfs" /bin/sh -c 'command -v calamares-install-debian && command 
 chroot "$TMP/rootfs" /usr/bin/python3 -c 'from PyQt6 import QtWidgets; from gi.repository import Gio'
 chroot "$TMP/rootfs" /usr/bin/python3 -m py_compile /usr/local/bin/one-ui
 # Smoke test the actual Qt windows offscreen, not just Python syntax.
-for mode in welcome files launcher search controls settings about dashboard; do
+for mode in welcome files launcher search controls settings about dashboard store notes calculator monitor calendar; do
   chroot "$TMP/rootfs" /usr/bin/env QT_QPA_PLATFORM=offscreen ONEOS_SMOKE_TEST=1 /usr/bin/python3 /usr/local/bin/one-ui "$mode"
 done
 chroot "$TMP/rootfs" /usr/bin/python3 -m py_compile /usr/local/bin/one-shell
+chroot "$TMP/rootfs" dpkg-query -W -f='${binary:Package}\t${Version}\t${Architecture}\n' > "$OUT/PACKAGES.tsv"
+chroot "$TMP/rootfs" apt-cache policy > "$OUT/APT-SOURCES.txt"
+
 chroot "$TMP/rootfs" /usr/bin/env QT_QPA_PLATFORM=offscreen ONEOS_SMOKE_TEST=1 /usr/bin/python3 /usr/local/bin/one-shell
 # CI-only serial health probe is inactive on normal boots.
 put_ci="$TMP/rootfs/etc/systemd/system/oneos-ci-probe.service"

@@ -87,7 +87,7 @@ class DockTile(W.QToolButton):
 
 class Wallpaper:
     def __init__(self):
-        self.original = G.QPixmap()
+        self.fallback = ''
         self.image = G.QPixmap()
         self.soft = G.QPixmap()
         self.geometry = C.QRect()
@@ -106,9 +106,7 @@ class Wallpaper:
         if path == self.path:
             return
         self.path = path
-        self.original = G.QPixmap(path)
-        if self.original.isNull() and path != fallback:
-            self.original = G.QPixmap(fallback)
+        self.fallback = fallback
         self.image = G.QPixmap()
         self.soft = G.QPixmap()
 
@@ -117,22 +115,23 @@ class Wallpaper:
             self.image = G.QPixmap()
             self.soft = G.QPixmap()
         self.geometry = geometry
-        if self.original.isNull():
-            return
         if self.image.isNull():
-            scaled = self.original.scaled(geometry.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            for filename in dict.fromkeys((self.path, self.fallback)):
+                reader = G.QImageReader(filename)
+                dimensions = reader.size()
+                if dimensions.isValid():
+                    reader.setScaledSize(dimensions.scaled(geometry.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding))
+                scaled = reader.read()
+                if not scaled.isNull():
+                    x = (scaled.width() - geometry.width()) // 2
+                    y = (scaled.height() - geometry.height()) // 2
+                    self.image = G.QPixmap.fromImage(scaled.copy(x, y, geometry.width(), geometry.height()))
+                    self.set_root_background()
+                    break
+        if not opaque and not has_compositor() and self.soft.isNull() and not self.image.isNull():
+            self.soft = self.image.scaled(max(1, geometry.width() // 24), max(1, geometry.height() // 24),
+                                          Qt.AspectRatioMode.IgnoreAspectRatio,
                                           Qt.TransformationMode.SmoothTransformation)
-            x = (scaled.width() - geometry.width()) // 2
-            y = (scaled.height() - geometry.height()) // 2
-            self.image = scaled.copy(x, y, geometry.width(), geometry.height())
-            self.set_root_background()
-        if not opaque and self.soft.isNull():
-            low_resolution = self.image.scaled(max(1, geometry.width() // 28),
-                                               max(1, geometry.height() // 28),
-                                               Qt.AspectRatioMode.IgnoreAspectRatio,
-                                               Qt.TransformationMode.SmoothTransformation)
-            self.soft = low_resolution.scaled(geometry.size(), Qt.AspectRatioMode.IgnoreAspectRatio,
-                                              Qt.TransformationMode.SmoothTransformation)
 
 
 class Desktop(W.QWidget):
@@ -151,7 +150,7 @@ class Desktop(W.QWidget):
 
     def paintEvent(self, event):
         painter = G.QPainter(self)
-        painter.fillRect(self.rect(), G.QColor('#b1b8cb'))
+        painter.fillRect(self.rect(), G.QColor('#aebdb2'))
         painter.drawPixmap(self.rect(), self.wallpaper.image)
 
 
@@ -182,17 +181,23 @@ class GlassSurface(W.QWidget):
         painter.setRenderHint(G.QPainter.RenderHint.Antialiasing)
         painter.setClipPath(self.outline())
         if not self.composited and not self.reduce_transparency:
-            painter.fillRect(self.rect(), G.QColor('#b1b8cb'))
+            painter.fillRect(self.rect(), G.QColor('#aebdb2'))
             origin = self.mapToGlobal(C.QPoint()) - self.wallpaper.geometry.topLeft()
-            painter.drawPixmap(self.rect(), self.wallpaper.soft, C.QRect(origin, self.size()))
+            soft = self.wallpaper.soft
+            full = self.wallpaper.geometry
+            if not soft.isNull() and not full.isEmpty():
+                dx, dy = soft.width() / full.width(), soft.height() / full.height()
+                source = C.QRectF(origin.x() * dx, origin.y() * dy, self.width() * dx, self.height() * dy)
+                painter.setRenderHint(G.QPainter.RenderHint.SmoothPixmapTransform)
+                painter.drawPixmap(C.QRectF(self.rect()), soft, source)
         tint = G.QLinearGradient(0, 0, 0, self.height())
-        tint.setColorAt(0, G.QColor(30, 34, 48, 224) if self.dark else G.QColor(248, 249, 253, 204))
-        tint.setColorAt(1, G.QColor(29, 34, 48, 235) if self.dark else G.QColor(221, 226, 242, 170))
+        tint.setColorAt(0, G.QColor(31, 39, 34, 220) if self.dark else G.QColor(247, 250, 244, 208))
+        tint.setColorAt(1, G.QColor(28, 34, 30, 232) if self.dark else G.QColor(220, 231, 222, 186))
         if self.reduce_transparency:
-            painter.fillRect(self.rect(), G.QColor('#282d3c' if self.dark else '#e8ebf4'))
+            painter.fillRect(self.rect(), G.QColor('#262d28' if self.dark else '#e7eee4'))
         else:
             painter.fillRect(self.rect(), tint)
-        painter.setPen(G.QColor('#667088' if self.dark else '#f8faff'))
+        painter.setPen(G.QColor('#65776a' if self.dark else '#f8faff'))
         painter.drawPath(self.outline(0.7))
 
 
@@ -429,6 +434,7 @@ class Shell:
         for window in self.windows:
             window.show()
         self.desktop.lower()
+        self.widgets.setVisible(self.preferences[7])
         if app.platformName() == 'xcb':
             apply_saved_keyboard(app)
             if os.environ.get('ONEOS_PREFLIGHT') != '1' and not self.settings.value('startup/welcomed', False, type=bool):
@@ -470,6 +476,7 @@ class Shell:
         self.popup_item(menu, settings_text('Welcome to One OS', 'Bienvenida'), lambda: self.open_ui('welcome'))
         self.popup_item(menu, settings_text('About One OS', 'Acerca de One OS'), lambda: self.open_ui('about'))
         self.popup_item(menu, settings_text('Settings', 'Ajustes'), lambda: self.open_ui('settings'))
+        self.popup_item(menu, 'One Store', lambda: self.open_ui('store'))
         if live and installer_command():
             self.popup_item(menu, settings_text('Install One OS', 'Instalar One OS'),
                             lambda: launch_installer(self.top))
@@ -532,10 +539,11 @@ class Shell:
             ('files', 'One Files', 'system-file-manager', (sys.executable, UI, 'files')),
             ('welcome', 'Welcome to One OS', 'oneos', (sys.executable, UI, 'welcome')),
             ('settings', settings_text('Settings', 'Ajustes'), 'one-settings', (sys.executable, UI, 'settings')),
+            ('store', 'One Store', 'system-software-install', (sys.executable, UI, 'store')),
+            ('notes', 'One Notes', 'accessories-text-editor', (sys.executable, UI, 'notes')),
         ]
         for key, name, icon, programs in (
             ('browser', 'Browser', 'internet-web-browser', ('firefox-esr', 'firefox', 'chromium')),
-            ('notes', 'Text editor', 'accessories-text-editor', ('kate', 'kwrite')),
             ('photos', 'Photos', 'image-x-generic', ('gwenview',)),
             ('music', 'Media player', 'multimedia-player', ('vlc', 'elisa')),
             ('terminal', 'Terminal', 'utilities-terminal', ('konsole', 'x-terminal-emulator')),
@@ -605,7 +613,9 @@ class Shell:
         still = still or lightweight
         alignment = self.settings.value('dock/alignment', 'center', type=str)
         auto_hide = self.settings.value('dock/auto_hide', False, type=bool)
-        preferences = dark, accent, wallpaper, opaque, still, alignment, auto_hide
+        widgets_enabled = self.settings.value('desktop/widgets', True, type=bool)
+        hover_enabled = self.settings.value('dock/hover_motion', True, type=bool)
+        preferences = dark, accent, wallpaper, opaque, still, alignment, auto_hide, widgets_enabled, hover_enabled
         if preferences == self.preferences:
             return
         previous = self.preferences
@@ -622,6 +632,7 @@ class Shell:
             self.wallpaper.resize(self.screen.geometry(), opaque)
             self.desktop.update()
             self.position_dock(self.screen.geometry())
+            self.widgets.setVisible(widgets_enabled)
         if auto_hide:
             if not self.dock_timer.isActive():
                 self.dock_timer.start()
@@ -636,8 +647,8 @@ class Shell:
             glass.reduce_transparency = opaque
             glass.update()
         for _, button, _ in self.dock_entries:
-            button.reduce_motion = still
-            if still:
+            button.reduce_motion = still or not hover_enabled
+            if button.reduce_motion:
                 button.animate(button.base_size)
 
     def toggle_theme(self):
@@ -734,9 +745,10 @@ class Shell:
 
     def refresh(self):
         self.sync_appearance()
-        self.system.refresh()
-        if not self.media.isHidden():
-            self.media.refresh()
+        if self.widgets.isVisible():
+            self.system.refresh()
+            if not self.media.isHidden():
+                self.media.refresh()
         key = C.QDate.currentDate()
         if getattr(self, 'calendar_date', None) != key:
             self.calendar_date = key
@@ -823,7 +835,7 @@ class Shell:
             button.setCheckable(True)
             button.setChecked(active)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            button.setIcon(G.QIcon(self.wallpaper.original))
+            button.setIcon(G.QIcon(self.wallpaper.image.scaled(90, 43, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)))
             button.setIconSize(C.QSize(90, 43))
             button.clicked.connect(lambda checked=False, index=index: self.switch_workspace(dialog, index))
             workspaces.addWidget(button, 1)

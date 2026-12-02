@@ -144,3 +144,7 @@ if xwininfo -id "$welcome_id" >/dev/null 2>&1; then
  exit 1
 fi
 echo 'PASS: One Shell rendered in X11 and opened Settings, Welcome, Files and Launcher from the Dock.'
+
+if [[ "${ONEOS_PREFLIGHT_DARK:-0}" != 1 ]]; then
+ /usr/bin/python3 tests/capture-build-05.py "$OUT/views"
+fi

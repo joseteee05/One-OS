@@ -1,22 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 1600 900">
   <defs>
     <linearGradient id="base" x1="0%" y1="0%" x2="88%" y2="100%">
-      <stop stop-color="#dfe3ed"/>
-      <stop offset=".31" stop-color="#b3bbd1"/>
-      <stop offset=".58" stop-color="#939db5"/>
-      <stop offset=".77" stop-color="#d4dbea"/>
-      <stop offset="1" stop-color="#afb7ce"/>
+      <stop stop-color="#e8ece5"/>
+      <stop offset=".31" stop-color="#b8c5ba"/>
+      <stop offset=".58" stop-color="#8b9d92"/>
+      <stop offset=".77" stop-color="#e5ebe2"/>
+      <stop offset="1" stop-color="#9baea0"/>
     </linearGradient>
     <linearGradient id="sheet" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop stop-color="#a0aac4"/>
-      <stop offset=".23" stop-color="#e0e5f3"/>
-      <stop offset=".39" stop-color="#f6f8fc"/>
-      <stop offset=".47" stop-color="#bac4dc"/>
-      <stop offset=".58" stop-color="#8f9ab6"/>
-      <stop offset=".68" stop-color="#e7edff"/>
+      <stop stop-color="#99ad9e"/>
+      <stop offset=".23" stop-color="#e2ebe2"/>
+      <stop offset=".39" stop-color="#fafcf7"/>
+      <stop offset=".47" stop-color="#b6c9bd"/>
+      <stop offset=".58" stop-color="#7e968b"/>
+      <stop offset=".68" stop-color="#e2eee6"/>
       <stop offset=".76" stop-color="#fdf9f1"/>
-      <stop offset=".85" stop-color="#abb6d1"/>
-      <stop offset="1" stop-color="#dce4f7"/>
+      <stop offset=".85" stop-color="#a1b5a9"/>
+      <stop offset="1" stop-color="#dceae3"/>
     </linearGradient>
     <linearGradient id="edge" x1="0%" y1="0%" x2="100%" y2="44%">
       <stop stop-color="#f4f7ff" stop-opacity=".12"/>

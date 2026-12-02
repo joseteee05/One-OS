@@ -6,6 +6,9 @@ from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
 from one_display import DisplayPanel
 from one_network import NetworkPanel
+from one_productivity import Calculator, Calendar, Monitor, Notes
+from one_settings_pages import SECTIONS, SystemPages, audio_devices, brightness_panel, pending_button, system_output
+from one_store import Store
 from one_system import KeyboardPanel, installer_command, launch_installer
 from silver_glass import (GlassArtwork, GlassTitleBar, appearance, appearance_mode, apply_palette,
                           asset, build_label, dark_appearance, has_compositor, label, read_command,
@@ -722,8 +725,8 @@ class Search(Window):
        break
   except OSError:
    pass
-  for section, spanish in zip(Settings.sections, Settings.sections_es):
-   if term in search_text(f'{section} settings ajustes {spanish}'):
+  for section, spanish, _icon, keywords in SECTIONS:
+   if term in search_text(f'{section} settings ajustes {spanish} {keywords}'):
     title = settings_text(section + ' Settings', 'Ajustes de ' + spanish)
     self.add('Settings', title, G.QIcon(str(asset('one-settings.svg'))),
              lambda section=section: application_mode('settings', section))
@@ -836,7 +839,7 @@ def volume_slider(layout):
 class Controls(Window):
  def __init__(self):
   title = settings_text('Control Center', 'Centro de control')
-  super().__init__(title, (465, 515), glass=True, heading=False)
+  super().__init__(title, (520, 555), glass=True, heading=False)
   self.settings = appearance()
   connectivity = self.card(self.outer, settings_text('Connectivity', 'Conectividad'))
   self.device_toggle(connectivity, 'Wi-Fi', ('nmcli', 'radio', 'wifi'), r'^(enabled|disabled)$', 'enabled',
@@ -854,6 +857,7 @@ class Controls(Window):
                   quiet).toggled.connect(self.set_quiet)
   sound = self.card(self.outer, settings_text('Output volume', 'Volumen de salida'))
   volume_slider(sound)
+  brightness_panel(self.card(self.outer, settings_text('Internal display brightness', 'Brillo de la pantalla interna')))
   actions = W.QHBoxLayout()
   self.button(actions, settings_text('Display', 'Pantalla'), lambda: application_mode('settings', 'Display'))
   self.button(actions, settings_text('Settings', 'Ajustes'), lambda: application_mode('settings'))
@@ -906,51 +910,86 @@ class Controls(Window):
 
 
 class Settings(Window):
- sections = ('Personalization', 'Display', 'Sound', 'Network', 'Keyboard', 'Storage', 'Accessibility', 'Updates', 'About')
- sections_es = ('Personalización', 'Pantalla', 'Sonido', 'Red', 'Teclado', 'Almacenamiento', 'Accesibilidad',
-                'Actualizaciones', 'Acerca de One OS')
- accents = ('#6879df', '#dc5b89', '#e48047', '#d2a339', '#54a66e', '#41abbd', '#478fde', '#8d64da')
+ sections = tuple(item[0] for item in SECTIONS)
+ accents = ('#6879df', '#647e69', '#a66365', '#9d694a', '#9b853e', '#3c8586', '#5680a3', '#8767a5')
 
- def __init__(self, initial='Personalization'):
-  super().__init__(settings_text('One Settings', 'Ajustes'), (960, 645), glass=True, heading=False)
+ def __init__(self, initial='Home'):
+  super().__init__(settings_text('One Settings', 'Ajustes'), (956, 648), glass=True, heading=False)
   self.settings = appearance()
   self.preference_widgets = {}
+  self.display_panel = None
+  self.backup_panel = None
+  self.system_pages = SystemPages(self, application_mode, command_button)
+  self.pages = {}
   body = W.QHBoxLayout()
+  body.setSpacing(13)
   self.outer.addLayout(body, 1)
   sidebar = W.QFrame(objectName='sidebar')
-  sidebar.setFixedWidth(200)
+  sidebar.setFixedWidth(213)
   rail = W.QVBoxLayout(sidebar)
+  rail.setContentsMargins(9, 11, 9, 10)
   self.query = W.QLineEdit(placeholderText=settings_text('Search settings', 'Buscar en Ajustes'))
   self.query.setClearButtonEnabled(True)
   rail.addWidget(self.query)
   self.navigation = W.QListWidget(objectName='sections')
   self.navigation.setHorizontalScrollBarPolicy(C.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
   self.navigation.setTextElideMode(C.Qt.TextElideMode.ElideRight)
-  icons = ('preferences-desktop-theme', 'video-display', 'audio-volume-high', 'network-wireless', 'input-keyboard',
-           'drive-harddisk', 'preferences-desktop-accessibility', 'system-software-update', 'help-about')
-  for name, spanish, icon in zip(self.sections, self.sections_es, icons):
-   W.QListWidgetItem(G.QIcon.fromTheme(icon), settings_text(name, spanish), self.navigation)
+  for name, spanish, icon, _keywords in SECTIONS:
+   title = settings_text(name, spanish)
+   item = W.QListWidgetItem(G.QIcon.fromTheme(icon), title, self.navigation)
+   item.setToolTip(title)
   rail.addWidget(self.navigation, 1)
-  rail.addWidget(label(build_label(), 'sub'))
+  rail.addWidget(label(build_label(), 'status'))
   body.addWidget(sidebar)
   self.stack = W.QStackedWidget()
+  self.stack.setMinimumSize(0, 0)
+  self.stack.setSizePolicy(W.QSizePolicy.Policy.Ignored, W.QSizePolicy.Policy.Ignored)
   self.empty = label(settings_text('No settings found', 'No se encontraron ajustes'), 'heading')
   self.empty.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
   self.empty.hide()
   body.addWidget(self.stack, 1)
   body.addWidget(self.empty, 1)
-  self.build_personalization()
-  self.build_system_pages()
-  self.navigation.currentRowChanged.connect(self.stack.setCurrentIndex)
-  self.navigation.setCurrentRow(self.sections.index(initial) if initial in self.sections else 0)
+  self.navigation.currentRowChanged.connect(self.show_section)
+  self.select_section(initial if initial in self.sections else 'Home')
   self.query.textChanged.connect(self.filter_sections)
   self.resize(self.size().boundedTo(self.screen().availableGeometry().size()))
+
+ @staticmethod
+ def section_title(section):
+  name, spanish, _icon, _keywords = SECTIONS[Settings.sections.index(section)]
+  return settings_text(name, spanish)
+
+ def select_section(self, section):
+  self.query.clear()
+  self.navigation.setCurrentRow(self.sections.index(section))
+
+ def show_section(self, index):
+  if index < 0:
+   return
+  section = self.sections[index]
+  if section not in self.pages:
+   scroll, layout = self.page(section)
+   native = {
+    'Personalization': self.build_personalization, 'Wallpaper': self.build_wallpaper,
+    'Desktop': self.build_desktop, 'Display': self.build_display, 'Sound': self.build_sound,
+    'Network': self.build_network, 'Keyboard': self.build_keyboard, 'Storage': self.build_storage,
+    'Accessibility': self.build_accessibility, 'Updates': self.build_updates, 'About': self.build_about,
+    'Notifications': self.build_notifications, 'Focus': self.build_focus,
+   }
+   if section in native:
+    native[section](layout)
+   else:
+    self.system_pages.build(section, layout)
+   layout.addStretch()
+   self.pages[section] = scroll
+  self.stack.setCurrentWidget(self.pages[section])
 
  def filter_sections(self, query):
   first = None
   term = search_text(query.strip())
-  for index, (name, spanish) in enumerate(zip(self.sections, self.sections_es)):
-   matches = term in search_text(f'{name} {spanish}')
+  for index, (name, spanish, _icon, keywords) in enumerate(SECTIONS):
+   haystack = search_text(f'{name} {spanish} {keywords}')
+   matches = all(word in haystack for word in term.split())
    self.navigation.item(index).setHidden(not matches)
    if matches and first is None:
     first = index
@@ -969,15 +1008,13 @@ class Settings(Window):
   header = W.QFrame(objectName='settingsHeader')
   header_layout = W.QVBoxLayout(header)
   header_layout.setContentsMargins(15, 11, 15, 11)
-  index = self.sections.index(title)
-  header_layout.addWidget(label(settings_text(title, self.sections_es[index]), 'heading'))
+  header_layout.addWidget(label(self.section_title(title), 'heading'))
   layout.addWidget(header)
   scroll.setWidget(page)
   self.stack.addWidget(scroll)
-  return layout
+  return scroll, layout
 
- def build_personalization(self):
-  page = self.page('Personalization')
+ def build_personalization(self, page):
   body = W.QHBoxLayout()
   page.addLayout(body)
   main = W.QVBoxLayout()
@@ -1034,14 +1071,9 @@ class Settings(Window):
   row.addStretch()
   modes.addLayout(row)
 
-  wallpaper = self.card(main, settings_text('Wallpaper', 'Fondo de pantalla'))
-  self.wallpaper_label = label(role='sub')
-  wallpaper.addWidget(self.wallpaper_label)
-  row = W.QHBoxLayout()
-  self.button(row, settings_text('Choose image…', 'Elegir imagen…'), self.choose_wallpaper)
-  self.button(row, settings_text('Use Silver Flow', 'Usar Silver Flow'), lambda: self.save('wallpaper', ''))
-  wallpaper.addLayout(row)
-  self.update_wallpaper_label()
+  destinations = self.card(main, settings_text('Personalize your workspace', 'Personaliza tu espacio de trabajo'))
+  self.button(destinations, self.section_title('Wallpaper'), lambda: self.select_section('Wallpaper'))
+  self.button(destinations, self.section_title('Desktop'), lambda: self.select_section('Desktop'))
   main.addStretch()
 
   device = self.card(side, settings_text('This device', 'Este equipo'))
@@ -1055,7 +1087,24 @@ class Settings(Window):
   info = label(settings_text('Solid panels and fewer animations.', 'Paneles opacos y menos animaciones.'), 'sub')
   info.setWordWrap(True)
   quick.addWidget(info)
-  dock = self.card(side, 'Dock')
+  side.addStretch()
+
+ def build_wallpaper(self, page):
+  wallpaper = self.card(page, settings_text('Wallpaper', 'Fondo de pantalla'))
+  self.wallpaper_preview = W.QLabel()
+  self.wallpaper_preview.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
+  self.wallpaper_preview.setFixedHeight(184)
+  wallpaper.addWidget(self.wallpaper_preview)
+  self.wallpaper_label = label(role='sub')
+  wallpaper.addWidget(self.wallpaper_label)
+  actions = W.QHBoxLayout()
+  self.button(actions, settings_text('Choose image…', 'Elegir imagen…'), self.choose_wallpaper)
+  self.button(actions, settings_text('Use Silver Flow', 'Usar Silver Flow'), lambda: self.save('wallpaper', ''))
+  wallpaper.addLayout(actions)
+  self.update_wallpaper_label()
+
+ def build_desktop(self, page):
+  dock = self.card(page, 'One Dock')
   alignment = W.QComboBox()
   for key, english, spanish in (('left', 'Left', 'Izquierda'), ('center', 'Center', 'Centro'),
                                  ('right', 'Right', 'Derecha')):
@@ -1069,57 +1118,84 @@ class Settings(Window):
   hide.setChecked(self.settings.value('dock/auto_hide', False, type=bool))
   hide.toggled.connect(lambda checked: self.save_dock('auto_hide', checked))
   dock.addWidget(hide)
-  side.addStretch()
-  page.addStretch()
+  self.option(dock, settings_text('Show desktop widgets', 'Mostrar widgets del escritorio'), 'desktop/widgets', True)
+  self.option(dock, settings_text('Animate dock icons', 'Animar iconos del dock'), 'dock/hover_motion', True)
 
- def build_system_pages(self):
-  display = self.page('Display')
+ def build_display(self, page):
   self.display_panel = DisplayPanel()
-  self.card(display, settings_text('Active displays', 'Pantallas activas')).addWidget(self.display_panel)
-  command_button(self, display, settings_text('Advanced display settings', 'Configuración avanzada'),
-                 ('systemsettings', 'kcm_kscreen'))
-  display.addStretch()
-  sound = self.page('Sound')
-  volume_slider(self.card(sound, settings_text('Output volume', 'Volumen de salida')))
-  command_button(self, sound, settings_text('Audio devices', 'Dispositivos de audio'), ('systemsettings', 'kcm_pulseaudio'))
-  sound.addStretch()
-  network = self.page('Network')
-  self.card(network, settings_text('Wi-Fi networks', 'Redes Wi-Fi')).addWidget(NetworkPanel())
-  command_button(self, network, settings_text('Advanced connections', 'Conexiones avanzadas'),
-                 ('nm-connection-editor',))
-  network.addStretch()
-  keyboard = self.page('Keyboard')
-  self.card(keyboard, settings_text('Keyboard layout', 'Distribución del teclado')).addWidget(KeyboardPanel())
-  keyboard.addStretch()
-  storage = self.page('Storage')
+  self.card(page, settings_text('Active displays', 'Pantallas activas')).addWidget(self.display_panel)
+  brightness_panel(self.card(page, settings_text('Internal display brightness', 'Brillo de la pantalla interna')))
+
+ def build_sound(self, page):
+  volume_slider(self.card(page, settings_text('Output volume', 'Volumen de salida')))
+  panel = self.card(page, settings_text('Default devices', 'Dispositivos predeterminados'))
+  audio_devices(panel, 'sink')
+  audio_devices(panel, 'source')
+  command_button(self, page, settings_text('Advanced mixer', 'Mezclador avanzado'), ('systemsettings', 'kcm_pulseaudio'))
+
+ def build_network(self, page):
+  self.card(page, settings_text('Wi-Fi networks', 'Redes Wi-Fi')).addWidget(NetworkPanel())
+  command_button(self, page, settings_text('Advanced connections', 'Conexiones avanzadas'), ('nm-connection-editor',))
+
+ def build_keyboard(self, page):
+  self.card(page, settings_text('Keyboard layout', 'Distribución del teclado')).addWidget(KeyboardPanel())
+
+ def build_storage(self, page):
   usage = shutil.disk_usage(home)
-  unused, total = usage.free / 2**30, usage.total / 2**30
-  storage.addWidget(label(settings_text(f'{unused:.1f} GiB free of {total:.1f} GiB',
-                                        f'{unused:.1f} GiB libres de {total:.1f} GiB'), 'widgetTitle'))
+  title = settings_text('Home filesystem', 'Sistema de archivos personal')
+  storage = self.card(page, title)
+  amount = C.QLocale().formattedDataSize
+  storage.addWidget(label(settings_text(f'{amount(usage.free)} free of {amount(usage.total)}',
+                                       f'{amount(usage.free)} libres de {amount(usage.total)}'), 'metric'))
   bar = W.QProgressBar()
   bar.setValue(round(100 * usage.used / usage.total))
   storage.addWidget(bar)
   self.button(storage, settings_text('Open One Files', 'Abrir One Files'), lambda: application_mode('files'))
-  storage.addStretch()
-  accessibility = self.page('Accessibility')
-  self.add_preference(accessibility, settings_text('Reduce transparency', 'Reducir transparencia'), 'reduce_transparency')
-  self.add_preference(accessibility, settings_text('Reduce motion', 'Reducir movimiento'), 'reduce_motion')
-  accessibility.addStretch()
-  updates = self.page('Updates')
-  packages = self.card(updates, settings_text('System and application packages', 'Paquetes del sistema y aplicaciones'))
-  packages.addWidget(label(settings_text('Updates come from the configured Debian repositories.',
-                                        'Las actualizaciones proceden de los repositorios de Debian configurados.'), 'sub'))
-  if not command_button(self, packages, settings_text('Open software updates', 'Abrir actualizaciones de software'),
-                        ('plasma-discover', '--mode', 'update')):
-   packages.addWidget(label(settings_text('The update manager is unavailable.', 'El gestor de actualizaciones no está disponible.'), 'sub'))
-  updates.addStretch()
-  about = self.page('About')
-  about.addWidget(label(build_label(), 'widgetTitle'))
-  self.button(about, settings_text('System information', 'Información del sistema'), lambda: application_mode('about'))
-  about.addStretch()
+  system_output(self.card(page, settings_text('Volumes', 'Volúmenes')), 'lsblk',
+                ('lsblk', '-o', 'NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS'))
+
+ def build_accessibility(self, page):
+  preferences = self.card(page, settings_text('Visual effects', 'Efectos visuales'))
+  self.add_preference(preferences, settings_text('Reduce transparency', 'Reducir transparencia'), 'reduce_transparency')
+  self.add_preference(preferences, settings_text('Reduce motion', 'Reducir movimiento'), 'reduce_motion')
+
+ def build_updates(self, page):
+  packages = self.card(page, settings_text('Debian packages', 'Paquetes de Debian'))
+  pending_button(packages, settings_text('List available updates', 'Consultar actualizaciones disponibles'),
+                 ('pkcon', '--plain', 'get-updates'), settings_text('PackageKit unavailable', 'PackageKit no disponible'))
+  command_button(self, packages, settings_text('Manage system updates', 'Gestionar actualizaciones del sistema'),
+                 ('plasma-discover', '--mode', 'update'))
+  self.button(page, settings_text('Open One Store', 'Abrir One Store'), lambda: application_mode('store'))
+
+ def build_about(self, page):
+  info = self.card(page, build_label())
+  info.addWidget(label(f'Linux {platform.release()} · {platform.machine()}', 'metric'))
+  system_output(info, 'CPU', ('lscpu',))
+  self.button(page, settings_text('About One OS', 'Acerca de One OS'), lambda: application_mode('about'))
+
+ def build_notifications(self, page):
+  preferences = self.card(page, settings_text('Notification delivery', 'Entrega de notificaciones'))
+  self.option(preferences, settings_text('Show banners', 'Mostrar avisos emergentes'), 'notifications/banners', True)
+  preferences.addWidget(label(settings_text('The notification center keeps the current session’s history.',
+                                            'El centro conserva el historial de la sesión actual.'), 'sub'))
+  self.button(page, self.section_title('Focus'), lambda: self.select_section('Focus'))
+
+ def build_focus(self, page):
+  panel = self.card(page, settings_text('Do not disturb', 'No molestar'))
+  self.option(panel, settings_text('Mute notification banners', 'Silenciar avisos emergentes'),
+              'notifications/quiet', False)
+
+ def option(self, layout, title, key, fallback):
+  toggle = W.QCheckBox(title)
+  toggle.setChecked(self.settings.value(key, fallback, type=bool))
+  def save(value):
+   self.settings.setValue(key, value)
+   self.settings.sync()
+  toggle.toggled.connect(save)
+  layout.addWidget(toggle)
 
  def closeEvent(self, event):
-  if self.display_panel.busy:
+  if (self.display_panel and self.display_panel.busy) or (self.backup_panel and self.backup_panel.process):
    event.ignore()
    return
   super().closeEvent(event)
@@ -1137,6 +1213,8 @@ class Settings(Window):
   if key in ('mode', 'accent'):
    apply_palette(app, dark_appearance(self.settings),
                  self.settings.value('appearance/accent', self.accents[0]))
+   if hasattr(self, 'wallpaper_label'):
+    self.update_wallpaper_label()
   elif key == 'wallpaper':
    self.update_wallpaper_label()
   for check in self.preference_widgets.get(key, ()):
@@ -1150,6 +1228,14 @@ class Settings(Window):
  def update_wallpaper_label(self):
   path = self.settings.value('appearance/wallpaper', '')
   self.wallpaper_label.setText(P(path).name if path else 'Silver Flow')
+  original = asset('oneos-dark.svg') if dark_appearance(self.settings) else asset('oneos.svg')
+  if not original.is_file():
+   original = '/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'
+  reader = G.QImageReader(path or str(original))
+  dimensions = reader.size()
+  if dimensions.isValid():
+   reader.setScaledSize(dimensions.scaled(C.QSize(460, 180), C.Qt.AspectRatioMode.KeepAspectRatio))
+  self.wallpaper_preview.setPixmap(G.QPixmap.fromImage(reader.read()))
 
  def choose_wallpaper(self):
   path, _ = W.QFileDialog.getOpenFileName(self, settings_text('Choose wallpaper', 'Elegir fondo de pantalla'),
@@ -1232,6 +1318,34 @@ class Welcome(Window):
    preferences.sync()
    self.first_run = False
 
+class StoreWindow(Window):
+ def __init__(self):
+  super().__init__('One Store', (958, 652), glass=True, heading=False)
+  self.store = Store()
+  self.outer.addWidget(self.store, 1)
+
+ def closeEvent(self, event):
+  if self.store.process is not None:
+   W.QMessageBox.information(self, 'One Store',
+                             settings_text('Wait for the package service to finish.', 'Espera a que termine el servicio de paquetes.'))
+   event.ignore()
+   return
+  super().closeEvent(event)
+
+
+class ProductivityWindow(Window):
+ def __init__(self, title, panel, size):
+  super().__init__(title, size, glass=True, heading=False)
+  self.panel = panel
+  self.outer.addWidget(panel, 1)
+
+ def closeEvent(self, event):
+  if isinstance(self.panel, Notes) and not self.panel.confirm_draft():
+   event.ignore()
+   return
+  super().closeEvent(event)
+
+
 class Dashboard(Window):
  def __init__(self):
   super().__init__('One Dashboard',(370,600));v=self.card(self.outer,'Welcome to One OS');self.clock=W.QLabel();self.clock.setObjectName('heading');v.addWidget(self.clock)
@@ -1243,7 +1357,11 @@ class Dashboard(Window):
 if __name__ == '__main__':
  mode = sys.argv[1] if len(sys.argv) > 1 else 'dashboard'
  windows = {'files': Files, 'launcher': Launcher, 'search': Search, 'controls': Controls,
-            'settings': Settings, 'about': About, 'dashboard': Dashboard, 'welcome': Welcome}
+            'settings': Settings, 'about': About, 'dashboard': Dashboard, 'welcome': Welcome, 'store': StoreWindow,
+            'notes': lambda: ProductivityWindow('One Notes', Notes(), (720, 505)),
+            'calculator': lambda: ProductivityWindow('One Calculator', Calculator(calculation), (380, 390)),
+            'monitor': lambda: ProductivityWindow('One Monitor', Monitor(), (730, 560)),
+            'calendar': lambda: ProductivityWindow('One Calendar', Calendar(), (620, 510))}
  app.setDesktopFileName('one-ui-' + mode)
  if mode == 'settings' and len(sys.argv) > 2:
   window = Settings(sys.argv[2])

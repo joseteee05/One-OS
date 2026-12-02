@@ -1,0 +1,38 @@
+# One OS Native 1.0 Build 05
+
+Build 05 continúa desde el commit `50f0c46` de Beta 4. Se revisaron el prototipo de `main`, la primera sesión de `one-os-native`, las ramas `beta-2`, `beta-3` y `beta-4`, los lanzadores, scripts de construcción, dependencias, instalador y pruebas. La base conservada es Debian 13 KDE Live con repositorios firmados, Python/PyQt, One Shell, Openbox, Picom, SDDM y Calamares.
+
+## Cambios
+
+- Silver Glass 2.0 adopta plata, grafito y acentos suaves. Los paneles de Qt tienen material claro y oscuro. Picom mantiene desenfoque de fondo real en X11, con GLX cuando se detecta un renderizador GPU y XRender en software. Se conserva el modo ligero. El fondo se decodifica al tamaño de pantalla y se evita una segunda textura completa de desenfoque.
+- Ajustes abre en un resumen del equipo y muestra 27 secciones consultables por nombres y palabras clave en inglés y español. Las páginas cargan al abrirlas. Se añaden paneles de Bluetooth, almacenamiento, energía, audio, privacidad, seguridad y periféricos. Las acciones avanzadas enlazan con herramientas instaladas de Debian y KDE.
+- One Store consulta el índice APT y las fuentes Flatpak configuradas. El catálogo Debian se organiza en colecciones editoriales basadas en paquetes reales. La tienda usa PackageKit para APT y Flatpak para instalaciones de usuario. Muestra el progreso que publica el motor, errores e historial local. Habilitar Flathub requiere una acción explícita.
+- One Notes edita archivos UTF-8 con guardado atómico. One Calendar guarda eventos locales por fecha. One Calculator comparte el evaluador de operaciones de One Search. One Monitor lee recursos y procesos locales.
+- Ajustes permite crear una copia manual en un archivo tar.gz nuevo fuera del árbol de origen. SDDM desactiva la aparición automática del teclado virtual para dejar visibles los campos de acceso.
+
+## Dependencias y licencias
+
+El ZIP de la ISO incluye `PACKAGES.tsv`, con paquete, versión y arquitectura de la raíz final. `APT-SOURCES.txt` recoge las fuentes resueltas en la raíz durante la compilación. Los avisos de software distribuido están en `/usr/share/doc/<paquete>/copyright` dentro de la ISO. Véase [LICENSES.md](../LICENSES.md) para atribuciones y la licencia del código propio.
+
+| Función | Dependencias principales añadidas |
+| --- | --- |
+| Tienda Debian | PackageKit y su backend APT |
+| Tienda Flatpak y permisos | Flatpak y el módulo KDE Flatpak |
+| Canales de audio | PipeWire, WirePlumber y pactl |
+| Batería y brillo | power-profiles-daemon y brightnessctl |
+| Bluetooth | BlueZ y Blueman |
+| Dispositivos y seguridad | xinput, usbutils, pciutils, mokutil y CUPS |
+| Tipografía | Inter, SIL Open Font License 1.1 |
+| Copia manual | GNU tar y gzip de Debian |
+
+## Validación
+
+GitHub Actions construye la ISO, comprueba SHA-256, abre la sesión Live, ejecuta pruebas automáticas de escritorio y guarda capturas aparte. El informe de resultados se actualiza con el estado de la ejecución. Las capturas de prevalidación corresponden al código de la compilación ejecutándose en X11 virtual. El instalador y el inicio desde ISO o desde disco se verifican por separado con QEMU.
+
+## Alcance y limitaciones
+
+La edición nativa usa X11. Quedan pendientes la refracción por shaders, Wayland nativo, validación física de pantalla, GPU, audio y radios, y evaluación de fluidez en varios equipos. Las páginas de Ajustes que abren herramientas KDE conservan las limitaciones de esos módulos en Openbox. El respaldo manual no incluye un asistente de restauración ni programación.
+
+La tienda trabaja con fuentes ya configuradas. Faltan capturas y licencias en las fichas cuando los motores no las devuelven, las operaciones en paralelo, las actualizaciones en lote y el portal de publicación. La biblioteca Debian enumera paquetes instalados. One Store sólo tramita la desinstalación de un paquete Debian de aplicación que no exige retirar otros paquetes en la simulación de APT. Para tareas administrativas de paquetes existen las herramientas de Debian.
+
+Se mantienen las integraciones con aplicaciones Debian y KDE, incluido Firefox ESR si está en la imagen. La suite solicitada de 24 aplicaciones originales, One Connect, el historial del portapapeles, juegos con compatibilidad comprobada y el ecosistema de servicios son trabajos posteriores. No se habilitan cuentas de iOne, nube ni IA. La [matriz de validación](BUILD-05-STATUS.md) detalla cada bloque.

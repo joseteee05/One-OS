@@ -32,10 +32,7 @@ for asset in ('silver-orbit.svg','silver-folder.svg','oneos-dark.svg'):
 apps=p('/usr/share/applications')
 for alias,name,candidates in [
  ('one-files','One Files',['org.kde.dolphin.desktop']),
- ('one-browser','One Browser',['firefox-esr.desktop','firefox.desktop','chromium.desktop']),
- ('one-store','One Store',['org.kde.discover.desktop']),
- ('one-notes','One Notes',['org.kde.kate.desktop','org.kde.kwrite.desktop']),
- ('one-calendar','One Calendar',['org.kde.korganizer.desktop','org.kde.merkuro.calendar.desktop'])]:
+ ('one-browser','One Browser',['firefox-esr.desktop','firefox.desktop','chromium.desktop'])]:
  src=next((apps/x for x in candidates if (apps/x).is_file()),None)
  if src is None:
   print('WARNING: launcher not found:',alias); continue
@@ -44,6 +41,10 @@ for alias,name,candidates in [
  head=re.sub(r'^Name\[[^\]]+\]=.*\n','',head,flags=re.M)
  head=re.sub(r'^Name=.*$',f'Name={name}',head,count=1,flags=re.M)
  (apps/(alias+'.desktop')).write_text(head+(sep+tail if sep else ''))
+# Keep existing session launchers working while pointing them to the native apps.
+for mode in ('store', 'notes', 'calendar'):
+ put(f'/usr/share/applications/one-{mode}.desktop',
+     f'[Desktop Entry]\nType=Application\nName=One {mode.title()}\nExec=/usr/local/bin/one-ui {mode}\nNoDisplay=true\n')
 # Preserve Debian's original shell, global themes, KWin and session settings.
 # The optional One UI layout is installed separately, never executed during first login.
 copy(brand/'layout.js','/usr/share/oneos/layout.js')
@@ -92,17 +93,17 @@ raw=re.sub(r'(?m)^(\s*menuentry\s+[\'\"])([^\'\"\n]*)([\'\"])',lambda m:m[1]+m[2
 grub.write_text(raw)
 # Install the native Qt suite only when the image contains its required runtime.
 copy(brand/'one-ui.py','/usr/local/bin/one-ui')
-for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_system.py'):
+for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_system.py','one_store.py','one_settings_pages.py','one_productivity.py'):
  copy(brand/module,'/usr/local/bin/'+module)
 p('/usr/local/bin/one-ui').chmod(0o755)
-for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','one-settings'),('about','About One OS','oneos'),('dashboard','One Dashboard','oneos')]:
+for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','one-settings'),('about','About One OS','oneos'),('dashboard','One Dashboard','oneos'),('store','One Store','system-software-install'),('notes','One Notes','accessories-text-editor'),('calculator','One Calculator','accessories-calculator'),('monitor','One Monitor','utilities-system-monitor'),('calendar','One Calendar','office-calendar')]:
  metadata = {
   'settings': 'Name[es]=Ajustes\nGenericName=System Settings\nGenericName[es]=Configuración del sistema\nKeywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n',
   'about': 'Name[es]=Acerca de One OS\n',
   'controls': 'Name[es]=Centro de control\n',
   'welcome': 'Name[es]=Bienvenida a One OS\n',
  }.get(mode, '')
- categories = 'Settings;System;' if mode == 'settings' else 'Utility;'
+ categories = {'settings': 'Settings;System;', 'store': 'System;PackageManager;', 'monitor': 'System;Monitor;', 'calendar': 'Office;Calendar;'}.get(mode, 'Utility;')
  put(f'/usr/share/applications/one-ui-{mode}.desktop',
      f'[Desktop Entry]\nType=Application\nName={label}\n{metadata}'
      f'Exec=/usr/local/bin/one-ui {mode}\nIcon={icon}\nCategories={categories}\nTerminal=false\n')
@@ -120,7 +121,7 @@ for filename in ('Main.qml','metadata.desktop'):
  copy(brand/'sddm'/filename,'/usr/share/sddm/themes/oneos-silver-glass/'+filename)
 copy(brand/'oneos.svg','/usr/share/sddm/themes/oneos-silver-glass/wallpaper.svg')
 copy(brand/'silver-orbit.svg','/usr/share/sddm/themes/oneos-silver-glass/orbit.svg')
-put('/etc/sddm.conf.d/99-oneos-session.conf','[Autologin]\nSession=oneos.desktop\n[Users]\nRememberLastSession=true\n[Theme]\nCurrent=oneos-silver-glass\n')
+put('/etc/sddm.conf.d/99-oneos-session.conf','[General]\nInputMethod=\n\n[Autologin]\nSession=oneos.desktop\n[Users]\nRememberLastSession=true\n[Theme]\nCurrent=oneos-silver-glass\n')
 # Force the One OS session only after Live configuration has generated its login.
 # Installed systems keep normal password authentication and the KDE recovery choice.
 copy(brand/'live-session.py','/usr/local/sbin/oneos-live-session')

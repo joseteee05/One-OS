@@ -92,14 +92,14 @@ def apply_palette(app, dark, accent='#6879df'):
 
     if not QtGui.QColor(accent).isValid():
         accent = '#6879df'
-    ink = '#f2f3f8' if dark else '#191b24'
-    secondary = '#bbc2d2' if dark else '#545b6e'
-    surface = '#292e3c' if dark else '#e6e9f4'
-    highlight = '#3e4659' if dark else '#f7f8fd'
-    lowlight = '#252b39' if dark else '#d3d9e9'
-    edge = '#5b657a' if dark else '#ffffff'
-    selection = '#4b5571' if dark else '#c6cee8'
-    pane = '#202430' if dark else '#f1f3fa'
+    ink = '#f1f1ed' if dark else '#202321'
+    secondary = '#b9bfba' if dark else '#4e5650'
+    surface = '#242825' if dark else '#e8ebe4'
+    highlight = '#3a413d' if dark else '#fcfdf8'
+    lowlight = '#292e2b' if dark else '#d7ddd5'
+    edge = '#4b5550' if dark else '#ffffff'
+    selection = '#46594d' if dark else '#ceddcf'
+    pane = '#1d221f' if dark else '#f4f6f1'
     if app.style().objectName() != 'fusion':
         app.setStyle('Fusion')
     QtGui.QIcon.setThemeName('breeze-dark' if dark else 'breeze')
@@ -114,14 +114,25 @@ def apply_palette(app, dark, accent='#6879df'):
     palette.setColor(QtGui.QPalette.ColorRole.Highlight, QtGui.QColor(selection))
     app.setPalette(palette)
     gradient = f'qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {highlight},stop:1 {lowlight})'
-    glass_fill = 'rgba(32, 36, 45, 217)' if dark else 'rgba(235, 236, 239, 213)'
+    glass_fill = 'rgba(29, 34, 31, 218)' if dark else 'rgba(239, 243, 236, 216)'
     app.setStyleSheet(f"""
-        QWidget {{ font-family: sans-serif; font-size: 13px; color: {ink}; }}
+        QWidget {{ font-family: "Inter", "Noto Sans", sans-serif; font-size: 13px; color: {ink}; }}
         QMainWindow, QDialog {{ background: {gradient}; }}
-        QFrame#windowSurface, QFrame#card, QFrame#sidebar {{ background: {gradient}; border: 1px solid {edge}; border-radius: 17px; }}
+        QFrame#windowSurface {{ background: {gradient}; border: 1px solid {edge}; border-radius: 17px; }}
         QMainWindow#glassApp[translucentGlass="true"] {{ background: transparent; }}
         QFrame#windowSurface[translucentGlass="true"] {{ background: {glass_fill}; }}
-        QFrame#settingsHeader {{ background: {pane}; border: 1px solid {edge}; border-radius: 13px; }}
+
+        QFrame#card {{ background: {pane}; border: 1px solid {edge}; border-radius: 15px; }}
+        QFrame#sidebar {{ background: {lowlight}; border: 1px solid {edge}; border-radius: 16px; }}
+        QFrame#settingsHeader, QFrame#featureSurface {{
+            background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {highlight},stop:1 {selection});
+            border: 1px solid {edge}; border-radius: 16px;
+        }}
+        QLabel#metric {{ font-size: 23px; font-weight: 620; }}
+        QCheckBox {{ spacing: 8px; padding: 4px 0; }}
+        QTextBrowser, QPlainTextEdit {{
+            background: {pane}; border: 1px solid {edge}; border-radius: 10px; padding: 5px;
+        }}
         QLabel#heading {{ font-size: 25px; font-weight: 650; }}
         QLabel#heroTitle {{ font-size: 47px; font-weight: 700; }}
         QLabel#sub, QLabel#status {{ color: {secondary}; }}
@@ -135,8 +146,8 @@ def apply_palette(app, dark, accent='#6879df'):
         QPushButton:hover, QToolButton:hover, QComboBox:hover {{ background: {highlight}; }}
         QPushButton:pressed, QToolButton:checked, QPushButton:checked {{ background: {selection}; }}
         QPushButton:disabled, QToolButton:disabled {{ color: {secondary}; }}
-        QPushButton#primary {{ background: #41475b; color: white; border-color: #687087; }}
-        QPushButton#primary:hover {{ background: #515970; }}
+        QPushButton#primary {{ background: #3b5545; color: white; border-color: #587262; }}
+        QPushButton#primary:hover {{ background: #496954; }}
         QToolButton#barButton, QPushButton#barButton, QToolButton#calendarArrow {{
             background: transparent; padding: 2px 6px; border: 1px solid transparent; border-radius: 7px;
         }}
@@ -203,10 +214,10 @@ def tile_icon(icon, size, dark):
     painter = QtGui.QPainter(pixmap)
     painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
     gradient = QtGui.QLinearGradient(0, 0, 0, size)
-    gradient.setColorAt(0, QtGui.QColor('#474f62' if dark else '#ffffff'))
-    gradient.setColorAt(1, QtGui.QColor('#2c3345' if dark else '#c7cee3'))
+    gradient.setColorAt(0, QtGui.QColor('#404b43' if dark else '#ffffff'))
+    gradient.setColorAt(1, QtGui.QColor('#272f2a' if dark else '#cad8ce'))
     painter.setBrush(gradient)
-    painter.setPen(QtGui.QColor('#636f88' if dark else '#ffffff'))
+    painter.setPen(QtGui.QColor('#65736a' if dark else '#ffffff'))
     painter.drawRoundedRect(QtCore.QRectF(1, 1, size - 2, size - 2), 12, 12)
     margin = size // 5
     icon.paint(painter, QtCore.QRect(margin, margin, size - 2 * margin, size - 2 * margin))

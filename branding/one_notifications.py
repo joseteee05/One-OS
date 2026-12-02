@@ -81,7 +81,8 @@ class Notifications(QtCore.QObject):
             invocation.return_value(GLib.Variant('(u)', (identifier,)))
             self.refresh()
             self.settings.sync()
-            if not self.settings.value('notifications/quiet', False, type=bool):
+            if (self.settings.value('notifications/banners', True, type=bool)
+                    and not self.settings.value('notifications/quiet', False, type=bool)):
                 self.show_banner(identifier, self.messages[identifier])
         elif method == 'CloseNotification':
             identifier, = parameters.unpack()
