@@ -51,9 +51,8 @@ for window in 'One Shell Top Bar' 'One Shell Dock' 'One Shell Widgets'; do
  xwininfo -name "$window" | awk '/Map State: IsViewable/ { visible = 1 } END { exit !visible }'
 done
 wmctrl -s 0
-position=$(xdotool getwindowgeometry --shell "$(xdotool search --onlyvisible --name '^One Shell Dock$' | head -n 1)")
-dock_x=$(awk -F= '$1 == "X" {print $2}' <<< "$position")
-dock_y=$(awk -F= '$1 == "Y" {print $2}' <<< "$position")
+sleep .3
+dock_id=$(xdotool search --onlyvisible --name '^One Shell Dock$' | head -n 1)
 
 wait_for_window() {
  local name=$1
@@ -62,13 +61,17 @@ wait_for_window() {
   sleep .1
  done
  echo "FAIL: missing application window $name" >&2
+ xwininfo -root -tree > "$OUT/failure-window-tree.txt"
+ capture "$OUT/failure.png"
  return 1
 }
 
 for entry in '2:Welcome to One OS' '1:One Files' '0:One Launcher'; do
  index=${entry%%:*}
  name=${entry#*:}
- xdotool mousemove "$((dock_x + 41 + 64 * index))" "$((dock_y + 34))" click 1
+ xdotool mousemove --window "$dock_id" "$((41 + 64 * index))" 34
+ sleep .2
+ xdotool click 1
  wait_for_window "$name"
 done
 
@@ -85,6 +88,7 @@ xdotool windowactivate --sync "$welcome_id"
 xdotool mousemove --window "$welcome_id" 63 18 click 1
 sleep .3
 xprop -id "$welcome_id" _NET_WM_STATE | awk '/_NET_WM_STATE_MAXIMIZED_VERT/ { found = 1 } END { exit !found }'
+xdotool windowactivate --sync "$welcome_id"
 xdotool key alt+F4
 for attempt in $(seq 1 25); do
  if ! xwininfo -id "$welcome_id" >/dev/null 2>&1; then break; fi

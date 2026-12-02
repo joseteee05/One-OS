@@ -17,8 +17,8 @@ UI = Path(__file__).with_name('one-ui.py') if os.environ.get('ONEOS_PREFLIGHT') 
 
 def start(*args):
     try:
-        return subprocess.Popen(args, start_new_session=True, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
+        log = None if os.environ.get('ONEOS_PREFLIGHT') == '1' else subprocess.DEVNULL
+        return subprocess.Popen(args, start_new_session=True, stdout=log, stderr=log)
     except OSError:
         return None
 
@@ -106,8 +106,8 @@ class Wallpaper:
 class Desktop(W.QWidget):
     def __init__(self, wallpaper):
         super().__init__(flags=Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint |
-                         Qt.WindowType.WindowDoesNotAcceptFocus)
-        self.setAttribute(Qt.WidgetAttribute.WA_X11NetWmWindowTypeDesktop)
+                         Qt.WindowType.WindowDoesNotAcceptFocus |
+                         Qt.WindowType.X11BypassWindowManagerHint)
         self.wallpaper = wallpaper
         self.setWindowTitle('One Shell Desktop')
 
@@ -367,6 +367,7 @@ class Shell:
         app.primaryScreenChanged.connect(self.set_screen)
         for window in self.windows:
             window.show()
+        self.desktop.lower()
         self.clock_timer = C.QTimer(app)
         self.clock_timer.timeout.connect(self.tick)
         self.clock_timer.start(1000)
@@ -382,6 +383,9 @@ class Shell:
         window = GlassSurface(self.wallpaper, radius, flags=flags)
         window.setAttribute(Qt.WidgetAttribute.WA_X11NetWmWindowTypeDock)
         window.setWindowTitle(title)
+        # Older Qt XCB builds ignore the widget attribute when sending a frameless window's type.
+        output('xprop', '-id', hex(int(window.winId())), '-f', '_NET_WM_WINDOW_TYPE', '32a',
+               '-set', '_NET_WM_WINDOW_TYPE', '_NET_WM_WINDOW_TYPE_DOCK')
         self.windows.append(window)
         self.glass.append(window)
         return window

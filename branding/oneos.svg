@@ -25,7 +25,7 @@
       <stop offset=".73" stop-color="#fff"/>
       <stop offset="1" stop-color="#e9efff" stop-opacity=".24"/>
     </linearGradient>
-    <radialGradient id="glow">
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
       <stop stop-color="#fff9ee" stop-opacity=".94"/>
       <stop offset=".2" stop-color="#fffaf3" stop-opacity=".64"/>
       <stop offset="1" stop-color="#ebf2ff" stop-opacity="0"/>

@@ -16,7 +16,7 @@
       <stop offset=".67" stop-color="#7f8ba8"/>
       <stop offset=".93" stop-color="#d8e0f3"/>
     </linearGradient>
-    <radialGradient id="shadow">
+    <radialGradient id="shadow" cx="50%" cy="50%" r="50%">
       <stop stop-color="#7d89a8" stop-opacity=".36"/>
       <stop offset="1" stop-color="#a4b0cd" stop-opacity="0"/>
     </radialGradient>
