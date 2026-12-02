@@ -24,13 +24,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          build=$(gh run list --workflow build.yml --branch beta-4 --limit 5 --json databaseId,conclusion \
-            --jq 'first(.[] | select(.conclusion == "" or .conclusion == "success") | .databaseId)')
-          [[ -n "$build" ]]
           for attempt in $(seq 1 60); do
-            result=$(gh run view "$build" --json status,conclusion --jq 'if .status == "completed" then .conclusion else "running" end')
-            if [[ "$result" == success ]]; then echo "id=$build" >> "$GITHUB_OUTPUT"; exit 0; fi
-            if [[ "$result" != running ]]; then echo "ISO build failed with $result"; exit 1; fi
+            build=$(gh run list --workflow build.yml --branch beta-4 --limit 1 --json databaseId,conclusion \
+              --jq '.[] | select(.conclusion == "success") | .databaseId')
+            if [[ -n "$build" ]]; then echo "id=$build" >> "$GITHUB_OUTPUT"; exit 0; fi
             sleep 25
           done
           exit 1
