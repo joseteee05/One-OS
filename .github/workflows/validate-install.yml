@@ -20,19 +20,23 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils xorriso tesseract-ocr python3-pil
       - name: Wait for the Beta 4 ISO
+        id: source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for attempt in $(seq 1 36); do
-            result=$(gh run view 46985062789 --json status,conclusion --jq 'if .status == "completed" then .conclusion else "running" end')
-            if [[ "$result" == success ]]; then exit 0; fi
+          build=$(gh run list --workflow build.yml --branch beta-4 --limit 5 --json databaseId,conclusion \
+            --jq 'first(.[] | select(.conclusion == "" or .conclusion == "success") | .databaseId)')
+          [[ -n "$build" ]]
+          for attempt in $(seq 1 60); do
+            result=$(gh run view "$build" --json status,conclusion --jq 'if .status == "completed" then .conclusion else "running" end')
+            if [[ "$result" == success ]]; then echo "id=$build" >> "$GITHUB_OUTPUT"; exit 0; fi
             if [[ "$result" != running ]]; then echo "ISO build failed with $result"; exit 1; fi
             sleep 25
           done
           exit 1
       - uses: actions/download-artifact@v4
         with:
-          run-id: 46985062789
+          run-id: ${{ steps.source.outputs.id }}
           github-token: ${{ github.token }}
           name: OneOS-1.0-beta4-x86_64
           path: image/

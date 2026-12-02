@@ -137,7 +137,7 @@ class Qemu:
 
 
 def extract_boot(iso, directory):
-    entries = run('xorriso', '-indev', str(iso), '-find', '/live', '-type', 'f', '-print').decode().splitlines()
+    entries = run('xorriso', '-indev', str(iso), '-find', '/live', '-type', 'f', '-exec', 'echo').decode().splitlines()
     extracted = []
     for prefix in ('vmlinuz', 'initrd'):
         names = [shlex.split(line)[0] for line in entries if Path(shlex.split(line)[0]).name.startswith(prefix)]
