@@ -15,6 +15,13 @@ Qt = C.Qt
 UI = Path(__file__).with_name('one-ui.py') if os.environ.get('ONEOS_PREFLIGHT') == '1' else '/usr/local/bin/one-ui'
 
 
+def kernel_arguments():
+    try:
+        return Path('/proc/cmdline').read_text(encoding='utf-8', errors='replace').split()
+    except OSError:
+        return []
+
+
 def start(*args):
     try:
         log = None if os.environ.get('ONEOS_PREFLIGHT') == '1' else subprocess.DEVNULL
@@ -349,7 +356,7 @@ class MediaCard(GlassSurface):
 
 
 class Shell:
-    def __init__(self, app):
+    def __init__(self, app, *, live):
         self.app = app
         self.settings = appearance()
         self.wallpaper = Wallpaper()
@@ -359,7 +366,7 @@ class Shell:
         self.screen = None
         self.tasks = {}
         self.dock_entries = []
-        self.init_bar()
+        self.init_bar(live)
         self.init_dock()
         self.init_widgets()
         self.set_theme(self.settings.value('dark', False, type=bool))
@@ -384,8 +391,9 @@ class Shell:
         window.setAttribute(Qt.WidgetAttribute.WA_X11NetWmWindowTypeDock)
         window.setWindowTitle(title)
         # Older Qt XCB builds ignore the widget attribute when sending a frameless window's type.
-        output('xprop', '-id', hex(int(window.winId())), '-f', '_NET_WM_WINDOW_TYPE', '32a',
-               '-set', '_NET_WM_WINDOW_TYPE', '_NET_WM_WINDOW_TYPE_DOCK')
+        if self.app.platformName() == 'xcb':
+            output('xprop', '-id', hex(int(window.winId())), '-f', '_NET_WM_WINDOW_TYPE', '32a',
+                   '-set', '_NET_WM_WINDOW_TYPE', '_NET_WM_WINDOW_TYPE_DOCK')
         self.windows.append(window)
         self.glass.append(window)
         return window
@@ -393,7 +401,7 @@ class Shell:
     def popup_item(self, menu, name, action):
         menu.addAction(name).triggered.connect(action)
 
-    def init_bar(self):
+    def init_bar(self, live):
         self.top = self.panel('One Shell Top Bar', 9)
         row = W.QHBoxLayout(self.top)
         row.setContentsMargins(15, 2, 12, 2)
@@ -404,7 +412,7 @@ class Shell:
         self.popup_item(menu, 'Welcome to One OS', lambda: self.open_ui('welcome'))
         self.popup_item(menu, 'About One OS', lambda: self.open_ui('about'))
         self.popup_item(menu, 'One Settings', lambda: self.open_ui('settings'))
-        if shutil.which('calamares') and 'boot=live' in Path('/proc/cmdline').read_text().split():
+        if live and shutil.which('calamares'):
             self.popup_item(menu, 'Install One OS', lambda: self.launch('installer', ('calamares',)))
         menu.addSeparator()
         self.popup_item(menu, 'Suspend', lambda: start('systemctl', 'suspend'))
@@ -610,8 +618,9 @@ def main():
     app.setApplicationName('One Shell')
     G.QIcon.setThemeName('breeze')
     G.QIcon.setFallbackThemeName('hicolor')
-    shell = Shell(app)
-    if os.environ.get('ONEOS_PREFLIGHT') == '1' or 'oneos-ci' in Path('/proc/cmdline').read_text().split():
+    arguments = kernel_arguments()
+    shell = Shell(app, live='boot=live' in arguments)
+    if os.environ.get('ONEOS_PREFLIGHT') == '1' or 'oneos-ci' in arguments:
         health = C.QTimer(app)
         health.timeout.connect(shell.ready)
         health.start(1500)

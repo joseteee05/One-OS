@@ -38,6 +38,9 @@ jobs:
       - name: Exercise Launcher, Search and Files
         run: xvfb-run -a /usr/bin/python3 tests/launcher-search.py
 
+      - name: Exercise One Shell with procfs absent
+        run: /usr/bin/python3 tests/shell-without-proc.py
+
       - name: Validate One Shell before building ISO
         run: |
           ONEOS_PREFLIGHT_OUT="$PWD/preflight/reference" xvfb-run -a -s '-screen 0 1672x941x24' dbus-run-session -- bash tests/session-preflight.sh
