@@ -33,7 +33,7 @@ class Qemu:
         acceleration = 'kvm' if Path('/dev/kvm').exists() else 'tcg'
         self.process = subprocess.Popen((
             'qemu-system-x86_64', '-accel', acceleration, '-m', '6144', '-smp', '4',
-            '-display', 'none', '-vga', 'virtio', '-device', 'qemu-xhci', '-device', 'usb-tablet',
+            '-display', 'none', '-vga', 'std', '-device', 'qemu-xhci', '-device', 'usb-tablet',
             '-drive', f'file={disk},format=qcow2,if=virtio', '-nic', 'none', '-no-reboot',
             '-qmp', f'unix:{self.socket},server=on,wait=off', *boot,
         ), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -122,6 +122,8 @@ class Qemu:
                             screen.save(EVIDENCE / f'{stage}.png')
                         print(f'{stage}: {text}', flush=True)
                         return line
+            if stage == '07-installation-completed' and any(re.search(r'installation failed|error occurred', text, re.I) for text in matches):
+                break
             time.sleep(1)
         with Image.open(self.image) as screen:
             screen.save(EVIDENCE / f'{stage}-timeout.png')
