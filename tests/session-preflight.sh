@@ -64,7 +64,7 @@ banner_visible
 gdbus call --session --timeout 5 --dest "$notification_service" --object-path "$notification_object" \
   --method "$notification_service.CloseNotification" 1 >/dev/null
 if command -v picom >/dev/null; then
- rg -q 'One OS compositor (glx|xrender)' "$HOME/.local/state/oneos/session.log"
+ grep -Eq 'One OS compositor (glx|xrender)' "$HOME/.local/state/oneos/session.log"
 fi
 
 wmctrl -s 1
