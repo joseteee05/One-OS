@@ -6,6 +6,44 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'
 
 
+def settings_text(english, spanish):
+    return spanish if QtCore.QLocale().language() == QtCore.QLocale.Language.Spanish else english
+
+
+def build_label():
+    bundled = Path(__file__).with_name('oneos-release')
+    source = bundled if bundled.is_file() else Path('/etc/oneos-release')
+    release = dict(line.split('=', 1) for line in source.read_text().splitlines() if '=' in line)
+    return f"One OS {release['ONEOS_VERSION']} Beta {release['ONEOS_BUILD']}/{release['ONEOS_BUILD_TOTAL']}"
+
+
+def read_command(owner, command, callback, timeout=1500):
+    """Deliver command output on Qt's event loop without blocking the interface."""
+    process = QtCore.QProcess(owner)
+    environment = QtCore.QProcessEnvironment.systemEnvironment()
+    environment.insert('LC_ALL', 'C.UTF-8')
+    process.setProcessEnvironment(environment)
+    timer = QtCore.QTimer(process)
+    timer.setSingleShot(True)
+    timer.timeout.connect(process.kill)
+
+    def finish(success):
+        timer.stop()
+        text = bytes(process.readAllStandardOutput()).decode(errors='replace').strip() if success else ''
+        process.deleteLater()
+        callback(text)
+
+    def on_error(error):
+        if error == QtCore.QProcess.ProcessError.FailedToStart:
+            finish(False)
+
+    process.finished.connect(lambda code, status: finish(code == 0 and status == QtCore.QProcess.ExitStatus.NormalExit))
+    process.errorOccurred.connect(on_error)
+    timer.start(timeout)
+    process.start(command[0], list(command[1:]))
+    return process
+
+
 def appearance():
     return QtCore.QSettings('iOne', 'One OS')
 
@@ -19,10 +57,10 @@ def dark_appearance(settings):
     return mode == 'dark' or (mode == 'auto' and not 7 <= QtCore.QTime.currentTime().hour() < 19)
 
 
-def wallpaper_path(settings, dark):
-    custom = settings.value('appearance/wallpaper', '', type=str)
-    if custom and Path(custom).is_file():
-        return custom
+def wallpaper_path(settings, dark, *, custom=True):
+    selected = settings.value('appearance/wallpaper', '', type=str) if custom else ''
+    if selected and Path(selected).is_file():
+        return selected
     if dark:
         return str(asset('oneos-dark.svg'))
     return str(Path(__file__).with_name('oneos.svg')) if Path(__file__).with_name('oneos.svg').is_file() else WALLPAPER
@@ -40,10 +78,14 @@ def apply_palette(app, dark, accent='#6879df'):
     edge = '#5b657a' if dark else '#ffffff'
     selection = '#4b5571' if dark else '#c6cee8'
     pane = '#202430' if dark else '#f1f3fa'
-    app.setStyle('Fusion')
+    if app.style().objectName() != 'fusion':
+        app.setStyle('Fusion')
     QtGui.QIcon.setThemeName('breeze-dark' if dark else 'breeze')
     QtGui.QIcon.setFallbackThemeName('hicolor')
     palette = app.palette()
+    palette.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor(surface))
+    palette.setColor(QtGui.QPalette.ColorRole.Base, QtGui.QColor(pane))
+    palette.setColor(QtGui.QPalette.ColorRole.Button, QtGui.QColor(surface))
     palette.setColor(QtGui.QPalette.ColorRole.WindowText, QtGui.QColor(ink))
     palette.setColor(QtGui.QPalette.ColorRole.Text, QtGui.QColor(ink))
     palette.setColor(QtGui.QPalette.ColorRole.HighlightedText, QtGui.QColor(ink))
@@ -54,6 +96,7 @@ def apply_palette(app, dark, accent='#6879df'):
         QWidget {{ font-family: sans-serif; font-size: 13px; color: {ink}; }}
         QMainWindow, QDialog {{ background: {gradient}; }}
         QFrame#windowSurface, QFrame#card, QFrame#sidebar {{ background: {gradient}; border: 1px solid {edge}; border-radius: 17px; }}
+        QFrame#settingsHeader {{ background: {pane}; border: 1px solid {edge}; border-radius: 13px; }}
         QLabel#heading {{ font-size: 25px; font-weight: 650; }}
         QLabel#heroTitle {{ font-size: 47px; font-weight: 700; }}
         QLabel#sub, QLabel#status {{ color: {secondary}; }}
@@ -76,14 +119,15 @@ def apply_palette(app, dark, accent='#6879df'):
         QPushButton#brand::menu-indicator {{ width: 0px; }}
         QToolButton#barButton:hover, QPushButton#barButton:hover, QPushButton#brand:hover,
         QToolButton#calendarArrow:hover {{ background: {highlight}; }}
-        QToolButton#closeDot, QToolButton#minimizeDot, QToolButton#maximizeDot {{
-            border: 1px solid rgba(255,255,255,190); border-radius: 6px; padding: 0;
+        QToolButton#settingsShortcut {{ background: {selection}; border-radius: 8px; padding: 2px 8px; font-weight: 650; }}
+        QToolButton#settingsShortcut:hover {{ background: {highlight}; }}
+        QToolButton#closeWindow, QToolButton#minimizeWindow, QToolButton#maximizeWindow {{
+            border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 0;
         }}
-        QToolButton#closeDot {{ background: #e97172; }}
-        QToolButton#minimizeDot {{ background: #e6b753; }}
-        QToolButton#maximizeDot {{ background: #66b885; }}
-        QToolButton#closeDot:hover, QToolButton#minimizeDot:hover, QToolButton#maximizeDot:hover {{
-            border: 2px solid {ink};
+        QToolButton#minimizeWindow:hover, QToolButton#maximizeWindow:hover {{ background: {selection}; }}
+        QToolButton#closeWindow:hover {{ background: #b94152; color: white; }}
+        QToolButton:focus, QPushButton:focus, QLineEdit:focus {{
+            border: 1px solid {accent};
         }}
         QScrollBar:vertical {{ border: 0; background: transparent; width: 9px; margin: 3px 1px; }}
         QScrollBar:horizontal {{ border: 0; background: transparent; height: 9px; margin: 1px 3px; }}
@@ -100,9 +144,9 @@ def apply_palette(app, dark, accent='#6879df'):
         QListWidget#appGrid, QListWidget#places, QListView#fileGrid {{ background: transparent; border: none; }}
         QListWidget::item, QListView::item {{ padding: 4px; border-radius: 8px; }}
         QListWidget::item:hover, QListView::item:hover {{ background: {highlight}; }}
-        QMenu {{ background: {surface}; border: 1px solid {edge}; padding: 4px; }}
-        QMenu::item {{ padding: 5px 16px; }}
-        QMenu::item:selected {{ background: {selection}; }}
+        QMenu {{ background: {pane}; border: 1px solid {edge}; padding: 5px; }}
+        QMenu::item {{ padding: 7px 17px; }}
+        QMenu::item:selected {{ background: {selection}; border-radius: 7px; }}
         QProgressBar {{ border: none; background: {lowlight}; border-radius: 3px; }}
         QProgressBar::chunk {{ border-radius: 3px; background: {accent}; }}
         QSlider::groove:horizontal {{ height: 6px; border-radius: 3px; background: {lowlight}; }}
@@ -110,7 +154,9 @@ def apply_palette(app, dark, accent='#6879df'):
         QSlider::handle:horizontal {{ width: 15px; margin: -5px 0; border-radius: 7px; background: {highlight}; border: 1px solid {edge}; }}
         QFrame#preview, QFrame#result {{ background: {pane}; border: 1px solid {edge}; border-radius: 13px; }}
         QListWidget#sections {{ background: transparent; border: 0; }}
-        QListWidget#sections::item {{ min-height: 28px; padding-left: 9px; }}
+        QListWidget#sections::item {{ min-height: 31px; padding-left: 9px; }}
+        QListWidget#sections::item:selected {{ background: {selection}; color: {ink}; }}
+        QLabel#filePreview {{ background: {pane}; border: 1px solid {edge}; border-radius: 13px; }}
         QScrollArea#settingsScroll, QWidget#settingsPage {{ background: transparent; border: none; }}
         QLabel#count {{ color: {secondary}; font-size: 11px; }}
         QHeaderView::section {{ padding: 5px; background: {surface}; border: 0; }}
@@ -155,22 +201,20 @@ class GlassTitleBar(QtWidgets.QWidget):
         row = QtWidgets.QHBoxLayout(self)
         row.setContentsMargins(2, 0, 2, 0)
         row.setSpacing(6)
-        for name, role, action in (
-            ('Close', 'closeDot', window.close),
-            ('Minimize', 'minimizeDot', window.showMinimized),
-            ('Maximize or restore', 'maximizeDot', self.toggle_maximized),
+        text = label(title, 'widgetTitle')
+        text.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        row.addWidget(text, 1)
+        for glyph, name, role, action in (
+            ('−', 'Minimize', 'minimizeWindow', window.showMinimized),
+            ('□', 'Maximize or restore', 'maximizeWindow', self.toggle_maximized),
+            ('×', 'Close', 'closeWindow', window.close),
         ):
-            button = QtWidgets.QToolButton(objectName=role)
-            button.setFixedSize(13, 13)
+            button = QtWidgets.QToolButton(objectName=role, text=glyph)
+            button.setFixedSize(25, 23)
             button.setAccessibleName(name)
             button.setToolTip(name)
             button.clicked.connect(action)
             row.addWidget(button)
-        text = label(title, 'status')
-        text.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        text.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        row.addWidget(text, 1)
-        row.addSpacing(50)
 
     def toggle_maximized(self):
         if self.window.isMaximized():
@@ -193,12 +237,16 @@ class GlassArtwork(QtWidgets.QWidget):
     def __init__(self, path):
         super().__init__()
         self.artwork = QtGui.QPixmap(str(path))
+        self.illustration = QtGui.QPixmap()
+        self.last_area = QtCore.QSize()
         self.setMinimumWidth(94)
 
     def paintEvent(self, event):
         area = self.size().boundedTo(QtCore.QSize(265, 225))
-        illustration = self.artwork.scaled(area, QtCore.Qt.AspectRatioMode.KeepAspectRatio,
-                                          QtCore.Qt.TransformationMode.SmoothTransformation)
+        if area != self.last_area:
+            self.last_area = area
+            self.illustration = self.artwork.scaled(area, QtCore.Qt.AspectRatioMode.KeepAspectRatio,
+                                                   QtCore.Qt.TransformationMode.SmoothTransformation)
         painter = QtGui.QPainter(self)
-        painter.drawPixmap((self.width() - illustration.width()) // 2,
-                           (self.height() - illustration.height()) // 2, illustration)
+        painter.drawPixmap((self.width() - self.illustration.width()) // 2,
+                           (self.height() - self.illustration.height()) // 2, self.illustration)

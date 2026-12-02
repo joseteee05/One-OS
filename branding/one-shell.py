@@ -10,7 +10,8 @@ import sys
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
 from one_notifications import Notifications
-from silver_glass import appearance, apply_palette, asset, dark_appearance, label, wallpaper_path
+from silver_glass import (appearance, apply_palette, asset, dark_appearance, label,
+                          read_command, settings_text, wallpaper_path)
 
 Qt = C.Qt
 UI = Path(__file__).with_name('one-ui.py') if os.environ.get('ONEOS_PREFLIGHT') == '1' else '/usr/local/bin/one-ui'
@@ -60,7 +61,7 @@ class DockTile(W.QToolButton):
         self.base_size = 30
         self.reduce_motion = False
         self.animation = C.QVariantAnimation(self)
-        self.animation.setDuration(125)
+        self.animation.setDuration(95)
         self.animation.setEasingCurve(C.QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self.render_icon)
 
@@ -96,23 +97,38 @@ class Wallpaper:
         self.image = G.QPixmap()
         self.soft = G.QPixmap()
         self.geometry = C.QRect()
+        self.path = ''
 
-    def resize(self, geometry):
+    def load(self, path, fallback):
+        if path == self.path:
+            return
+        self.path = path
+        self.original = G.QPixmap(path)
+        if self.original.isNull() and path != fallback:
+            self.original = G.QPixmap(fallback)
+        self.image = G.QPixmap()
+        self.soft = G.QPixmap()
+
+    def resize(self, geometry, opaque):
+        if geometry.size() != self.geometry.size():
+            self.image = G.QPixmap()
+            self.soft = G.QPixmap()
         self.geometry = geometry
         if self.original.isNull():
             return
-        scaled = self.original.scaled(geometry.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                                      Qt.TransformationMode.SmoothTransformation)
-        x = (scaled.width() - geometry.width()) // 2
-        y = (scaled.height() - geometry.height()) // 2
-        self.image = scaled.copy(x, y, geometry.width(), geometry.height())
-        # Cache a softened wallpaper sample for the panels at each screen size.
-        low_resolution = self.image.scaled(max(1, geometry.width() // 28),
-                                           max(1, geometry.height() // 28),
-                                           Qt.AspectRatioMode.IgnoreAspectRatio,
-                                           Qt.TransformationMode.SmoothTransformation)
-        self.soft = low_resolution.scaled(geometry.size(), Qt.AspectRatioMode.IgnoreAspectRatio,
+        if self.image.isNull():
+            scaled = self.original.scaled(geometry.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                                           Qt.TransformationMode.SmoothTransformation)
+            x = (scaled.width() - geometry.width()) // 2
+            y = (scaled.height() - geometry.height()) // 2
+            self.image = scaled.copy(x, y, geometry.width(), geometry.height())
+        if not opaque and self.soft.isNull():
+            low_resolution = self.image.scaled(max(1, geometry.width() // 28),
+                                               max(1, geometry.height() // 28),
+                                               Qt.AspectRatioMode.IgnoreAspectRatio,
+                                               Qt.TransformationMode.SmoothTransformation)
+            self.soft = low_resolution.scaled(geometry.size(), Qt.AspectRatioMode.IgnoreAspectRatio,
+                                              Qt.TransformationMode.SmoothTransformation)
 
 
 class Desktop(W.QWidget):
@@ -301,6 +317,7 @@ class MediaCard(GlassSurface):
         except GLib.Error:
             self.bus = None
         self.service = ''
+        self.pending = False
         layout = W.QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 7)
         layout.setSpacing(2)
@@ -318,37 +335,44 @@ class MediaCard(GlassSurface):
             button = tool(name, lambda checked=False, name=method: self.control(name), icon)
             controls.addWidget(button)
             self.buttons.append(button)
+            button.setEnabled(False)
         layout.addLayout(controls)
 
-    def call(self, service, path, interface, method, parameters=None):
-        return self.bus.call_sync(service, path, interface, method, parameters, None,
-                                  Gio.DBusCallFlags.NO_AUTO_START, 180).unpack()
+    def call(self, service, path, interface, method, parameters, callback):
+        def finish(bus, result, *_):
+            try:
+                reply = bus.call_finish(result).unpack()
+            except GLib.Error:
+                reply = ()
+            callback(reply)
+
+        self.bus.call(service, path, interface, method, parameters, None,
+                      Gio.DBusCallFlags.NO_AUTO_START, 600, None, finish)
 
     def control(self, method):
         if self.service:
-            try:
-                self.call(self.service, self.PATH, self.PLAYER, method)
-            except GLib.Error:
-                self.service = ''
-            self.refresh()
-
-    def state(self):
-        if not self.bus:
-            return '', {}
-        try:
-            names, = self.call('org.freedesktop.DBus', '/org/freedesktop/DBus',
-                               'org.freedesktop.DBus', 'ListNames')
-            service = next((name for name in sorted(names) if name.startswith('org.mpris.MediaPlayer2.')), '')
-            if service:
-                properties, = self.call(service, self.PATH, 'org.freedesktop.DBus.Properties',
-                                        'GetAll', GLib.Variant('(s)', (self.PLAYER,)))
-                return service, properties
-        except GLib.Error:
-            pass
-        return '', {}
+            self.call(self.service, self.PATH, self.PLAYER, method, None, lambda _: self.refresh())
 
     def refresh(self):
-        self.service, properties = self.state()
+        if not self.bus or self.pending:
+            return
+        self.pending = True
+        self.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                  'ListNames', None, self.update_service)
+
+    def update_service(self, reply):
+        names = reply[0] if reply else ()
+        service = next((name for name in sorted(names) if name.startswith('org.mpris.MediaPlayer2.')), '')
+        if service:
+            self.call(service, self.PATH, 'org.freedesktop.DBus.Properties', 'GetAll',
+                      GLib.Variant('(s)', (self.PLAYER,)),
+                      lambda result: self.update_state(service, result[0]) if result else self.update_state('', {}))
+        else:
+            self.update_state('', {})
+
+    def update_state(self, service, properties):
+        self.pending = False
+        self.service = service
         meta = properties.get('Metadata', {})
         title = meta.get('xesam:title') or 'Media'
         artists = ', '.join(meta.get('xesam:artist', []))
@@ -377,6 +401,7 @@ class Shell:
         self.screen = None
         self.tasks = {}
         self.dock_entries = []
+        self.window_query = None
         self.init_bar(live)
         self.init_dock()
         self.init_widgets()
@@ -389,7 +414,7 @@ class Shell:
         self.desktop.lower()
         self.clock_timer = C.QTimer(app)
         self.clock_timer.timeout.connect(self.tick)
-        self.clock_timer.start(1000)
+        self.clock_timer.start(5000)
         self.tick()
         self.stats_timer = C.QTimer(app)
         self.stats_timer.timeout.connect(self.refresh)
@@ -423,7 +448,7 @@ class Shell:
         menu = W.QMenu(brand)
         self.popup_item(menu, 'Welcome to One OS', lambda: self.open_ui('welcome'))
         self.popup_item(menu, 'About One OS', lambda: self.open_ui('about'))
-        self.popup_item(menu, 'One Settings', lambda: self.open_ui('settings'))
+        self.popup_item(menu, settings_text('Settings', 'Ajustes'), lambda: self.open_ui('settings'))
         if live and shutil.which('calamares'):
             self.popup_item(menu, 'Install One OS', lambda: self.launch('installer', ('calamares',)))
         menu.addSeparator()
@@ -433,9 +458,11 @@ class Shell:
         row.addWidget(brand)
         for name, action in (
             ('Files', lambda: self.open_ui('files')), ('Window', self.window_menu),
-            ('Apps', lambda: self.open_ui('launcher')), ('System', lambda: self.open_ui('settings')),
+            ('Apps', lambda: self.open_ui('launcher')),
         ):
             row.addWidget(tool(name, action))
+        row.addWidget(tool(settings_text('Settings', 'Ajustes'), lambda: self.open_ui('settings'),
+                           role='settingsShortcut'))
         row.addStretch()
         notify = tool('Notifications', lambda: self.notifications.show(self.screen.geometry()), 'notifications')
         self.notifications.button = notify
@@ -459,6 +486,7 @@ class Shell:
             ('launcher', 'One Launcher', 'view-grid', (sys.executable, UI, 'launcher')),
             ('files', 'One Files', 'system-file-manager', (sys.executable, UI, 'files')),
             ('welcome', 'Welcome to One OS', 'oneos', (sys.executable, UI, 'welcome')),
+            ('settings', settings_text('Settings', 'Ajustes'), 'one-settings', (sys.executable, UI, 'settings')),
         ]
         for key, name, icon, programs in (
             ('browser', 'Browser', 'internet-web-browser', ('firefox-esr', 'firefox', 'chromium')),
@@ -470,7 +498,6 @@ class Shell:
             program = next((name for name in programs if shutil.which(name)), None)
             if program:
                 entries.append((key, name, icon, (program,)))
-        entries.append(('settings', 'One Settings', 'preferences-system', (sys.executable, UI, 'settings')))
         if shutil.which('dolphin'):
             entries.append(('trash', 'Trash', 'user-trash', ('dolphin', 'trash:/')))
         for key, name, icon, command in entries:
@@ -478,6 +505,8 @@ class Shell:
             cell.setSpacing(1)
             button = tool(name, lambda checked=False, key=key, cmd=command: self.launch(key, cmd),
                           icon, 'dockTile')
+            if key == 'settings':
+                button.setIcon(G.QIcon(str(asset('one-settings.svg'))))
             cell.addWidget(button)
             indicator = label('●', 'status')
             indicator.setFixedHeight(9)
@@ -527,25 +556,34 @@ class Shell:
         wallpaper = self.settings.value('appearance/wallpaper', '', type=str)
         opaque = self.settings.value('appearance/reduce_transparency', False, type=bool)
         still = self.settings.value('appearance/reduce_motion', False, type=bool)
+        lightweight = self.settings.value('appearance/lightweight', False, type=bool)
+        opaque = opaque or lightweight
+        still = still or lightweight
         preferences = dark, accent, wallpaper, opaque, still
         if preferences == self.preferences:
             return
+        previous = self.preferences
         self.preferences = preferences
         self.dark = dark
         original = os.environ.get('ONEOS_WALLPAPER')
         image = wallpaper_path(self.settings, dark)
         if original and not dark and not wallpaper:
             image = original
-        self.wallpaper.original = G.QPixmap(image)
+        fallback = wallpaper_path(self.settings, dark, custom=False)
+        self.wallpaper.load(image, fallback)
         if self.screen:
-            self.place(self.screen.geometry())
-        apply_palette(self.app, dark, accent)
+            self.wallpaper.resize(self.screen.geometry(), opaque)
+            self.desktop.update()
+        if previous is None or previous[:2] != preferences[:2]:
+            apply_palette(self.app, dark, accent)
         for glass in self.glass:
             glass.dark = dark
             glass.reduce_transparency = opaque
             glass.update()
         for _, button, _ in self.dock_entries:
             button.reduce_motion = still
+            if still:
+                button.animate(button.base_size)
 
     def toggle_theme(self):
         self.settings.setValue('appearance/mode', 'light' if self.dark else 'dark')
@@ -560,7 +598,7 @@ class Shell:
             self.place(screen.geometry())
 
     def place(self, geometry):
-        self.wallpaper.resize(geometry)
+        self.wallpaper.resize(geometry, self.preferences[3])
         x, y, width, height = geometry.getRect()
         self.desktop.setGeometry(geometry)
         self.top.setGeometry(x, y, width, 31)
@@ -591,8 +629,12 @@ class Shell:
         self.greeting.setText('Good Morning' if hour < 12 else 'Good Afternoon' if hour < 19 else 'Good Evening')
 
     def active_windows(self):
+        return self.parse_windows(output('wmctrl', '-lp'))
+
+    @staticmethod
+    def parse_windows(result):
         windows = {}
-        for line in output('wmctrl', '-lp').splitlines():
+        for line in result.splitlines():
             fields = line.split(None, 4)
             if len(fields) == 5 and not fields[4].startswith(('One Shell ', 'One Window Overview')):
                 wid, _, pid, _, title = fields
@@ -605,15 +647,26 @@ class Shell:
         self.system.refresh()
         if not self.media.isHidden():
             self.media.refresh()
-        self.calendar.update_days()
-        windows = self.active_windows()
-        active_pids = {pid for pid, _ in windows.values()}
+        key = C.QDate.currentDate()
+        if getattr(self, 'calendar_date', None) != key:
+            self.calendar_date = key
+            self.calendar.update_days()
+        self.tasks = {key: task for key, task in self.tasks.items() if task.poll() is None}
+        if self.tasks and self.window_query is None:
+            self.window_query = read_command(self.app, ('wmctrl', '-lp'), self.update_indicators)
+        elif not self.tasks and self.window_query is None:
+            self.update_indicators('')
+
+    def update_indicators(self, result):
+        self.window_query = None
+        active_pids = {pid for pid, _ in self.parse_windows(result).values()}
         for key, _, indicator in self.dock_entries:
             task = self.tasks.get(key)
             active = task and task.pid in active_pids
             color = ('#d4dbf0' if self.dark else '#626f9d') if active else 'transparent'
-            indicator.setStyleSheet(f'color: {color}; font-size: 8px;')
-        self.tasks = {key: task for key, task in self.tasks.items() if task.poll() is None}
+            style = f'color: {color}; font-size: 8px;'
+            if indicator.styleSheet() != style:
+                indicator.setStyleSheet(style)
 
     def open_ui(self, mode):
         self.launch(mode, (sys.executable, UI, mode))
@@ -621,14 +674,17 @@ class Shell:
     def launch(self, key, command):
         task = self.tasks.get(key)
         if task and task.poll() is None:
-            for wid, (pid, _) in self.active_windows().items():
-                if pid == task.pid:
-                    start('wmctrl', '-ia', wid)
-                    return
+            read_command(self.app, ('wmctrl', '-lp'), lambda result: self.activate_task(task.pid, result))
             return
         task = start(*command)
         if task:
             self.tasks[key] = task
+
+    def activate_task(self, process_id, result):
+        for wid, (pid, _) in self.parse_windows(result).items():
+            if pid == process_id:
+                start('wmctrl', '-ia', wid)
+                return
 
     def window_menu(self):
         if getattr(self, 'overview', None) and self.overview.isVisible():
@@ -702,11 +758,20 @@ class Shell:
         output('wmctrl', '-ir', window, '-e', f'0,{x},{y},{half},{max(100, screen.height() - 125)}')
         start('wmctrl', '-ia', window)
 
-    def ready(self):
+    def ready(self, check_settings):
         names = [window.windowTitle() for window in self.windows]
-        if all(window.isVisible() for window in self.windows) and output('wmctrl', '-m'):
-            if all('IsViewable' in output('xwininfo', '-name', name) for name in names):
-                (Path.home() / '.oneos-shell-ready').touch()
+        if not all(window.isVisible() for window in self.windows) or not output('wmctrl', '-m'):
+            return False
+        if not all('IsViewable' in output('xwininfo', '-name', name) for name in names):
+            return False
+        if check_settings:
+            title = settings_text('One Settings', 'Ajustes')
+            if 'IsViewable' not in output('xwininfo', '-name', title):
+                if 'settings' not in self.tasks:
+                    self.open_ui('settings')
+                return False
+        (Path.home() / '.oneos-shell-ready').touch()
+        return True
 
 
 def main():
@@ -719,7 +784,12 @@ def main():
     shell = Shell(app, live='boot=live' in arguments)
     if os.environ.get('ONEOS_PREFLIGHT') == '1' or 'oneos-ci' in arguments:
         health = C.QTimer(app)
-        health.timeout.connect(shell.ready)
+
+        def verify_session():
+            if shell.ready(check_settings='oneos-ci' in arguments):
+                health.stop()
+
+        health.timeout.connect(verify_session)
         health.start(1500)
     if os.environ.get('ONEOS_SMOKE_TEST') == '1':
         C.QTimer.singleShot(300, app.quit)

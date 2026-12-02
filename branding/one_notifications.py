@@ -36,6 +36,10 @@ class Notifications(QtCore.QObject):
         self.bus = None
         if app.platformName() != 'xcb':
             return
+        self.timer = QtCore.QTimer(self)
+        self.timer.timeout.connect(self.process_messages)
+        self.timer.start(80)
+
         try:
             bus = Gio.bus_get_sync(Gio.BusType.SESSION)
             reply = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
@@ -48,10 +52,6 @@ class Notifications(QtCore.QObject):
             self.bus = bus
         except GLib.Error:
             return
-
-        self.timer = QtCore.QTimer(self)
-        self.timer.timeout.connect(self.process_messages)
-        self.timer.start(80)
 
     def process_messages(self):
         context = GLib.MainContext.default()

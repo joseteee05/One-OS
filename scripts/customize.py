@@ -3,6 +3,9 @@
 from pathlib import Path
 import sys,shutil,re,json
 root,brand,grub=map(Path,sys.argv[1:])
+release_source = brand / 'oneos-release'
+build = dict(line.split('=', 1) for line in release_source.read_text().splitlines() if line)
+version_label = f"One OS {build['ONEOS_VERSION']} Beta {build['ONEOS_BUILD']}"
 def p(name): return root/name.lstrip('/')
 def put(name,text):
  target=p(name); target.parent.mkdir(parents=True,exist_ok=True); target.write_text(text); return target
@@ -12,13 +15,13 @@ def copy(src,name):
 release=p('/usr/lib/os-release')
 if not release.is_file(): raise SystemExit('No os-release found')
 text=release.read_text()
-for key,value in {'PRETTY_NAME':'One OS 1.0 Developer Preview (Debian 13)', 'NAME':'One OS', 'LOGO':'oneos'}.items():
+for key,value in {'PRETTY_NAME':f'{version_label} (Debian 13)', 'NAME':'One OS', 'LOGO':'oneos'}.items():
  line=f'{key}="{value}"'
  if re.search(rf'^{key}=.*$',text,re.M): text=re.sub(rf'^{key}=.*$',line,text,flags=re.M)
  else: text+='\n'+line+'\n'
 release.write_text(text)
 if not p('/etc/os-release').is_symlink(): put('/etc/os-release',text)
-put('/etc/oneos-release','ONEOS_VERSION=1.0\nONEOS_CHANNEL=developer-preview\nONEOS_BASE=debian-13\n')
+put('/etc/oneos-release', release_source.read_text() + 'ONEOS_BASE=debian-13\n')
 copy(brand/'oneos.svg','/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg')
 put('/usr/share/wallpapers/OneOS/metadata.json',json.dumps({'KPlugin':{'Id':'OneOS','Name':'One OS | Silver Flow','Authors':[{'Name':'iOne'}],'License':'MIT'}},indent=2))
 copy(brand/'oneos-icon.svg','/usr/share/icons/hicolor/scalable/apps/oneos.svg')
@@ -30,7 +33,6 @@ apps=p('/usr/share/applications')
 for alias,name,candidates in [
  ('one-files','One Files',['org.kde.dolphin.desktop']),
  ('one-browser','One Browser',['firefox-esr.desktop','firefox.desktop','chromium.desktop']),
- ('one-settings','One Settings',['systemsettings.desktop','org.kde.systemsettings.desktop']),
  ('one-store','One Store',['org.kde.discover.desktop']),
  ('one-notes','One Notes',['org.kde.kate.desktop','org.kde.kwrite.desktop']),
  ('one-calendar','One Calendar',['org.kde.korganizer.desktop','org.kde.merkuro.calendar.desktop'])]:
@@ -51,16 +53,13 @@ copy(brand/'session-check.sh','/usr/local/bin/oneos-session-check')
 p('/usr/local/bin/oneos-session-check').chmod(0o755)
 put('/etc/xdg/autostart/oneos-session-check.desktop','[Desktop Entry]\nType=Application\nName=One OS session check\nExec=/usr/local/bin/oneos-session-check\nOnlyShowIn=KDE;\nNoDisplay=true\n')
 # Default configuration; avoid hard disabling users' chosen themes or capabilities.
-put('/etc/xdg/oneosrc','[General]\nVersion=1.0\nChannel=Developer Preview\n')
+put('/etc/xdg/oneosrc', f"[General]\nVersion={build['ONEOS_VERSION']}\nChannel=Beta\nBuild={build['ONEOS_BUILD']}\n")
 # Add a native About application with live OS/kernel data. No external service.
-about=put('/usr/local/bin/oneos-about','''#!/bin/sh
-msg="One OS 1.0 Developer Preview\nDesarrollado para iOne\nBase: Debian GNU/Linux 13\nKernel: $(uname -r)\nArquitectura: $(uname -m)"
-if command -v kdialog >/dev/null; then kdialog --title 'Acerca de One OS' --msgbox "$msg"; else printf '%s\\n' "$msg"; fi
-'''); about.chmod(0o755)
-put('/usr/share/applications/one-about.desktop','[Desktop Entry]\nType=Application\nName=Acerca de One OS\nName[en]=About One OS\nExec=/usr/local/bin/oneos-about\nIcon=oneos\nCategories=System;\n')
+about = put('/usr/local/bin/oneos-about', '#!/bin/sh\nexec /usr/local/bin/one-ui about\n')
+about.chmod(0o755)
 # Change display strings only, preserving Calamares module behavior and Debian package attribution.
 for b in list(p('/etc/calamares/branding').glob('*/branding.desc'))+list(p('/usr/share/calamares/branding').glob('*/branding.desc')):
- raw=b.read_text(); raw=re.sub(r'^(\s*)(productName|shortProductName|versionedName|shortVersionedName):.*$',lambda m:m[1]+m[2]+': "'+('One OS 1.0' if 'ersioned' in m[2] else 'One OS')+'"',raw,flags=re.M); b.write_text(raw)
+ raw=b.read_text(); raw=re.sub(r'^(\s*)(productName|shortProductName|versionedName|shortVersionedName):.*$',lambda m:m[1]+m[2]+': "'+(version_label if 'ersioned' in m[2] else 'One OS')+'"',raw,flags=re.M); b.write_text(raw)
 # Style the existing Calamares wizard while preserving its module sequence and storage logic.
 installer = p('/etc/calamares/branding/debian/branding.desc')
 if installer.is_file():
@@ -90,8 +89,17 @@ copy(brand/'one-ui.py','/usr/local/bin/one-ui')
 for module in ('silver_glass.py','one_notifications.py'):
  copy(brand/module,'/usr/local/bin/'+module)
 p('/usr/local/bin/one-ui').chmod(0o755)
-for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','preferences-system'),('about','Acerca de One OS','oneos'),('dashboard','One Dashboard','oneos')]:
- put('/usr/share/applications/one-ui-'+mode+'.desktop','[Desktop Entry]\nType=Application\nName='+label+'\nExec=/usr/local/bin/one-ui '+mode+'\nIcon='+icon+'\nCategories=Utility;\nTerminal=false\n')
+for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','one-settings'),('about','About One OS','oneos'),('dashboard','One Dashboard','oneos')]:
+ metadata = {
+  'settings': 'Name[es]=Ajustes\nGenericName=System Settings\nGenericName[es]=Configuración del sistema\nKeywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n',
+  'about': 'Name[es]=Acerca de One OS\n',
+ }.get(mode, '')
+ categories = 'Settings;System;' if mode == 'settings' else 'Utility;'
+ put(f'/usr/share/applications/one-ui-{mode}.desktop',
+     f'[Desktop Entry]\nType=Application\nName={label}\n{metadata}'
+     f'Exec=/usr/local/bin/one-ui {mode}\nIcon={icon}\nCategories={categories}\nTerminal=false\n')
+copy(brand/'one-settings.svg','/usr/share/icons/hicolor/scalable/apps/one-settings.svg')
+copy(brand/'one-settings.svg','/usr/share/oneos/one-settings.svg')
 copy(brand/'SilverGlass/openbox-3/themerc','/usr/share/themes/SilverGlass/openbox-3/themerc')
 # Independent One Shell X11 session, selected by default in SDDM.
 for filename,target in [('one-shell.py','/usr/local/bin/one-shell'),('one-session.sh','/usr/local/bin/one-session'),('openbox.xml','/usr/share/oneos/openbox.xml')]:

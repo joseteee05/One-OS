@@ -3,6 +3,8 @@ set -Eeuo pipefail
 export LC_ALL=C
 umask 022
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$HERE/branding/oneos-release"
+ARTIFACT="OneOS-$ONEOS_VERSION-$ONEOS_CHANNEL$ONEOS_BUILD-x86_64"
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || { echo 'Use Linux x86-64.' >&2; exit 1; }
 [[ $EUID == 0 ]] || { echo 'Run: sudo ./build.sh (SquashFS ownership preservation needs root).' >&2; exit 1; }
 for c in curl gpgv xorriso unsquashfs mksquashfs python3 sha512sum sha256sum; do command -v "$c" >/dev/null || { echo "Missing $c; run sudo ./scripts/dependencies.sh" >&2; exit 1; }; done
@@ -107,7 +109,7 @@ rm -rf -- "$TMP/rootfs"
 # Update only modified entries in Debian's media-integrity manifest.
 python3 "$HERE/scripts/manifest.py" "$TMP/md5sum.txt" "$TMP/filesystem.squashfs" "$TMP/grub.cfg"
 echo '[4/6] Repacking the official hybrid boot layout'
-FINAL="$OUT/OneOS-1.0-x86_64.iso"; PART="$OUT/.OneOS-1.0-x86_64.iso.partial"
+FINAL="$OUT/$ARTIFACT.iso"; PART="$OUT/.$ARTIFACT.iso.partial"
 [[ ! -e $PART ]] || { echo "Remove old partial output: $PART" >&2; exit 1; }
 xorriso -abort_on FAILURE -indev "$ISO" -outdev "$PART" \
  -map "$TMP/filesystem.squashfs" /live/filesystem.squashfs \
@@ -122,10 +124,10 @@ grep -Eq 'El Torito boot img.*UEFI' "$TMP/boot-layout.txt"
 xorriso -indev "$PART" -ls /live/filesystem.squashfs /boot/grub/grub.cfg
 mv -f "$PART" "$FINAL"
 echo '[6/6] Generating hashes and build provenance'
-( cd "$OUT"; sha256sum OneOS-1.0-x86_64.iso > SHA256SUMS.txt )
+( cd "$OUT"; sha256sum "$ARTIFACT.iso" > SHA256SUMS.txt )
 cp "$TMP/boot-layout.txt" "$OUT/boot-layout.txt"
 cp "$TMP/SHA512SUMS" "$TMP/SHA512SUMS.sign" "$TMP/signature.status" "$OUT/"
-printf 'Base: %s\nURL: %s\nBuild UTC: %s\nBoot records: inspected (BIOS and UEFI); boot and install not tested by this script.\n' "$ISO_NAME" "$BASE" "$(date -u +%FT%TZ)" > "$OUT/BUILD-REPORT.txt"
+printf 'One OS: %s Beta %s/%s\nBase: %s\nURL: %s\nBuild UTC: %s\nBoot records: inspected (BIOS and UEFI); boot and install not tested by this script.\n' "$ONEOS_VERSION" "$ONEOS_BUILD" "$ONEOS_BUILD_TOTAL" "$ISO_NAME" "$BASE" "$(date -u +%FT%TZ)" > "$OUT/BUILD-REPORT.txt"
 rm -rf -- "$TMP"
 echo "ISO created: $FINAL"
 echo 'IMPORTANT: image still requires actual boot and installation tests before use on physical hardware.'

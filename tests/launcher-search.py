@@ -34,7 +34,11 @@ with tempfile.TemporaryDirectory() as directory:
     os.environ['HOME'] = directory
     os.environ['XDG_CONFIG_HOME'] = str(root / 'config')
     os.environ['XDG_DATA_HOME'] = str(root / 'data')
-    os.environ['XDG_DATA_DIRS'] = str(root / 'system-data')
+    system_data = root / 'system-data'
+    system_data.mkdir()
+    # Keep Qt's file-type database while isolating the installed application catalog.
+    (system_data / 'mime').symlink_to('/usr/share/mime', target_is_directory=True)
+    os.environ['XDG_DATA_DIRS'] = str(system_data)
     applications = root / 'data' / 'applications'
     applications.mkdir(parents=True)
     marker = root / 'launched'
@@ -45,6 +49,11 @@ with tempfile.TemporaryDirectory() as directory:
     (applications / 'oneos-private.desktop').write_text(
         '[Desktop Entry]\nType=Application\nName=Northstar Hidden\n'
         'NoDisplay=true\nExec=/usr/bin/true\n'
+    )
+    (applications / 'one-ui-settings.desktop').write_text(
+        '[Desktop Entry]\nType=Application\nName=One Settings\n'
+        'Name[es]=Ajustes\nKeywords=Settings;Ajustes;Configuración;\n'
+        'Exec=/usr/bin/true\nCategories=Settings;System;\n'
     )
     (root / 'Northstar Document.txt').touch()
     ui = load_ui()
@@ -61,11 +70,15 @@ with tempfile.TemporaryDirectory() as directory:
     QTest.keyClick(launcher.query, Qt.Key.Key_Return)
     wait_for(marker.is_file, 'Desktop entry did not launch its program')
     marker.unlink()
+    launcher.categories.setCurrentText('System')
+    launcher.query.setText('configuracion')
+    assert launcher.grid.count() == 1
+    assert launcher.grid.item(0).text() in ('One Settings', 'Ajustes')
 
     search = ui.Search()
     search.show()
     QTest.keyClicks(search.query, 'northstar')
-    assert search.results.count() == 2
+    wait_for(lambda: search.results.count() == 2, 'Search did not show application and file matches')
     assert search.results.item(1).text() == 'File  ·  Northstar Document.txt'
     QTest.keyClick(search.query, Qt.Key.Key_Down)
     assert search.results.currentRow() == 1
@@ -83,15 +96,23 @@ with tempfile.TemporaryDirectory() as directory:
     assert ui.calculation('2**100000') is None
     search.query.setText('512 GiB to TiB')
     search.filters.setCurrentRow(search.groups.index('Conversions'))
+    wait_for(lambda: search.results.count() == 1, 'Search did not show the conversion')
     assert search.results.item(0).text() == 'Conversion  ·  0.5 TIB'
     search.query.setText('display')
     search.filters.setCurrentRow(search.groups.index('Settings'))
+    wait_for(lambda: search.results.count() == 1, 'Search did not show the settings section')
     assert search.results.item(0).text() == 'Display Settings'
     settings = ui.Settings('Accessibility')
     assert settings.navigation.currentItem().text() == 'Accessibility'
     settings.save('reduce_motion', True)
     assert ui.appearance().value('appearance/reduce_motion', False, type=bool)
     assert all(check.isChecked() for check in settings.preference_widgets['reduce_motion'])
+    settings.save('lightweight', True)
+    assert ui.appearance().value('appearance/lightweight', False, type=bool)
+    settings.query.setText('pantalla')
+    assert settings.navigation.currentRow() == ui.Settings.sections.index('Display')
+    settings.query.setText('no-such-setting')
+    assert not settings.empty.isHidden() and settings.stack.isHidden()
     settings.close()
     files = ui.Files()
     files.show()
@@ -113,7 +134,8 @@ with tempfile.TemporaryDirectory() as directory:
     picture = root / 'test.png'
     assert image.save(str(picture))
     files.search.setText('test.png')
-    wait_for(lambda: files.filter.rowCount(files.grid.rootIndex()) == 1, 'Image did not appear')
+    wait_for(lambda: files.filter.rowCount(files.grid.rootIndex()) == 1,
+             'A new file did not appear after navigating away from Home and returning')
     file_index = files.filter.index(0, 0, files.grid.rootIndex())
     files.inspect(file_index)
     assert files.detail_title.text() == 'test.png'

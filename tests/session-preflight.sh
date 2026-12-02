@@ -77,7 +77,7 @@ wait_for_window() {
  return 1
 }
 
-for entry in '2:Welcome to One OS' '1:One Files' '0:One Launcher'; do
+for entry in '2:Welcome to One OS' '1:One Files' '0:One Launcher' '3:One Settings'; do
  index=${entry%%:*}
  name=${entry#*:}
  xdotool mousemove --window "$dock_id" "$((41 + 64 * index))" 34
@@ -85,6 +85,8 @@ for entry in '2:Welcome to One OS' '1:One Files' '0:One Launcher'; do
  xdotool click 1
  wait_for_window "$name"
 done
+capture "$OUT/settings.png"
+wmctrl -c 'One Settings'
 
 read -r width height < <(xdotool getdisplaygeometry)
 wmctrl -r 'Welcome to One OS' -e "0,$((width * 20 / 100)),$((height * 12 / 100)),$((width * 40 / 100)),$((height * 47 / 100))"
@@ -96,7 +98,8 @@ wmctrl -lG > "$OUT/app-geometry.txt"
 capture "$OUT/workspace.png"
 welcome_id=$(xdotool search --onlyvisible --name '^Welcome to One OS$' | head -n 1)
 xdotool windowactivate --sync "$welcome_id"
-xdotool mousemove --window "$welcome_id" 63 18 click 1
+welcome_width=$(xwininfo -id "$welcome_id" | awk '/Width:/ { print $2 }')
+xdotool mousemove --window "$welcome_id" "$((welcome_width - 60))" 22 click 1
 sleep .3
 xprop -id "$welcome_id" _NET_WM_STATE | awk '/_NET_WM_STATE_MAXIMIZED_VERT/ { found = 1 } END { exit !found }'
 xdotool windowactivate --sync "$welcome_id"
@@ -109,4 +112,4 @@ if xwininfo -id "$welcome_id" >/dev/null 2>&1; then
  echo 'FAIL: Alt+F4 did not close the native window' >&2
  exit 1
 fi
-echo 'PASS: One Shell rendered in X11 and opened Welcome, Files and Launcher from the Dock.'
+echo 'PASS: One Shell rendered in X11 and opened Settings, Welcome, Files and Launcher from the Dock.'

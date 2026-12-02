@@ -35,7 +35,7 @@ PY
 for i in $(seq 1 300); do
  if grep -aq '^ONEOS_SHELL_READY' "$OUT/session-smoke.log"; then
   capture
-  echo 'PASS: Live One Shell session and mapped X11 windows confirmed.' | tee "$OUT/boot-smoke-result.txt"
+  echo 'PASS: Live One Shell desktop and a native Settings window confirmed.' | tee "$OUT/boot-smoke-result.txt"
   exit 0
  fi
  if ! kill -0 "$PID" 2>/dev/null; then break; fi

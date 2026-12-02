@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for f in build.sh scripts/*.sh tests/*.sh; do bash -n "$f"; done
+for f in build.sh branding/oneos-release scripts/*.sh tests/*.sh; do bash -n "$f"; done
 python3 - <<'PY'
 import ast,pathlib,subprocess,tempfile,hashlib,xml.etree.ElementTree as ET
 for p in pathlib.Path('scripts').glob('*.py'): ast.parse(p.read_text())
@@ -17,7 +17,13 @@ with tempfile.TemporaryDirectory() as td:
  grub=p/'grub.cfg'; grub.write_text('menuentry "Debian Live" {\n linux /live/vmlinuz boot=live\n}\n')
  subprocess.run(['python3','scripts/customize.py',str(root),'branding',str(grub)],check=True)
  assert 'ID=debian' in (root/'usr/lib/os-release').read_text()
- assert 'One OS 1.0' in (root/'usr/lib/os-release').read_text()
+ assert 'One OS 1.0 Beta 2' in (root/'usr/lib/os-release').read_text()
+ assert 'ONEOS_BUILD=2\nONEOS_BUILD_TOTAL=8\nONEOS_BASE=debian-13\n' in (root/'etc/oneos-release').read_text()
+ settings = (app.parent/'one-ui-settings.desktop').read_text()
+ assert 'Name[es]=Ajustes\n' in settings and 'Exec=/usr/local/bin/one-ui settings\n' in settings
+ assert 'Keywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n' in settings
+ assert 'Categories=Settings;System;\n' in settings
+ assert (root/'usr/share/icons/hicolor/scalable/apps/one-settings.svg').is_file()
  assert 'Name=One Files' in (app.parent/'one-files.desktop').read_text()
  assert 'Exec=dolphin %U' in (app.parent/'one-files.desktop').read_text()
  assert layout.read_text()=='// original'

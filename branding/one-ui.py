@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """One UI native applications using Qt Widgets, with real local system operations."""
 import sys, os, shutil, subprocess, pathlib, datetime, platform, ast, operator, re, stat
+import unicodedata
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
-from silver_glass import GlassArtwork, GlassTitleBar, appearance, appearance_mode, apply_palette, asset, dark_appearance, label, tile_icon
+from silver_glass import (GlassArtwork, GlassTitleBar, appearance, appearance_mode, apply_palette,
+                          asset, build_label, dark_appearance, label, read_command, settings_text, tile_icon)
 P=pathlib.Path
 home=P.home()
 def run(*args):
@@ -111,6 +113,7 @@ class Files(Window):
   self.address.returnPressed.connect(self.enter_path)
   self.search = W.QLineEdit(placeholderText='Filter files')
   self.search.setMaximumWidth(145)
+  self.search.setClearButtonEnabled(True)
   toolbar.addWidget(self.search)
 
   locations = [('Home', home, 'user-home')]
@@ -154,11 +157,14 @@ class Files(Window):
   self.grid.setMovement(W.QListView.Movement.Static)
   self.grid.setWrapping(True)
   self.grid.setGridSize(C.QSize(100, 91))
+  self.grid.setLayoutMode(W.QListView.LayoutMode.Batched)
   self.grid.setIconSize(C.QSize(47, 47))
   self.grid.setWordWrap(True)
   self.view = W.QTreeView()
   self.view.setRootIsDecorated(False)
   self.view.setItemsExpandable(False)
+  self.view.setUniformRowHeights(True)
+  self.view.setAlternatingRowColors(True)
   self.view.setSortingEnabled(True)
   self.view.sortByColumn(0, C.Qt.SortOrder.AscendingOrder)
   for view in (self.grid, self.view):
@@ -216,6 +222,10 @@ class Files(Window):
     return False
   except (OSError, RuntimeError):
    return False
+  # Keep the model's root stable so Qt keeps watching previously loaded folders.
+  index = self.model.index(str(path))
+  if not index.isValid():
+   return False
   if remember and (self.history_position < 0 or self.history[self.history_position] != path):
    self.history = self.history[:self.history_position + 1] + [path]
    self.history_position = len(self.history) - 1
@@ -225,12 +235,13 @@ class Files(Window):
   self.info.setText('')
   self.clear_inspector()
   self.search.clear()
-  index = self.model.setRootPath(str(path))
   self.filter.directory = C.QPersistentModelIndex(index)
   self.filter.invalidateFilter()
   root = self.filter.mapFromSource(index)
   self.grid.setRootIndex(root)
   self.view.setRootIndex(root)
+  if self.model.canFetchMore(index):
+   self.model.fetchMore(index)
   self.update_history_buttons()
   self.recent_panel.setVisible(path == home)
   if path == home:
@@ -359,6 +370,14 @@ def applications():
   key=lambda entry: entry.get_display_name().casefold(),
  )
 
+def search_text(text):
+ return ''.join(char for char in unicodedata.normalize('NFKD', text.casefold())
+                if not unicodedata.combining(char))
+
+def app_search_text(entry):
+ keywords = entry.get_keywords() if isinstance(entry, Gio.DesktopAppInfo) else ()
+ return search_text(' '.join((entry.get_display_name(), *(keywords or ()))))
+
 def launch_application(parent, entry):
  try:
   entry.launch([], None)
@@ -380,6 +399,8 @@ class Launcher(Window):
  def __init__(self):
   super().__init__('One Launcher', (750, 385), glass=True, heading=False)
   self.entries = applications()
+  self.entry_search = [app_search_text(entry) for entry in self.entries]
+  self.icons = {}
   self.query = W.QLineEdit(placeholderText='Find an installed application')
   navigation = W.QHBoxLayout()
   navigation.addWidget(label('One OS Apps', 'widgetTitle'))
@@ -400,6 +421,7 @@ class Launcher(Window):
   self.grid.setResizeMode(W.QListView.ResizeMode.Adjust)
   self.grid.setMovement(W.QListView.Movement.Static)
   self.grid.setGridSize(C.QSize(81, 76))
+  self.grid.setLayoutMode(W.QListView.LayoutMode.Batched)
   self.grid.setIconSize(C.QSize(48, 48))
   self.grid.setWordWrap(True)
   self.outer.addWidget(self.grid, 1)
@@ -413,14 +435,18 @@ class Launcher(Window):
  def filter(self, text):
   self.grid.clear()
   group = self.groups[self.categories.currentText()]
+  term = search_text(text.strip())
   self.visible_entries = [
-   entry for entry in self.entries
-   if text.strip().casefold() in entry.get_display_name().casefold()
+   entry for entry, keywords in zip(self.entries, self.entry_search)
+   if term in keywords
    and (not group or set(group).intersection((entry.get_categories() or '').split(';')))
   ]
   for entry in self.visible_entries:
    name = entry.get_display_name()
-   item = W.QListWidgetItem(tile_icon(application_icon(entry), 48, dark), name, self.grid)
+   identity = entry.get_id() or name
+   if identity not in self.icons:
+    self.icons[identity] = tile_icon(application_icon(entry), 48, dark)
+   item = W.QListWidgetItem(self.icons[identity], name, self.grid)
    item.setToolTip(name)
   if self.visible_entries:
    self.grid.setCurrentRow(0)
@@ -436,6 +462,7 @@ class Search(Window):
  def __init__(self):
   super().__init__('One Search', (860, 565), glass=True, heading=False)
   self.entries = applications()
+  self.entry_search = [app_search_text(entry) for entry in self.entries]
   self.query = W.QLineEdit(placeholderText='Search applications, files or calculations')
   self.query.setMinimumHeight(40)
   self.outer.addWidget(self.query)
@@ -461,7 +488,11 @@ class Search(Window):
   self.actions = []
   self.matches = []
   self.filters.currentRowChanged.connect(self.render_results)
-  self.query.textChanged.connect(self.search)
+  self.query_timer = C.QTimer(self)
+  self.query_timer.setSingleShot(True)
+  self.query_timer.setInterval(110)
+  self.query_timer.timeout.connect(self.refresh_query)
+  self.query.textChanged.connect(lambda _: self.query_timer.start())
   self.query.returnPressed.connect(self.activate_current)
   self.results.itemActivated.connect(self.activate)
   self.query.installEventFilter(self)
@@ -469,14 +500,17 @@ class Search(Window):
 
  def eventFilter(self, source, event):
   if source is self.query and event.type() == C.QEvent.Type.KeyPress:
-   if event.key() in (C.Qt.Key.Key_Up, C.Qt.Key.Key_Down) and self.actions:
-    step = -1 if event.key() == C.Qt.Key.Key_Up else 1
-    row = min(max(self.results.currentRow() + step, 0), len(self.actions) - 1)
-    self.results.setCurrentRow(row)
-    return True
+   if event.key() in (C.Qt.Key.Key_Up, C.Qt.Key.Key_Down):
+    self.flush_query()
+    if self.actions:
+     step = -1 if event.key() == C.Qt.Key.Key_Up else 1
+     row = min(max(self.results.currentRow() + step, 0), len(self.actions) - 1)
+     self.results.setCurrentRow(row)
+     return True
   return super().eventFilter(source, event)
 
  def activate_current(self):
+  self.flush_query()
   if self.results.currentItem():
    self.activate(self.results.currentItem())
 
@@ -485,6 +519,14 @@ class Search(Window):
 
  def add(self, group, title, icon, action):
   self.matches.append((group, title, icon, action))
+
+ def flush_query(self):
+  if self.query_timer.isActive():
+   self.query_timer.stop()
+   self.refresh_query()
+
+ def refresh_query(self):
+  self.search(self.query.text())
 
  def render_results(self):
   self.results.clear()
@@ -509,25 +551,26 @@ class Search(Window):
   if not query:
    self.render_results()
    return
-  term = query.casefold()
-  for entry in self.entries:
+  term = search_text(query)
+  for entry, keywords in zip(self.entries, self.entry_search):
    name = entry.get_display_name()
-   if term in name.casefold():
+   if term in keywords:
     self.add('Apps', 'Application  ·  ' + name, application_icon(entry),
              lambda entry=entry: launch_application(self, entry))
   try:
    with os.scandir(home) as entries:
     for entry in entries:
-     if not entry.name.startswith('.') and term in entry.name.casefold():
+     if not entry.name.startswith('.') and term in search_text(entry.name):
       icon = G.QIcon.fromTheme('folder' if entry.is_dir(follow_symlinks=False) else 'text-x-generic')
       self.add('Files', 'File  ·  ' + entry.name, icon, lambda path=entry.path: openfile(path))
       if len(self.matches) >= 100:
        break
   except OSError:
    pass
-  for section in Settings.sections:
-   if term in f'{section} settings'.casefold():
-    self.add('Settings', section + ' Settings', G.QIcon.fromTheme('preferences-system'),
+  for section, spanish in zip(Settings.sections, Settings.sections_es):
+   if term in search_text(f'{section} settings ajustes {spanish}'):
+    title = settings_text(section + ' Settings', 'Ajustes de ' + spanish)
+    self.add('Settings', title, G.QIcon(str(asset('one-settings.svg'))),
              lambda section=section: application_mode('settings', section))
   result = calculation(query)
   if result is not None:
@@ -584,21 +627,23 @@ def command_button(window, layout, title, command):
  return None
 
 
-def current_volume():
- match = re.search(r'Volume:\s+(\d+(?:\.\d+)?)', output('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@'))
- return round(float(match[1]) * 100) if match else None
-
-
 def volume_slider(layout):
- volume = current_volume()
  row = W.QHBoxLayout()
  slider = W.QSlider(C.Qt.Orientation.Horizontal)
- slider.setAccessibleName('Output volume')
+ slider.setAccessibleName(settings_text('Output volume', 'Volumen de salida'))
  slider.setRange(0, 100)
- display = label('Unavailable' if volume is None else f'{volume}%', 'sub')
- slider.setEnabled(volume is not None)
- if volume is not None:
+ display = label(settings_text('Checking…', 'Comprobando…'), 'sub')
+ slider.setEnabled(False)
+
+ def show_volume(result):
+  match = re.search(r'Volume:\s+(\d+(?:\.\d+)?)', result)
+  if not match:
+   display.setText(settings_text('No audio output', 'Sin salida de audio'))
+   return
+  volume = round(float(match[1]) * 100)
   slider.setValue(min(100, volume))
+  slider.setEnabled(True)
+  display.setText(f'{volume}%')
   slider.valueChanged.connect(lambda value: display.setText(f'{value}%'))
   apply_volume = C.QTimer(slider)
   apply_volume.setInterval(140)
@@ -608,6 +653,7 @@ def volume_slider(layout):
  row.addWidget(slider, 1)
  row.addWidget(display)
  layout.addLayout(row)
+ read_command(slider, ('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@'), show_volume)
  return slider
 
 
@@ -617,17 +663,15 @@ class Controls(Window):
   self.settings = appearance()
   heading = W.QHBoxLayout()
   heading.addWidget(label('One Control Center', 'heading'), 1)
-  self.button(heading, 'Settings', lambda: application_mode('settings'))
+  self.button(heading, settings_text('Settings', 'Ajustes'), lambda: application_mode('settings'))
   self.outer.addLayout(heading)
   connectivity = self.card(self.outer, 'Connectivity')
-  wireless = output('nmcli', 'radio', 'wifi')
-  self.radio_row(connectivity, 'Wi-Fi', wireless in ('enabled', 'disabled'), wireless == 'enabled',
-                 lambda checked: run('nmcli', 'radio', 'wifi', 'on' if checked else 'off'))
-  bluetooth = re.search(r'Powered:\s+(yes|no)', output('bluetoothctl', 'show'))
-  self.radio_row(connectivity, 'Bluetooth', bluetooth is not None, bool(bluetooth and bluetooth[1] == 'yes'),
-                 lambda checked: run('bluetoothctl', 'power', 'on' if checked else 'off'))
+  self.device_toggle(connectivity, 'Wi-Fi', ('nmcli', 'radio', 'wifi'), r'^(enabled|disabled)$', 'enabled',
+                     ('nmcli', 'radio', 'wifi'))
+  self.device_toggle(connectivity, 'Bluetooth', ('bluetoothctl', 'show'), r'Powered:\s+(yes|no)', 'yes',
+                     ('bluetoothctl', 'power'))
   appearance_card = self.card(self.outer, 'Appearance')
-  self.radio_row(appearance_card, 'Dark Mode', True, dark_appearance(self.settings), self.set_dark)
+  self.toggle_row(appearance_card, 'Dark Mode', dark_appearance(self.settings)).toggled.connect(self.set_dark)
   sound = self.card(self.outer, 'Output Volume')
   volume_slider(sound)
   capture = ('spectacle',)
@@ -635,18 +679,35 @@ class Controls(Window):
    command_button(self, self.outer, 'Capture Screen', capture)
   self.outer.addStretch()
 
- def radio_row(self, parent, title, available, checked, action):
+ def toggle_row(self, parent, title, checked=False):
   row = W.QHBoxLayout()
   row.addWidget(label(title, 'widgetTitle'), 1)
-  if available:
-   toggle = W.QCheckBox('On')
-   toggle.setAccessibleName(title)
-   toggle.setChecked(checked)
-   toggle.toggled.connect(action)
-   row.addWidget(toggle)
-  else:
-   row.addWidget(label('Unavailable', 'sub'))
+  toggle = W.QCheckBox()
+  toggle.setAccessibleName(title)
+  toggle.setChecked(checked)
+  row.addWidget(toggle)
   parent.addLayout(row)
+  return toggle
+
+ def device_toggle(self, parent, title, query, pattern, on_value, command):
+  toggle = self.toggle_row(parent, title)
+  toggle.setEnabled(False)
+  toggle.setText(settings_text('Checking…', 'Comprobando…'))
+
+  def update(result):
+   match = re.search(pattern, result)
+   with C.QSignalBlocker(toggle):
+    toggle.setChecked(bool(match and match[1] == on_value))
+   toggle.setEnabled(bool(match))
+   toggle.setText('' if match else settings_text('Unavailable', 'No disponible'))
+
+  def change(checked):
+   toggle.setEnabled(False)
+   read_command(toggle, (*command, 'on' if checked else 'off'),
+                lambda _: read_command(toggle, query, update))
+
+  toggle.toggled.connect(change)
+  read_command(toggle, query, update)
 
  def set_dark(self, checked):
   self.settings.setValue('appearance/mode', 'dark' if checked else 'light')
@@ -656,35 +717,35 @@ class Controls(Window):
 
 class Settings(Window):
  sections = ('Personalization', 'Display', 'Sound', 'Network', 'Storage', 'Accessibility', 'About')
+ sections_es = ('Personalización', 'Pantalla', 'Sonido', 'Red', 'Almacenamiento', 'Accesibilidad', 'Información del sistema')
  accents = ('#6879df', '#dc5b89', '#e48047', '#d2a339', '#54a66e', '#41abbd', '#478fde', '#8d64da')
 
  def __init__(self, initial='Personalization'):
-  super().__init__('One Settings', (1135, 725), glass=True, heading=False)
+  super().__init__(settings_text('One Settings', 'Ajustes'), (960, 645), glass=True, heading=False)
   self.settings = appearance()
-  toolbar = W.QHBoxLayout()
-  toolbar.addWidget(label('One Settings', 'widgetTitle'), 1)
-  self.query = W.QLineEdit(placeholderText='Search Settings')
-  self.query.setMaximumWidth(260)
-  toolbar.addWidget(self.query)
-  self.outer.addLayout(toolbar)
+  self.preference_widgets = {}
   body = W.QHBoxLayout()
   self.outer.addLayout(body, 1)
   sidebar = W.QFrame(objectName='sidebar')
-  sidebar.setFixedWidth(174)
+  sidebar.setFixedWidth(200)
   rail = W.QVBoxLayout(sidebar)
-  rail.addWidget(label('One Settings', 'widgetTitle'))
-  rail.addWidget(label('One OS by iOne', 'sub'))
+  self.query = W.QLineEdit(placeholderText=settings_text('Search settings', 'Buscar en Ajustes'))
+  self.query.setClearButtonEnabled(True)
+  rail.addWidget(self.query)
   self.navigation = W.QListWidget(objectName='sections')
   icons = ('preferences-desktop-theme', 'video-display', 'audio-volume-high', 'network-wireless',
            'drive-harddisk', 'preferences-desktop-accessibility', 'help-about')
-  for name, icon in zip(self.sections, icons):
-   W.QListWidgetItem(G.QIcon.fromTheme(icon), name, self.navigation)
+  for name, spanish, icon in zip(self.sections, self.sections_es, icons):
+   W.QListWidgetItem(G.QIcon.fromTheme(icon), settings_text(name, spanish), self.navigation)
   rail.addWidget(self.navigation, 1)
-  rail.addWidget(label('One OS 1.0', 'widgetTitle'))
-  rail.addWidget(label('Developer Preview', 'sub'))
+  rail.addWidget(label(build_label(), 'sub'))
   body.addWidget(sidebar)
   self.stack = W.QStackedWidget()
+  self.empty = label(settings_text('No settings found', 'No se encontraron ajustes'), 'heading')
+  self.empty.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
+  self.empty.hide()
   body.addWidget(self.stack, 1)
+  body.addWidget(self.empty, 1)
   self.build_personalization()
   self.build_system_pages()
   self.navigation.currentRowChanged.connect(self.stack.setCurrentIndex)
@@ -693,12 +754,15 @@ class Settings(Window):
 
  def filter_sections(self, query):
   first = None
-  for index, name in enumerate(self.sections):
-   matches = query.strip().casefold() in name.casefold()
+  term = search_text(query.strip())
+  for index, (name, spanish) in enumerate(zip(self.sections, self.sections_es)):
+   matches = term in search_text(f'{name} {spanish}')
    self.navigation.item(index).setHidden(not matches)
    if matches and first is None:
     first = index
-  if query and first is not None:
+  self.empty.setVisible(first is None)
+  self.stack.setVisible(first is not None)
+  if first is not None and (term or self.navigation.currentRow() < 0):
    self.navigation.setCurrentRow(first)
 
  def page(self, title):
@@ -708,29 +772,36 @@ class Settings(Window):
   scroll.viewport().setAutoFillBackground(False)
   layout = W.QVBoxLayout(page)
   layout.setContentsMargins(5, 1, 5, 5)
-  layout.addWidget(label(title, 'heading'))
+  header = W.QFrame(objectName='settingsHeader')
+  header_layout = W.QVBoxLayout(header)
+  header_layout.setContentsMargins(15, 11, 15, 11)
+  index = self.sections.index(title)
+  header_layout.addWidget(label(settings_text(title, self.sections_es[index]), 'heading'))
+  layout.addWidget(header)
   scroll.setWidget(page)
   self.stack.addWidget(scroll)
   return layout
 
  def build_personalization(self):
   page = self.page('Personalization')
-  page.addWidget(label('Choose how One OS looks and feels.', 'sub'))
   body = W.QHBoxLayout()
   page.addLayout(body)
   main = W.QVBoxLayout()
   body.addLayout(main, 2)
   side = W.QVBoxLayout()
   body.addLayout(side, 1)
-  modes = self.card(main, 'Appearance')
+  modes = self.card(main, settings_text('Appearance', 'Apariencia'))
   choices = W.QHBoxLayout()
   modes.addLayout(choices)
   self.mode_buttons = W.QButtonGroup(self)
   original = str(asset('oneos.svg'))
   if not P(original).is_file():
    original = '/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'
-  for mode, title, path in (('light', 'Light', original), ('dark', 'Dark', str(asset('oneos-dark.svg'))),
-                            ('auto', 'Auto', original)):
+  dark_path = str(asset('oneos-dark.svg'))
+  previews = (('light', settings_text('Light', 'Claro'), original),
+              ('dark', settings_text('Dark', 'Oscuro'), dark_path),
+              ('auto', settings_text('Auto', 'Automático'), original))
+  for mode, title, path in previews:
    button = W.QToolButton(text=title)
    button.setCheckable(True)
    button.setToolButtonStyle(C.Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
@@ -743,14 +814,16 @@ class Settings(Window):
     painter.drawPixmap(half, 0, alternate.copy(half, 0, preview.width() - half, preview.height()))
     painter.end()
    button.setIcon(G.QIcon(preview))
-   button.setIconSize(C.QSize(145, 78))
+   button.setIconSize(C.QSize(112, 64))
    button.setSizePolicy(W.QSizePolicy.Policy.Expanding, W.QSizePolicy.Policy.Fixed)
    button.setChecked(mode == appearance_mode(self.settings))
    self.mode_buttons.addButton(button)
    button.clicked.connect(lambda checked=False, value=mode: self.save('mode', value))
    choices.addWidget(button, 1)
   row = W.QHBoxLayout()
-  row.addWidget(label('Accent Color', 'widgetTitle'))
+  row.addWidget(label(settings_text('Accent color', 'Color de acento'), 'widgetTitle'))
+  modes.addLayout(row)
+  row = W.QHBoxLayout()
   self.accents_group = W.QButtonGroup(self)
   chosen = self.settings.value('appearance/accent', self.accents[0])
   for color in self.accents:
@@ -767,62 +840,60 @@ class Settings(Window):
   row.addStretch()
   modes.addLayout(row)
 
-  wallpaper = self.card(main, 'Wallpaper')
+  wallpaper = self.card(main, settings_text('Wallpaper', 'Fondo de pantalla'))
   self.wallpaper_label = label(role='sub')
   wallpaper.addWidget(self.wallpaper_label)
   row = W.QHBoxLayout()
-  self.button(row, 'Choose Image…', self.choose_wallpaper)
-  self.button(row, 'Use Silver Flow', lambda: self.save('wallpaper', ''))
+  self.button(row, settings_text('Choose image…', 'Elegir imagen…'), self.choose_wallpaper)
+  self.button(row, settings_text('Use Silver Flow', 'Usar Silver Flow'), lambda: self.save('wallpaper', ''))
   wallpaper.addLayout(row)
   self.update_wallpaper_label()
-  display = self.card(main, 'Display')
-  display.addWidget(label(self.display_description(), 'sub'))
-  command_button(self, display, 'Display Settings', ('systemsettings', 'kcm_kscreen'))
-  sound = self.card(main, 'Sound')
-  volume_slider(sound)
-  command_button(self, sound, 'Audio Devices', ('systemsettings', 'kcm_pulseaudio'))
   main.addStretch()
 
-  device = self.card(side, 'This Device')
+  device = self.card(side, settings_text('This device', 'Este equipo'))
   device.addWidget(label(platform.node(), 'widgetTitle'))
   artwork = GlassArtwork(asset('silver-orbit.svg'))
   artwork.setMinimumHeight(98)
   device.addWidget(artwork)
   device.addWidget(label(f'{platform.machine()} · Linux {platform.release().split("-")[0]}', 'sub'))
-  quick = self.card(side, 'Quick Controls')
-  self.add_preference(quick, 'Reduce Transparency', 'reduce_transparency')
-  self.add_preference(quick, 'Reduce Motion', 'reduce_motion')
+  quick = self.card(side, settings_text('Performance', 'Rendimiento'))
+  self.add_preference(quick, settings_text('Lightweight mode', 'Modo ligero'), 'lightweight')
+  info = label(settings_text('Solid panels and fewer animations.', 'Paneles opacos y menos animaciones.'), 'sub')
+  info.setWordWrap(True)
+  quick.addWidget(info)
   side.addStretch()
   page.addStretch()
 
  def build_system_pages(self):
   display = self.page('Display')
   display.addWidget(label(self.display_description(), 'sub'))
-  command_button(self, display, 'Open Display Settings', ('systemsettings', 'kcm_kscreen'))
+  command_button(self, display, settings_text('Display settings', 'Configurar pantallas'), ('systemsettings', 'kcm_kscreen'))
   display.addStretch()
   sound = self.page('Sound')
-  volume_slider(self.card(sound, 'Output Volume'))
-  command_button(self, sound, 'Audio Devices', ('systemsettings', 'kcm_pulseaudio'))
+  volume_slider(self.card(sound, settings_text('Output volume', 'Volumen de salida')))
+  command_button(self, sound, settings_text('Audio devices', 'Dispositivos de audio'), ('systemsettings', 'kcm_pulseaudio'))
   sound.addStretch()
   network = self.page('Network')
-  command_button(self, network, 'Network Connections', ('nm-connection-editor',))
-  self.button(network, 'One Control Center', lambda: application_mode('controls'))
+  command_button(self, network, settings_text('Network connections', 'Conexiones de red'), ('nm-connection-editor',))
+  self.button(network, settings_text('Control Center', 'Centro de control'), lambda: application_mode('controls'))
   network.addStretch()
   storage = self.page('Storage')
   usage = shutil.disk_usage(home)
-  storage.addWidget(label(f'{usage.free / 2**30:.1f} GiB free of {usage.total / 2**30:.1f} GiB', 'widgetTitle'))
+  unused, total = usage.free / 2**30, usage.total / 2**30
+  storage.addWidget(label(settings_text(f'{unused:.1f} GiB free of {total:.1f} GiB',
+                                        f'{unused:.1f} GiB libres de {total:.1f} GiB'), 'widgetTitle'))
   bar = W.QProgressBar()
   bar.setValue(round(100 * usage.used / usage.total))
   storage.addWidget(bar)
-  self.button(storage, 'Open One Files', lambda: application_mode('files'))
+  self.button(storage, settings_text('Open One Files', 'Abrir One Files'), lambda: application_mode('files'))
   storage.addStretch()
   accessibility = self.page('Accessibility')
-  self.add_preference(accessibility, 'Reduce Transparency', 'reduce_transparency')
-  self.add_preference(accessibility, 'Reduce Motion', 'reduce_motion')
+  self.add_preference(accessibility, settings_text('Reduce transparency', 'Reducir transparencia'), 'reduce_transparency')
+  self.add_preference(accessibility, settings_text('Reduce motion', 'Reducir movimiento'), 'reduce_motion')
   accessibility.addStretch()
   about = self.page('About')
-  about.addWidget(label('One OS 1.0 · Developer Preview', 'widgetTitle'))
-  self.button(about, 'System Information', lambda: application_mode('about'))
+  about.addWidget(label(build_label(), 'widgetTitle'))
+  self.button(about, settings_text('System information', 'Información del sistema'), lambda: application_mode('about'))
   about.addStretch()
 
  def display_description(self):
@@ -834,9 +905,7 @@ class Settings(Window):
   check = W.QCheckBox(title)
   check.setChecked(self.settings.value('appearance/' + key, False, type=bool))
   check.toggled.connect(lambda checked: self.save(key, checked))
-  subscribe = getattr(self, 'preference_widgets', {})
-  self.preference_widgets = subscribe
-  subscribe.setdefault(key, []).append(check)
+  self.preference_widgets.setdefault(key, []).append(check)
   layout.addWidget(check)
 
  def save(self, key, value):
@@ -856,9 +925,11 @@ class Settings(Window):
   self.wallpaper_label.setText(P(path).name if path else 'Silver Flow')
 
  def choose_wallpaper(self):
-  path, _ = W.QFileDialog.getOpenFileName(self, 'Choose Wallpaper', str(home), 'Images (*.png *.jpg *.jpeg *.webp *.svg)')
+  path, _ = W.QFileDialog.getOpenFileName(self, settings_text('Choose wallpaper', 'Elegir fondo de pantalla'),
+                                         str(home), 'Images (*.png *.jpg *.jpeg *.webp *.svg)')
   if path and not G.QImageReader(path).canRead():
-   W.QMessageBox.warning(self, 'Wallpaper', 'This image could not be opened.')
+   W.QMessageBox.warning(self, settings_text('Wallpaper', 'Fondo de pantalla'),
+                         settings_text('This image could not be opened.', 'No se pudo abrir esta imagen.'))
   elif path:
    self.save('wallpaper', path)
 
@@ -873,10 +944,10 @@ class About(Window):
   title = label('One OS', 'heroTitle')
   title.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
   v.addWidget(title)
-  version = label('Version 1.0 · Developer Preview', 'sub')
+  version = label(build_label(), 'sub')
   version.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
   v.addWidget(version)
-  v.addWidget(W.QLabel('Developer Preview\nLinux '+platform.release()+'\nArchitecture: '+platform.machine()))
+  v.addWidget(W.QLabel('Linux '+platform.release()+'\nArchitecture: '+platform.machine()))
   cpu=output('lscpu');model=next((x.split(':',1)[1].strip() for x in cpu.splitlines() if x.startswith('Model name:')),platform.processor())
   v.addWidget(W.QLabel(model));v.addWidget(W.QLabel('RAM: '+str(round(os.sysconf('SC_PAGE_SIZE')*os.sysconf('SC_PHYS_PAGES')/2**30,1))+' GiB'))
   v.addWidget(W.QLabel('Home storage: '+str(round(shutil.disk_usage(home).total/2**30,1))+' GiB'));self.outer.addStretch()
@@ -888,7 +959,7 @@ class Welcome(Window):
   sidebar = W.QFrame(objectName='sidebar')
   shortcuts = W.QVBoxLayout(sidebar)
   shortcuts.addWidget(label('One OS', 'widgetTitle'))
-  for name, mode in [('Files', 'files'), ('Apps', 'launcher'), ('Settings', 'settings'),
+  for name, mode in [('Files', 'files'), ('Apps', 'launcher'), (settings_text('Settings', 'Ajustes'), 'settings'),
                      ('About One OS', 'about')]:
    self.button(shortcuts, name, lambda mode=mode: self.open_mode(mode))
   shortcuts.addStretch()
@@ -902,8 +973,7 @@ class Welcome(Window):
   message.addStretch()
   message.addWidget(label('Welcome to', 'widgetTitle'))
   message.addWidget(label('One OS', 'heroTitle'))
-  heading = label('Do More, Flow Better', 'sub')
-  message.addWidget(heading)
+  message.addWidget(label(build_label(), 'sub'))
   start = self.button(message, 'Explore apps', lambda: self.open_mode('launcher'))
   start.setObjectName('primary')
   message.addStretch()
