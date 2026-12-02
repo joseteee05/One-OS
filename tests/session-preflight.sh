@@ -3,12 +3,21 @@ set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 export ONEOS_ASSET_DIR="$PWD/branding"
 export ONEOS_PREFLIGHT=1
-OUT="$PWD/preflight"
+OUT="${ONEOS_PREFLIGHT_OUT:-$PWD/preflight}"
 mkdir -p "$OUT"
 export HOME=$(mktemp -d)
 export XDG_CONFIG_HOME="$HOME/.config"
-export XDG_RUNTIME_DIR="$HOME/runtime"
+export XDG_RUNTIME_DIR="$HOME/.runtime"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
+mkdir "$HOME/.themes"
+ln -s "$ONEOS_ASSET_DIR/SilverGlass" "$HOME/.themes/SilverGlass"
+mkdir -p "$XDG_CONFIG_HOME/iOne"
+mkdir "$HOME"/{Desktop,Documents,Downloads,Music,Pictures,Videos}
+printf 'One OS graphical session fixture\n' > "$HOME/Documents/Readme.txt"
+{
+ printf '[General]\ndark=%s\n' "$([[ "${ONEOS_PREFLIGHT_DARK:-0}" == 1 ]] && echo true || echo false)"
+ printf '[files]\nrecent=%s/Documents/Readme.txt\n' "$HOME"
+} > "$XDG_CONFIG_HOME/iOne/One OS.conf"
 pid=''
 cleanup(){ if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; cp "$HOME/.local/state/oneos/session.log" "$OUT/session.log" 2>/dev/null || true; rm -rf "$HOME"; }
 trap cleanup EXIT
@@ -20,14 +29,69 @@ for i in $(seq 1 30); do
  sleep 1
 done
 xwininfo -root -tree > "$OUT/window-tree.txt"
-for window in 'One Shell Desktop' 'One Shell Top Bar' 'One Shell Dock'; do
- xwininfo -name "$window" >> "$OUT/window-tree.txt" || true
+result=0
+for window in 'One Shell Desktop' 'One Shell Top Bar' 'One Shell Dock' 'One Shell Widgets'; do
+ xwininfo -name "$window" >> "$OUT/window-tree.txt" || result=1
 done
-/usr/bin/python3 - "$OUT/desktop.png" <<'PY'
+capture() {
+ /usr/bin/python3 - "$1" <<'PYTHON'
 import sys
 from PyQt6.QtWidgets import QApplication
-app=QApplication([])
-if not app.primaryScreen().grabWindow(0).save(sys.argv[1]): raise SystemExit('Screenshot failed')
-PY
-[[ -f "$HOME/.oneos-shell-ready" ]] || { echo 'FAIL: independent One Shell session did not reach readiness'; exit 1; }
-echo 'PASS: One Shell started using real X11/Openbox windows before ISO compilation.'
+app = QApplication([])
+if not app.primaryScreen().grabWindow(0).save(sys.argv[1]):
+    raise SystemExit('Screenshot failed')
+PYTHON
+}
+capture "$OUT/desktop.png"
+[[ "$result" == 0 && -f "$HOME/.oneos-shell-ready" ]] || { echo 'FAIL: independent One Shell session did not reach readiness'; exit 1; }
+
+wmctrl -s 1
+sleep .3
+for window in 'One Shell Top Bar' 'One Shell Dock' 'One Shell Widgets'; do
+ xwininfo -name "$window" | awk '/Map State: IsViewable/ { visible = 1 } END { exit !visible }'
+done
+wmctrl -s 0
+position=$(xdotool getwindowgeometry --shell "$(xdotool search --onlyvisible --name '^One Shell Dock$' | head -n 1)")
+dock_x=$(awk -F= '$1 == "X" {print $2}' <<< "$position")
+dock_y=$(awk -F= '$1 == "Y" {print $2}' <<< "$position")
+
+wait_for_window() {
+ local name=$1
+ for attempt in $(seq 1 50); do
+  if xwininfo -name "$name" 2>/dev/null | awk '/Map State: IsViewable/ { visible = 1 } END { exit !visible }'; then return 0; fi
+  sleep .1
+ done
+ echo "FAIL: missing application window $name" >&2
+ return 1
+}
+
+for entry in '2:Welcome to One OS' '1:One Files' '0:One Launcher'; do
+ index=${entry%%:*}
+ name=${entry#*:}
+ xdotool mousemove "$((dock_x + 41 + 64 * index))" "$((dock_y + 34))" click 1
+ wait_for_window "$name"
+done
+
+read -r width height < <(xdotool getdisplaygeometry)
+wmctrl -r 'Welcome to One OS' -e "0,$((width * 20 / 100)),$((height * 12 / 100)),$((width * 40 / 100)),$((height * 47 / 100))"
+wmctrl -r 'One Files' -e "0,$((width * 61 / 100)),$((height * 10 / 100)),$((width * 37 / 100)),$((height * 48 / 100))"
+wmctrl -r 'One Launcher' -e "0,$((width * 37 / 100)),$((height * 61 / 100)),$((width * 42 / 100)),$((height * 26 / 100))"
+xdotool mousemove "$((width - 10))" "$((height - 10))"
+sleep 3
+wmctrl -lG > "$OUT/app-geometry.txt"
+capture "$OUT/workspace.png"
+welcome_id=$(xdotool search --onlyvisible --name '^Welcome to One OS$' | head -n 1)
+xdotool windowactivate --sync "$welcome_id"
+xdotool mousemove --window "$welcome_id" 63 18 click 1
+sleep .3
+xprop -id "$welcome_id" _NET_WM_STATE | awk '/_NET_WM_STATE_MAXIMIZED_VERT/ { found = 1 } END { exit !found }'
+xdotool key alt+F4
+for attempt in $(seq 1 25); do
+ if ! xwininfo -id "$welcome_id" >/dev/null 2>&1; then break; fi
+ sleep .1
+done
+if xwininfo -id "$welcome_id" >/dev/null 2>&1; then
+ echo 'FAIL: Alt+F4 did not close the native window' >&2
+ exit 1
+fi
+echo 'PASS: One Shell rendered in X11 and opened Welcome, Files and Launcher from the Dock.'

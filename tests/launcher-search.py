@@ -2,9 +2,11 @@
 import importlib.machinery
 import importlib.util
 import os
+import sys
 from pathlib import Path
 import tempfile
 import time
+from unittest.mock import patch
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
@@ -15,20 +17,22 @@ def load_ui():
     loader = importlib.machinery.SourceFileLoader('one_ui', str(path))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     ui = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(path.parent))
     loader.exec_module(ui)
     return ui
 
 
-def wait_for_file(path):
+def wait_for(condition, message):
     deadline = time.monotonic() + 5
-    while not path.is_file() and time.monotonic() < deadline:
+    while not condition() and time.monotonic() < deadline:
         QTest.qWait(20)
-    assert path.is_file(), f'Application did not create its marker: {path}'
+    assert condition(), message
 
 
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     os.environ['HOME'] = directory
+    os.environ['XDG_CONFIG_HOME'] = str(root / 'config')
     os.environ['XDG_DATA_HOME'] = str(root / 'data')
     os.environ['XDG_DATA_DIRS'] = str(root / 'system-data')
     applications = root / 'data' / 'applications'
@@ -36,7 +40,7 @@ with tempfile.TemporaryDirectory() as directory:
     marker = root / 'launched'
     (applications / 'oneos-fixture.desktop').write_text(
         '[Desktop Entry]\nType=Application\nName=Northstar Fixture\n'
-        f'Exec=/usr/bin/touch {marker}\nTerminal=false\n'
+        f'Exec=/usr/bin/touch {marker}\nTerminal=false\nCategories=Utility;\n'
     )
     (applications / 'oneos-private.desktop').write_text(
         '[Desktop Entry]\nType=Application\nName=Northstar Hidden\n'
@@ -50,8 +54,12 @@ with tempfile.TemporaryDirectory() as directory:
     QTest.keyClicks(launcher.query, 'northstar')
     assert launcher.grid.count() == 1
     assert launcher.grid.item(0).text() == 'Northstar Fixture'
+    launcher.categories.setCurrentText('Media')
+    assert launcher.grid.count() == 0
+    launcher.categories.setCurrentText('Productivity')
+    assert launcher.grid.count() == 1
     QTest.keyClick(launcher.query, Qt.Key.Key_Return)
-    wait_for_file(marker)
+    wait_for(marker.is_file, 'Desktop entry did not launch its program')
     marker.unlink()
 
     search = ui.Search()
@@ -64,7 +72,7 @@ with tempfile.TemporaryDirectory() as directory:
     QTest.keyClick(search.query, Qt.Key.Key_Up)
     assert search.results.currentRow() == 0
     QTest.keyClick(search.query, Qt.Key.Key_Return)
-    wait_for_file(marker)
+    wait_for(marker.is_file, 'Desktop entry did not launch its program')
 
     search.query.clear()
     QTest.keyClicks(search.query, '-2*(3+4)')
@@ -73,7 +81,29 @@ with tempfile.TemporaryDirectory() as directory:
     assert ui.calculation('1/0') is None
     assert ui.calculation('len([1])') is None
     assert ui.calculation('2**100000') is None
+    files = ui.Files()
+    files.show()
+    with patch.object(ui.W.QInputDialog, 'getText', return_value=('Documents', True)):
+        files.mkdir()
+    folder = root / 'Documents'
+    assert folder.is_dir()
+    assert files.go(folder)
+    files.travel(-1)
+    assert files.path == root
+    files.search.setText('northstar')
+    wait_for(lambda: files.filter.rowCount(files.grid.rootIndex()) == 1,
+             'Filter did not isolate the matching document')
+    files.switch_view(1)
+    index = files.filter.index(0, 0, files.view.rootIndex())
+    assert files.file_path(index) == root / 'Northstar Document.txt'
+    with patch.object(ui, 'openfile', return_value=True):
+        files.activate(index)
+    assert files.recent_list.item(0).text() == 'Northstar Document.txt'
+    assert ui.appearance().value('files/recent', [], type=list) == [str(files.file_path(index))]
+    files.travel(1)
+    assert files.path == folder
+    files.close()
     search.close()
     launcher.close()
 
-print('PASS: XDG visibility, filters, keyboard navigation, GIO launches and calculator.')
+print('PASS: XDG visibility, filters, keyboard navigation, GIO launches, calculator and Files navigation and filtering.')

@@ -1,98 +1,620 @@
 #!/usr/bin/python3
-"""One Shell: independent Qt/X11 desktop with real window manager and local apps."""
-import os,sys,datetime,subprocess,shutil,pathlib
-from PyQt6 import QtCore as C,QtGui as G,QtWidgets as W
-app=W.QApplication(sys.argv);app.setQuitOnLastWindowClosed(False)
-Qt=C.Qt
-P=pathlib.Path
-def run(*a):
- if shutil.which(a[0]):return subprocess.Popen(a,start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-def output(*a):
- try:return subprocess.check_output(a,text=True,stderr=subprocess.DEVNULL,timeout=2).strip()
- except (OSError,subprocess.SubprocessError):return ''
-def native(mode):run('/usr/local/bin/one-ui',mode)
-def launch_browser():
- for name in ('firefox-esr','firefox','chromium'):
-  if shutil.which(name):run(name);return
- run('xdg-open','about:blank')
-wall=os.environ.get('ONEOS_WALLPAPER','/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg')
-G.QIcon.setThemeName('breeze')
-G.QIcon.setFallbackThemeName('hicolor')
-dark=False
-panels=[]
-def style():
- global dark
- bg='#303541' if dark else '#e5e9f2';fg='#f3f5fa' if dark else '#202633';edge='#697181' if dark else '#ffffff'
- app.setStyleSheet(f"""QWidget {{color:{fg};font-family:sans-serif;font-size:13px;}} QFrame#glass {{background:{bg};border:1px solid {edge};border-radius:22px;}} QLabel#big {{font-size:26px;font-weight:600;}} QLabel#small {{font-size:11px;}} QPushButton {{background:{bg};border:1px solid {edge};border-radius:13px;padding:8px;}} QPushButton:hover {{background:#aebfe2;color:#18233a;}} QMenu {{background:{bg};border:1px solid {edge};padding:8px;}} QMenu::item {{padding:8px 18px;}} QMenu::item:selected {{background:#aebfe2;color:#18233a;}}""")
-style()
-def button(text,action,icon=None):
- b=W.QPushButton(text);b.clicked.connect(action)
- if icon:b.setIcon(G.QIcon.fromTheme(icon));b.setIconSize(C.QSize(24,24))
- return b
+"""The native One Shell X11 session."""
+import calendar
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
+from gi.repository import Gio, GLib
+from silver_glass import WALLPAPER, appearance, apply_palette, asset, label
+
+Qt = C.Qt
+UI = Path(__file__).with_name('one-ui.py') if os.environ.get('ONEOS_PREFLIGHT') == '1' else '/usr/local/bin/one-ui'
+
+
+def start(*args):
+    try:
+        return subprocess.Popen(args, start_new_session=True, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+
+
+def output(*args):
+    try:
+        return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, timeout=1).strip()
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+
+def tool(text, action, icon=None, role='barButton'):
+    button = DockTile() if role == 'dockTile' else W.QToolButton()
+    button.setObjectName(role)
+    button.setAccessibleName(text)
+    button.setToolTip(text)
+    if icon:
+        pixmap = G.QIcon.fromTheme(icon)
+        if icon == 'oneos' and pixmap.isNull():
+            pixmap = G.QIcon(str(asset('oneos-icon.svg')))
+        button.setIcon(pixmap)
+    else:
+        button.setText(text)
+    button.clicked.connect(action)
+    return button
+
+
+class DockTile(W.QToolButton):
+    def __init__(self):
+        super().__init__()
+        self.base_size = 30
+        self.animation = C.QVariantAnimation(self)
+        self.animation.setDuration(125)
+        self.animation.setEasingCurve(C.QEasingCurve.Type.OutCubic)
+        self.animation.valueChanged.connect(self.render_icon)
+
+    def render_icon(self, size):
+        self.setIconSize(C.QSize(size, size))
+
+    def set_tile_size(self, size):
+        self.setFixedSize(size, size)
+        self.base_size = size * 3 // 5
+        self.render_icon(self.base_size)
+
+    def animate(self, target):
+        self.animation.stop()
+        self.animation.setStartValue(self.iconSize().width())
+        self.animation.setEndValue(target)
+        self.animation.start()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self.animate(self.width() * 3 // 4)
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.animate(self.base_size)
+
+
+class Wallpaper:
+    def __init__(self):
+        self.original = G.QPixmap(os.environ.get('ONEOS_WALLPAPER', WALLPAPER))
+        self.image = G.QPixmap()
+        self.soft = G.QPixmap()
+        self.geometry = C.QRect()
+
+    def resize(self, geometry):
+        self.geometry = geometry
+        if self.original.isNull():
+            return
+        scaled = self.original.scaled(geometry.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                      Qt.TransformationMode.SmoothTransformation)
+        x = (scaled.width() - geometry.width()) // 2
+        y = (scaled.height() - geometry.height()) // 2
+        self.image = scaled.copy(x, y, geometry.width(), geometry.height())
+        # Cache a softened wallpaper sample for the panels at each screen size.
+        low_resolution = self.image.scaled(max(1, geometry.width() // 28),
+                                           max(1, geometry.height() // 28),
+                                           Qt.AspectRatioMode.IgnoreAspectRatio,
+                                           Qt.TransformationMode.SmoothTransformation)
+        self.soft = low_resolution.scaled(geometry.size(), Qt.AspectRatioMode.IgnoreAspectRatio,
+                                          Qt.TransformationMode.SmoothTransformation)
+
+
 class Desktop(W.QWidget):
- def __init__(self):
-  super().__init__(flags=Qt.WindowType.FramelessWindowHint|Qt.WindowType.WindowStaysOnBottomHint|Qt.WindowType.Tool)
-  self.pix=G.QPixmap(wall)
- def paintEvent(self,e):
-  p=G.QPainter(self);p.fillRect(self.rect(),G.QColor('#c2c8d5'))
-  if not self.pix.isNull():p.drawPixmap(self.rect(),self.pix)
-class Panel(W.QWidget):
- def __init__(self,above=True):
-  super().__init__(flags=Qt.WindowType.FramelessWindowHint|Qt.WindowType.Tool|(Qt.WindowType.WindowStaysOnTopHint if above else Qt.WindowType.WindowStaysOnBottomHint))
-  self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-  outer=W.QVBoxLayout(self);outer.setContentsMargins(0,0,0,0)
-  self.frame=W.QFrame();self.frame.setObjectName('glass');outer.addWidget(self.frame)
-  panels.append(self)
-def card(parent,title,subtitle):
- f=W.QFrame();f.setObjectName('glass');v=W.QVBoxLayout(f);v.setContentsMargins(16,12,16,12)
- h=W.QLabel(title);h.setObjectName('big');v.addWidget(h);s=W.QLabel(subtitle);s.setWordWrap(True);v.addWidget(s);parent.addWidget(f);return v
-desktop=Desktop();desktop.setWindowTitle('One Shell Desktop')
-top=Panel();top.setWindowTitle('One Shell Top Bar');t=W.QHBoxLayout(top.frame);t.setContentsMargins(16,3,16,3);t.setSpacing(6)
-menu=W.QMenu(top)
-for name,fn in [('About One OS',lambda:native('about')),('One Settings',lambda:native('settings')),('Install One OS',lambda:run('calamares')),('Lock session',lambda:run('loginctl','lock-session')),('Log out',app.quit)]:
- a=menu.addAction(name);a.triggered.connect(fn)
-brand=button('iOne',lambda:None);brand.setMenu(menu);t.addWidget(brand)
-for label,fn in [('One OS',lambda:native('about')),('Files',lambda:native('files')),('Search',lambda:native('search')),('Window',lambda:window_menu())]:t.addWidget(button(label,fn))
-t.addStretch();t.addWidget(button('⌕',lambda:native('search')));t.addWidget(button('Controls',lambda:native('controls'),'preferences-system'));t.addWidget(button('◐',lambda:toggle()))
-clock=W.QLabel();t.addWidget(clock)
-dock=Panel();dock.setWindowTitle('One Shell Dock');d=W.QHBoxLayout(dock.frame);d.setContentsMargins(12,9,12,9);d.setSpacing(10)
-for label,ic,fn in [('Apps','view-grid',lambda:native('launcher')),('Files','system-file-manager',lambda:native('files')),('Web','internet-web-browser',launch_browser),('Notes','accessories-text-editor',lambda:run('kate')),('Calendar','office-calendar',lambda:native('dashboard')),('Photos','image-x-generic',lambda:run('gwenview')),('Music','multimedia-player',lambda:run('vlc')),('One OS','oneos',lambda:native('about')),('Settings','preferences-system',lambda:native('settings')),('Terminal','utilities-terminal',lambda:run('konsole'))]:
- b=button('',fn,ic);b.setToolTip(label);b.setAccessibleName(label);b.setFixedSize(52,52);b.setIconSize(C.QSize(32,32));d.addWidget(b)
-widgets=Panel(False);v=W.QVBoxLayout(widgets.frame);v.setContentsMargins(10,10,10,10);v.setSpacing(12)
-greet=card(v,'Good Morning','One OS  •  One UI')
-date=W.QLabel();greet.addWidget(date)
-today=card(v,'Today','Local calendar');today.addWidget(button('Open calendar',lambda:native('dashboard')))
-device=card(v,'Your device','Local system information');device.addWidget(button('About One OS',lambda:native('about'),'oneos'))
-quick=card(v,'Quick access','Real files and settings');quick.addWidget(button('One Files',lambda:native('files')));quick.addWidget(button('Control Center',lambda:native('controls')))
-def window_menu():
- menu=W.QMenu(top)
- for line in output('wmctrl','-l').splitlines():
-  parts=line.split(None,3)
-  if len(parts)<4 or parts[3].startswith('One Shell'):continue
-  a=menu.addAction(parts[3]);a.triggered.connect(lambda checked=False,wid=parts[0]:run('wmctrl','-ia',wid))
- menu.addSeparator()
- for index,name in enumerate(('Work','Design','Research','Personal')):
-  a=menu.addAction(name);a.triggered.connect(lambda checked=False,i=index:run('wmctrl','-s',str(i)))
- menu.exec(G.QCursor.pos())
-def toggle():
- global dark
- dark=not dark;style()
-def place():
- g=app.primaryScreen().geometry();x,y,w,h=g.x(),g.y(),g.width(),g.height()
- desktop.setGeometry(g);top.setGeometry(x+5,y+4,w-10,46)
- dw=min(w-24,650);dock.setGeometry(x+(w-dw)//2,y+h-84,dw,72)
- widgets.setGeometry(x+22,y+76,min(280,w//4),min(h-180,560))
-def tick():
- now=datetime.datetime.now();clock.setText(now.strftime('%a, %d %b  %H:%M'));date.setText(now.strftime('%A, %d %B'));greet.itemAt(0).widget().setText('Good Morning' if now.hour<12 else 'Good Afternoon' if now.hour<19 else 'Good Evening')
-place();desktop.show();desktop.lower();widgets.show();top.show();dock.show()
-app.primaryScreen().geometryChanged.connect(lambda _:place())
-timer=C.QTimer();timer.timeout.connect(tick);timer.start(1000);tick()
-def ready():
- if os.environ.get('ONEOS_PREFLIGHT')=='1' or 'oneos-ci' in P('/proc/cmdline').read_text().split():
-  tree=output('xwininfo','-root','-tree')
-  names=('One Shell Desktop','One Shell Top Bar','One Shell Dock')
-  if desktop.isVisible() and top.isVisible() and dock.isVisible() and output('wmctrl','-m') and all(name in tree and 'IsViewable' in output('xwininfo','-name',name) for name in names):
-   (P.home()/'.oneos-shell-ready').touch()
-health_timer=C.QTimer();health_timer.timeout.connect(ready);health_timer.start(3000)
-if os.environ.get('ONEOS_SMOKE_TEST')=='1':C.QTimer.singleShot(300,app.quit)
-sys.exit(app.exec())
+    def __init__(self, wallpaper):
+        super().__init__(flags=Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint |
+                         Qt.WindowType.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_X11NetWmWindowTypeDesktop)
+        self.wallpaper = wallpaper
+        self.setWindowTitle('One Shell Desktop')
+
+    def paintEvent(self, event):
+        painter = G.QPainter(self)
+        painter.fillRect(self.rect(), G.QColor('#b1b8cb'))
+        painter.drawPixmap(self.rect(), self.wallpaper.image)
+
+
+class GlassSurface(W.QWidget):
+    def __init__(self, wallpaper, radius, parent=None, flags=Qt.WindowType.Widget):
+        super().__init__(parent, flags)
+        self.wallpaper = wallpaper
+        self.radius = radius
+        self.dark = False
+
+    def outline(self, inset=0):
+        rect = C.QRectF(self.rect()).adjusted(inset, inset, -inset, -inset)
+        outline = G.QPainterPath()
+        outline.addRoundedRect(rect, self.radius, self.radius)
+        return outline
+
+    def resizeEvent(self, event):
+        if self.isWindow():
+            self.setMask(G.QRegion(self.outline().toFillPolygon().toPolygon()))
+        super().resizeEvent(event)
+
+    def paintEvent(self, event):
+        painter = G.QPainter(self)
+        painter.setRenderHint(G.QPainter.RenderHint.Antialiasing)
+        painter.setClipPath(self.outline())
+        painter.fillRect(self.rect(), G.QColor('#b1b8cb'))
+        origin = self.mapToGlobal(C.QPoint()) - self.wallpaper.geometry.topLeft()
+        painter.drawPixmap(self.rect(), self.wallpaper.soft, C.QRect(origin, self.size()))
+        tint = G.QLinearGradient(0, 0, 0, self.height())
+        tint.setColorAt(0, G.QColor(30, 34, 48, 224) if self.dark else G.QColor(248, 249, 253, 204))
+        tint.setColorAt(1, G.QColor(29, 34, 48, 235) if self.dark else G.QColor(221, 226, 242, 170))
+        painter.fillRect(self.rect(), tint)
+        painter.setPen(G.QColor('#667088' if self.dark else '#f8faff'))
+        painter.drawPath(self.outline(0.7))
+
+
+class WidgetColumn(W.QWidget):
+    def event(self, event):
+        handled = super().event(event)
+        if event.type() in (C.QEvent.Type.LayoutRequest, C.QEvent.Type.Resize, C.QEvent.Type.Show):
+            shape = G.QRegion()
+            for card in self.findChildren(GlassSurface, options=C.Qt.FindChildOption.FindDirectChildrenOnly):
+                if not card.isHidden():
+                    outline = G.QRegion(card.outline().toFillPolygon().toPolygon())
+                    shape = shape.united(outline.translated(card.pos()))
+            self.setMask(shape)
+        return handled
+
+
+class CalendarCard(GlassSurface):
+    def __init__(self, wallpaper):
+        super().__init__(wallpaper, 16)
+        self.month = C.QDate.currentDate()
+        layout = W.QVBoxLayout(self)
+        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setSpacing(3)
+        row = W.QHBoxLayout()
+        self.title = label(role='widgetTitle')
+        row.addWidget(self.title, 1)
+        for text, step, name in [('‹', -1, 'Previous month'), ('›', 1, 'Next month')]:
+            button = tool(text, lambda checked=False, step=step: self.advance(step), role='calendarArrow')
+            button.setAccessibleName(name)
+            button.setToolTip(name)
+            row.addWidget(button)
+        layout.addLayout(row)
+        grid = W.QGridLayout()
+        grid.setSpacing(1)
+        layout.addLayout(grid)
+        locale = C.QLocale()
+        first = locale.firstDayOfWeek().value
+        for column in range(7):
+            day = (first + column - 1) % 7 + 1
+            header = label(locale.standaloneDayName(day, C.QLocale.FormatType.NarrowFormat), 'status')
+            header.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            grid.addWidget(header, 0, column)
+        self.days = []
+        for index in range(42):
+            day = label(role='status')
+            day.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            grid.addWidget(day, 1 + index // 7, index % 7)
+            self.days.append(day)
+        self.first_weekday = first - 1
+        self.update_days()
+
+    def advance(self, step):
+        self.month = self.month.addMonths(step)
+        self.update_days()
+
+    def update_days(self):
+        locale = C.QLocale()
+        today = C.QDate.currentDate()
+        self.title.setText(locale.toString(self.month, 'MMMM yyyy'))
+        weeks = calendar.Calendar(self.first_weekday).monthdayscalendar(self.month.year(), self.month.month())
+        days = [day for week in weeks for day in week]
+        for index, cell in enumerate(self.days):
+            number = days[index] if index < len(days) else 0
+            cell.setVisible(index < len(days))
+            cell.setText(str(number) if number else '')
+            now = number and C.QDate(self.month.year(), self.month.month(), number) == today
+            cell.setStyleSheet('background: #7585b8; color: white; border-radius: 5px;' if now else '')
+
+
+class SystemCard(GlassSurface):
+    def __init__(self, wallpaper):
+        super().__init__(wallpaper, 16)
+        layout = W.QGridLayout(self)
+        layout.setContentsMargins(12, 9, 12, 9)
+        layout.setHorizontalSpacing(8)
+        layout.setVerticalSpacing(4)
+        layout.addWidget(label('System', 'widgetTitle'), 0, 0, 1, 3)
+        self.rows = []
+        self.previous_cpu = None
+        for row, name in enumerate(('CPU', 'Memory', 'Storage'), 1):
+            layout.addWidget(label(name, 'status'), row, 0)
+            bar = W.QProgressBar()
+            bar.setTextVisible(False)
+            bar.setFixedHeight(6)
+            layout.addWidget(bar, row, 1)
+            value = label('—', 'status')
+            value.setAlignment(Qt.AlignmentFlag.AlignRight)
+            layout.addWidget(value, row, 2)
+            self.rows.append((bar, value))
+        layout.setColumnStretch(1, 1)
+
+    def cpu_usage(self):
+        with Path('/proc/stat').open() as counters:
+            ticks = [int(value) for value in counters.readline().split()[1:9]]
+        total, idle = sum(ticks), sum(ticks[3:5])
+        previous = self.previous_cpu
+        self.previous_cpu = total, idle
+        if previous is None or total <= previous[0]:
+            return None
+        return round(100 * (1 - (idle - previous[1]) / (total - previous[0])))
+
+    def memory_usage(self):
+        fields = {}
+        for line in Path('/proc/meminfo').read_text().splitlines():
+            key, value = line.split(':', 1)
+            fields[key] = int(value.split()[0])
+        return round(100 * (1 - fields['MemAvailable'] / fields['MemTotal']))
+
+    def storage_usage(self):
+        total, used, free = shutil.disk_usage(Path.home())
+        return round(100 * used / total), f'{free / 2**30:.1f} GiB free'
+
+    def refresh(self):
+        for (bar, value), sample in zip(self.rows, (self.cpu_usage, self.memory_usage, self.storage_usage)):
+            try:
+                reading = sample()
+            except (OSError, ValueError, KeyError, ZeroDivisionError):
+                reading = None
+            if isinstance(reading, tuple):
+                percentage, text = reading
+            else:
+                percentage, text = reading or 0, f'{reading}%' if reading is not None else '—'
+            bar.setValue(percentage)
+            value.setText(text)
+
+
+class MediaCard(GlassSurface):
+    PLAYER = 'org.mpris.MediaPlayer2.Player'
+    PATH = '/org/mpris/MediaPlayer2'
+
+    def __init__(self, wallpaper):
+        super().__init__(wallpaper, 16)
+        try:
+            self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        except GLib.Error:
+            self.bus = None
+        self.service = ''
+        layout = W.QVBoxLayout(self)
+        layout.setContentsMargins(12, 8, 12, 7)
+        layout.setSpacing(2)
+        self.title = label('Media', 'widgetTitle')
+        layout.addWidget(self.title)
+        self.subtitle = label('No active player', 'sub')
+        layout.addWidget(self.subtitle)
+        controls = W.QHBoxLayout()
+        self.buttons = []
+        for method, name, icon in (
+            ('Previous', 'Previous track', 'media-skip-backward'),
+            ('PlayPause', 'Play or pause', 'media-playback-start'),
+            ('Next', 'Next track', 'media-skip-forward'),
+        ):
+            button = tool(name, lambda checked=False, name=method: self.control(name), icon)
+            controls.addWidget(button)
+            self.buttons.append(button)
+        layout.addLayout(controls)
+
+    def call(self, service, path, interface, method, parameters=None):
+        return self.bus.call_sync(service, path, interface, method, parameters, None,
+                                  Gio.DBusCallFlags.NO_AUTO_START, 180).unpack()
+
+    def control(self, method):
+        if self.service:
+            try:
+                self.call(self.service, self.PATH, self.PLAYER, method)
+            except GLib.Error:
+                self.service = ''
+            self.refresh()
+
+    def state(self):
+        if not self.bus:
+            return '', {}
+        try:
+            names, = self.call('org.freedesktop.DBus', '/org/freedesktop/DBus',
+                               'org.freedesktop.DBus', 'ListNames')
+            service = next((name for name in sorted(names) if name.startswith('org.mpris.MediaPlayer2.')), '')
+            if service:
+                properties, = self.call(service, self.PATH, 'org.freedesktop.DBus.Properties',
+                                        'GetAll', GLib.Variant('(s)', (self.PLAYER,)))
+                return service, properties
+        except GLib.Error:
+            pass
+        return '', {}
+
+    def refresh(self):
+        self.service, properties = self.state()
+        meta = properties.get('Metadata', {})
+        title = meta.get('xesam:title') or 'Media'
+        artists = ', '.join(meta.get('xesam:artist', []))
+        status = properties.get('PlaybackStatus', 'No active player')
+        self.title.setText(self.title.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight,
+                                                               max(120, self.width() - 24)))
+        self.subtitle.setText(self.subtitle.fontMetrics().elidedText(artists or status,
+                                                                     Qt.TextElideMode.ElideRight,
+                                                                     max(120, self.width() - 24)))
+        playing = status == 'Playing'
+        self.buttons[1].setIcon(G.QIcon.fromTheme('media-playback-pause' if playing else 'media-playback-start'))
+        play_capability = 'CanPause' if playing else 'CanPlay'
+        for button, capability in zip(self.buttons, ('CanGoPrevious', play_capability, 'CanGoNext')):
+            button.setEnabled(properties.get('CanControl', False) and properties.get(capability, False))
+
+
+class Shell:
+    def __init__(self, app):
+        self.app = app
+        self.settings = appearance()
+        self.wallpaper = Wallpaper()
+        self.desktop = Desktop(self.wallpaper)
+        self.windows = [self.desktop]
+        self.glass = []
+        self.screen = None
+        self.tasks = {}
+        self.dock_entries = []
+        self.init_bar()
+        self.init_dock()
+        self.init_widgets()
+        self.set_theme(self.settings.value('dark', False, type=bool))
+        self.set_screen(app.primaryScreen())
+        app.primaryScreenChanged.connect(self.set_screen)
+        for window in self.windows:
+            window.show()
+        self.clock_timer = C.QTimer(app)
+        self.clock_timer.timeout.connect(self.tick)
+        self.clock_timer.start(1000)
+        self.tick()
+        self.stats_timer = C.QTimer(app)
+        self.stats_timer.timeout.connect(self.refresh)
+        self.stats_timer.start(2500)
+        self.refresh()
+
+    def panel(self, title, radius):
+        flags = (Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint |
+                 Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus)
+        window = GlassSurface(self.wallpaper, radius, flags=flags)
+        window.setAttribute(Qt.WidgetAttribute.WA_X11NetWmWindowTypeDock)
+        window.setWindowTitle(title)
+        self.windows.append(window)
+        self.glass.append(window)
+        return window
+
+    def popup_item(self, menu, name, action):
+        menu.addAction(name).triggered.connect(action)
+
+    def init_bar(self):
+        self.top = self.panel('One Shell Top Bar', 9)
+        row = W.QHBoxLayout(self.top)
+        row.setContentsMargins(15, 2, 12, 2)
+        row.setSpacing(4)
+        brand = W.QPushButton('One OS')
+        brand.setObjectName('brand')
+        menu = W.QMenu(brand)
+        self.popup_item(menu, 'Welcome to One OS', lambda: self.open_ui('welcome'))
+        self.popup_item(menu, 'About One OS', lambda: self.open_ui('about'))
+        self.popup_item(menu, 'One Settings', lambda: self.open_ui('settings'))
+        if shutil.which('calamares') and 'boot=live' in Path('/proc/cmdline').read_text().split():
+            self.popup_item(menu, 'Install One OS', lambda: self.launch('installer', ('calamares',)))
+        menu.addSeparator()
+        self.popup_item(menu, 'Suspend', lambda: start('systemctl', 'suspend'))
+        self.popup_item(menu, 'Log out', self.app.quit)
+        brand.setMenu(menu)
+        row.addWidget(brand)
+        for name, action in (
+            ('Files', lambda: self.open_ui('files')), ('Window', self.window_menu),
+            ('Apps', lambda: self.open_ui('launcher')), ('System', lambda: self.open_ui('settings')),
+        ):
+            row.addWidget(tool(name, action))
+        row.addStretch()
+        for name, icon, action in (
+            ('Search', 'system-search', lambda: self.open_ui('search')),
+            ('Network settings', 'network-wireless', lambda: self.open_ui('controls')),
+            ('Sound settings', 'audio-volume-high', lambda: self.open_ui('controls')),
+            ('Switch light or dark appearance', 'preferences-desktop-theme', self.toggle_theme),
+        ):
+            row.addWidget(tool(name, action, icon))
+        self.bar_clock = label(role='status')
+        row.addWidget(self.bar_clock)
+
+    def init_dock(self):
+        self.dock = self.panel('One Shell Dock', 19)
+        self.dock_layout = W.QHBoxLayout(self.dock)
+        self.dock_layout.setContentsMargins(14, 8, 14, 3)
+        self.dock_layout.setSpacing(10)
+        entries = [
+            ('launcher', 'One Launcher', 'view-grid', (sys.executable, UI, 'launcher')),
+            ('files', 'One Files', 'system-file-manager', (sys.executable, UI, 'files')),
+            ('welcome', 'Welcome to One OS', 'oneos', (sys.executable, UI, 'welcome')),
+        ]
+        for key, name, icon, programs in (
+            ('browser', 'Browser', 'internet-web-browser', ('firefox-esr', 'firefox', 'chromium')),
+            ('notes', 'Text editor', 'accessories-text-editor', ('kate', 'kwrite')),
+            ('photos', 'Photos', 'image-x-generic', ('gwenview',)),
+            ('music', 'Media player', 'multimedia-player', ('vlc', 'elisa')),
+            ('terminal', 'Terminal', 'utilities-terminal', ('konsole', 'x-terminal-emulator')),
+        ):
+            program = next((name for name in programs if shutil.which(name)), None)
+            if program:
+                entries.append((key, name, icon, (program,)))
+        entries.append(('settings', 'One Settings', 'preferences-system', (sys.executable, UI, 'settings')))
+        if shutil.which('dolphin'):
+            entries.append(('trash', 'Trash', 'user-trash', ('dolphin', 'trash:/')))
+        for key, name, icon, command in entries:
+            cell = W.QVBoxLayout()
+            cell.setSpacing(1)
+            button = tool(name, lambda checked=False, key=key, cmd=command: self.launch(key, cmd),
+                          icon, 'dockTile')
+            cell.addWidget(button)
+            indicator = label('●', 'status')
+            indicator.setFixedHeight(9)
+            indicator.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            indicator.setStyleSheet('color: transparent; font-size: 8px;')
+            cell.addWidget(indicator)
+            self.dock_layout.addLayout(cell)
+            self.dock_entries.append((key, button, indicator))
+
+    def init_widgets(self):
+        flags = (Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool |
+                 Qt.WindowType.WindowStaysOnBottomHint | Qt.WindowType.WindowDoesNotAcceptFocus)
+        self.widgets = WidgetColumn(flags=flags)
+        self.widgets.setWindowTitle('One Shell Widgets')
+        self.windows.append(self.widgets)
+        self.widget_layout = W.QVBoxLayout(self.widgets)
+        self.widget_layout.setContentsMargins(0, 0, 0, 0)
+        self.widget_layout.setSpacing(8)
+        self.greeting = label(role='greeting')
+        self.date = label(role='sub')
+        self.greeting_card = self.add_card(self.greeting, self.date)
+        self.weather = self.add_card(label('Weather', 'widgetTitle'), label('Service not configured', 'sub'))
+        self.clock_face = label(role='clockFace')
+        self.clock_card = self.add_card(self.clock_face)
+        self.calendar = CalendarCard(self.wallpaper)
+        self.system = SystemCard(self.wallpaper)
+        self.media = MediaCard(self.wallpaper)
+        for card in (self.calendar, self.system, self.media):
+            self.widget_layout.addWidget(card)
+            self.glass.append(card)
+
+    def add_card(self, *children):
+        card = GlassSurface(self.wallpaper, 16)
+        layout = W.QVBoxLayout(card)
+        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setSpacing(3)
+        for child in children:
+            layout.addWidget(child)
+        self.widget_layout.addWidget(card)
+        self.glass.append(card)
+        return card
+
+    def set_theme(self, dark):
+        self.dark = dark
+        apply_palette(self.app, dark)
+        for glass in self.glass:
+            glass.dark = dark
+            glass.update()
+
+    def toggle_theme(self):
+        self.set_theme(not self.dark)
+        self.settings.setValue('dark', self.dark)
+        self.refresh()
+
+    def set_screen(self, screen):
+        if self.screen:
+            self.screen.geometryChanged.disconnect(self.place)
+        self.screen = screen
+        if screen:
+            screen.geometryChanged.connect(self.place)
+            self.place(screen.geometry())
+
+    def place(self, geometry):
+        self.wallpaper.resize(geometry)
+        x, y, width, height = geometry.getRect()
+        self.desktop.setGeometry(geometry)
+        self.top.setGeometry(x, y, width, 31)
+        size = min(54, max(32, (width - 100) // len(self.dock_entries) - 10))
+        for _, button, _ in self.dock_entries:
+            button.set_tile_size(size)
+        self.dock.adjustSize()
+        self.dock.move(x + (width - self.dock.width()) // 2, y + height - self.dock.height() - 13)
+        self.weather.setVisible(height >= 640)
+        self.calendar.setVisible(height >= 580)
+        self.media.setVisible(height >= 740)
+        for card, part in ((self.greeting_card, 8), (self.weather, 8), (self.clock_card, 10),
+                           (self.calendar, 21), (self.system, 12), (self.media, 12)):
+            card.setMinimumHeight(min(215, height * part // 100))
+        self.widgets.setFixedWidth(min(255, max(205, width * 15 // 100)))
+        self.widgets.adjustSize()
+        self.widgets.move(x + max(20, width // 48), y + max(45, height // 12))
+        for window in self.windows:
+            window.update()
+
+    def tick(self):
+        now = C.QDateTime.currentDateTime()
+        locale = C.QLocale()
+        self.bar_clock.setText(locale.toString(now, 'ddd, MMM d  HH:mm'))
+        self.date.setText(locale.toString(now.date(), 'ddd, MMM d'))
+        self.clock_face.setText(now.toString('HH:mm'))
+        hour = now.time().hour()
+        self.greeting.setText('Good Morning' if hour < 12 else 'Good Afternoon' if hour < 19 else 'Good Evening')
+
+    def active_windows(self):
+        windows = {}
+        for line in output('wmctrl', '-lp').splitlines():
+            fields = line.split(None, 4)
+            if len(fields) == 5 and not fields[4].startswith('One Shell '):
+                wid, _, pid, _, title = fields
+                if pid.isdecimal():
+                    windows[wid] = int(pid), title
+        return windows
+
+    def refresh(self):
+        self.system.refresh()
+        if not self.media.isHidden():
+            self.media.refresh()
+        self.calendar.update_days()
+        windows = self.active_windows()
+        active_pids = {pid for pid, _ in windows.values()}
+        for key, _, indicator in self.dock_entries:
+            task = self.tasks.get(key)
+            active = task and task.pid in active_pids
+            color = ('#d4dbf0' if self.dark else '#626f9d') if active else 'transparent'
+            indicator.setStyleSheet(f'color: {color}; font-size: 8px;')
+        self.tasks = {key: task for key, task in self.tasks.items() if task.poll() is None}
+
+    def open_ui(self, mode):
+        self.launch(mode, (sys.executable, UI, mode))
+
+    def launch(self, key, command):
+        task = self.tasks.get(key)
+        if task and task.poll() is None:
+            for wid, (pid, _) in self.active_windows().items():
+                if pid == task.pid:
+                    start('wmctrl', '-ia', wid)
+                    return
+            return
+        task = start(*command)
+        if task:
+            self.tasks[key] = task
+
+    def window_menu(self):
+        menu = W.QMenu(self.top)
+        for wid, (_, title) in self.active_windows().items():
+            self.popup_item(menu, title, lambda checked=False, wid=wid: start('wmctrl', '-ia', wid))
+        if not menu.isEmpty():
+            menu.addSeparator()
+        for index, name in enumerate(('Work', 'Design', 'Research', 'Personal')):
+            self.popup_item(menu, name, lambda checked=False, i=index: start('wmctrl', '-s', str(i)))
+        menu.exec(G.QCursor.pos())
+
+    def ready(self):
+        names = [window.windowTitle() for window in self.windows]
+        if all(window.isVisible() for window in self.windows) and output('wmctrl', '-m'):
+            if all('IsViewable' in output('xwininfo', '-name', name) for name in names):
+                (Path.home() / '.oneos-shell-ready').touch()
+
+
+def main():
+    app = W.QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+    app.setApplicationName('One Shell')
+    G.QIcon.setThemeName('breeze')
+    G.QIcon.setFallbackThemeName('hicolor')
+    shell = Shell(app)
+    if os.environ.get('ONEOS_PREFLIGHT') == '1' or 'oneos-ci' in Path('/proc/cmdline').read_text().split():
+        health = C.QTimer(app)
+        health.timeout.connect(shell.ready)
+        health.start(1500)
+    if os.environ.get('ONEOS_SMOKE_TEST') == '1':
+        C.QTimer.singleShot(300, app.quit)
+    return app.exec()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

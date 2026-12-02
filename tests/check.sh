@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for f in build.sh scripts/*.sh; do bash -n "$f"; done
+for f in build.sh scripts/*.sh tests/*.sh; do bash -n "$f"; done
 python3 - <<'PY'
 import ast,pathlib,subprocess,tempfile,hashlib,xml.etree.ElementTree as ET
 for p in pathlib.Path('scripts').glob('*.py'): ast.parse(p.read_text())
-ast.parse(pathlib.Path('branding/one-ui.py').read_text())
-ast.parse(pathlib.Path('branding/one-shell.py').read_text())
-ast.parse(pathlib.Path('branding/live-session.py').read_text())
+for p in pathlib.Path('branding').glob('*.py'): ast.parse(p.read_text())
 ET.parse('branding/openbox.xml')
 for p in pathlib.Path('branding').glob('*.svg'): ET.parse(p)
 with tempfile.TemporaryDirectory() as td:
@@ -23,6 +21,10 @@ with tempfile.TemporaryDirectory() as td:
  assert layout.read_text()=='// original'
  assert not layout.with_suffix('.js.upstream').exists()
  assert (root/'usr/share/oneos/layout.js').is_file()
+ for path in ('/usr/local/bin/silver_glass.py','/usr/share/oneos/silver-orbit.svg',
+              '/usr/share/oneos/silver-folder.svg','/usr/share/themes/SilverGlass/openbox-3/themerc',
+              '/usr/share/applications/one-ui-welcome.desktop'):
+  assert (root/path.lstrip('/')).is_file(), path
  assert not (root/'etc/xdg/kwinrc').exists()
  assert (root/'usr/local/bin/oneos-session-check').is_file()
  assert 'menuentry "One OS"' in grub.read_text() and '/live/vmlinuz boot=live' in grub.read_text()

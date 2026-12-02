@@ -3,6 +3,7 @@
 import sys, os, shutil, subprocess, pathlib, datetime, platform, ast, operator
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
+from silver_glass import GlassArtwork, GlassTitleBar, appearance, apply_palette, asset, label, tile_icon
 P=pathlib.Path
 home=P.home()
 def run(*args):
@@ -10,63 +11,275 @@ def run(*args):
 def output(*args):
  try: return subprocess.check_output(args,stderr=subprocess.DEVNULL,timeout=2,text=True).strip()
  except (OSError,subprocess.SubprocessError): return ''
-def openfile(path): G.QDesktopServices.openUrl(C.QUrl.fromLocalFile(str(path)))
+def openfile(path): return G.QDesktopServices.openUrl(C.QUrl.fromLocalFile(str(path)))
 def kcm(name): run('systemsettings',name)
 app=W.QApplication(sys.argv)
 app.setApplicationName('One UI')
-app.setStyle('Fusion')
-app.setStyleSheet("""
-QWidget {font-family: sans-serif; font-size: 13px; color:#222733;}
-QMainWindow {background:#e2e6ef;}
-QFrame#card {background:#f3f5fa;border:1px solid white;border-radius:20px;}
-QLabel#heading {font-size:27px;font-weight:600;}
-QLabel#sub {color:#626b7e;}
-QPushButton {background:#f4f6fb;border:1px solid #fff;border-radius:12px;padding:10px 15px;}
-QPushButton:hover {background:#dbe5f9;}
-QPushButton:pressed {background:#c9d6f1;}
-QLineEdit,QTextEdit,QListWidget,QTreeView {background:#f8f9fc;border:1px solid #d5dbe7;border-radius:12px;padding:7px;selection-background-color:#c3d4ff;selection-color:#18233a;}
-QListWidget::item {padding:8px;}
-QSlider::groove:horizontal {height:7px;background:#ccd3e0;border-radius:3px;}
-QSlider::handle:horizontal {background:white;border:1px solid #bcc4d4;width:19px;margin:-6px 0;border-radius:9px;}
-""")
+dark = appearance().value('dark', False, type=bool)
+apply_palette(app, dark)
 class Window(W.QMainWindow):
- def __init__(self,title,size=(960,650)):
-  super().__init__();self.setWindowTitle(title);self.resize(*size)
-  body=W.QWidget();self.setCentralWidget(body);self.outer=W.QVBoxLayout(body);self.outer.setContentsMargins(22,20,22,22);self.outer.setSpacing(14)
-  h=W.QLabel(title);h.setObjectName('heading');self.outer.addWidget(h)
+ def __init__(self, title, size=(960, 650), glass=False, heading=True):
+  super().__init__()
+  self.glass = False
+  self.setWindowTitle(title)
+  frame = W.QFrame(objectName='windowSurface') if glass else W.QWidget()
+  self.setCentralWidget(frame)
+  self.outer = W.QVBoxLayout(frame)
+  self.outer.setContentsMargins(16, 11, 16, 13)
+  self.outer.setSpacing(9)
+  if glass:
+   self.setWindowFlag(C.Qt.WindowType.FramelessWindowHint)
+   self.outer.addWidget(GlassTitleBar(self, title))
+   self.grip = W.QSizeGrip(self)
+   self.grip.setFixedSize(14, 14)
+   self.grip.raise_()
+  if heading:
+   at = 1 if glass else 0
+   self.outer.insertWidget(at, label(title, 'heading'))
+  self.glass = glass
+  self.resize(*size)
+
+ def resizeEvent(self, event):
+  super().resizeEvent(event)
+  if self.glass:
+   self.adjust_outline()
+   self.grip.move(self.width() - 18, self.height() - 18)
+
+ def changeEvent(self, event):
+  super().changeEvent(event)
+  if getattr(self, 'glass', False) and event.type() == C.QEvent.Type.WindowStateChange:
+   self.adjust_outline()
+
+ def adjust_outline(self):
+  if self.isMaximized() or self.isFullScreen():
+   self.clearMask()
+  else:
+   outline = G.QPainterPath()
+   outline.addRoundedRect(C.QRectF(self.rect()), 17, 17)
+   self.setMask(G.QRegion(outline.toFillPolygon().toPolygon()))
+
  def button(self,layout,text,fn):
   b=W.QPushButton(text);b.clicked.connect(fn);layout.addWidget(b);return b
  def card(self,layout,title):
   f=W.QFrame();f.setObjectName('card');v=W.QVBoxLayout(f);v.setContentsMargins(18,16,18,16);v.addWidget(W.QLabel(title));layout.addWidget(f);return v
+class DirectoryFilter(C.QSortFilterProxyModel):
+ def __init__(self, model):
+  super().__init__(model)
+  self.setSourceModel(model)
+  self.setFilterCaseSensitivity(C.Qt.CaseSensitivity.CaseInsensitive)
+  self.directory = C.QPersistentModelIndex()
+  self.folder_icon = G.QIcon(str(asset('silver-folder.svg')))
+
+ def data(self, index, role=C.Qt.ItemDataRole.DisplayRole):
+  if role == C.Qt.ItemDataRole.DecorationRole and index.column() == 0:
+   if self.sourceModel().isDir(self.mapToSource(index)):
+    return self.folder_icon
+  return super().data(index, role)
+
+ def filterAcceptsRow(self, row, parent):
+  if parent != self.directory:
+   return True
+  return super().filterAcceptsRow(row, parent)
+
 class Files(Window):
  def __init__(self):
-  super().__init__('One Files',(1120,700))
-  bar=W.QHBoxLayout();self.outer.addLayout(bar)
-  self.button(bar,'←',lambda:self.go(self.path.parent));self.button(bar,'Home',lambda:self.go(home))
-  self.address=W.QLineEdit();bar.addWidget(self.address,1);self.address.returnPressed.connect(lambda:self.go(P(self.address.text()).expanduser()))
-  self.button(bar,'New folder',self.mkdir);self.button(bar,'Open in Dolphin',lambda:run('dolphin',str(self.path)))
-  split=W.QSplitter();self.outer.addWidget(split,1)
-  sidebar=W.QListWidget();split.addWidget(sidebar)
-  self.places=[home,home/'Desktop',home/'Documents',home/'Downloads',home/'Pictures',home/'Music',home/'Videos',P('/media'),P('/mnt')]
-  for p in self.places:sidebar.addItem(p.name if p!=home else 'Home')
-  sidebar.currentRowChanged.connect(lambda i:self.go(self.places[i]) if i>=0 else None)
-  self.model=(getattr(G,'QFileSystemModel',None) or W.QFileSystemModel)();self.model.setRootPath(str(home))
-  self.view=W.QTreeView();self.view.setModel(self.model);self.view.setSortingEnabled(True);self.view.setColumnWidth(0,320);split.addWidget(self.view)
-  self.info=W.QLabel('Select a file');self.info.setWordWrap(True);self.info.setMinimumWidth(170);split.addWidget(self.info);split.setSizes([170,700,220])
-  self.view.doubleClicked.connect(self.activate);self.view.clicked.connect(self.inspect);self.go(home)
- def go(self,path):
-  if path.is_dir():self.path=path;self.address.setText(str(path));self.view.setRootIndex(self.model.index(str(path)))
- def activate(self,i):
-  p=P(self.model.filePath(i));self.go(p) if p.is_dir() else openfile(p)
- def inspect(self,i):
-  p=P(self.model.filePath(i))
-  try:self.info.setText(p.name+'\n\n'+('Folder' if p.is_dir() else f'{p.stat().st_size:,} bytes')+'\n'+str(p))
-  except OSError:pass
+  super().__init__('One Files', (760, 510), glass=True, heading=False)
+  self.history = []
+  self.history_position = -1
+  self.settings = appearance()
+  body = W.QHBoxLayout()
+  self.outer.addLayout(body, 1)
+  sidebar = W.QFrame(objectName='sidebar')
+  sidebar.setFixedWidth(150)
+  places = W.QVBoxLayout(sidebar)
+  places.setContentsMargins(8, 10, 8, 8)
+  places.addWidget(label('Places', 'widgetTitle'))
+  self.sidebar = W.QListWidget(objectName='places')
+  places.addWidget(self.sidebar)
+  body.addWidget(sidebar)
+  content = W.QVBoxLayout()
+  body.addLayout(content, 1)
+  toolbar = W.QHBoxLayout()
+  content.addLayout(toolbar)
+  self.back = self.button(toolbar, '‹', lambda: self.travel(-1))
+  self.back.setAccessibleName('Back')
+  self.forward = self.button(toolbar, '›', lambda: self.travel(1))
+  self.forward.setAccessibleName('Forward')
+  self.address = W.QLineEdit()
+  toolbar.addWidget(self.address, 1)
+  self.address.setAccessibleName('Folder path')
+  self.address.returnPressed.connect(self.enter_path)
+  self.search = W.QLineEdit(placeholderText='Filter files')
+  self.search.setMaximumWidth(145)
+  toolbar.addWidget(self.search)
+
+  locations = [('Home', home, 'user-home')]
+  for name, folder, icon in (
+   ('Desktop', GLib.UserDirectory.DIRECTORY_DESKTOP, 'user-desktop'),
+   ('Documents', GLib.UserDirectory.DIRECTORY_DOCUMENTS, 'folder-documents'),
+   ('Downloads', GLib.UserDirectory.DIRECTORY_DOWNLOAD, 'folder-download'),
+   ('Pictures', GLib.UserDirectory.DIRECTORY_PICTURES, 'folder-pictures'),
+   ('Music', GLib.UserDirectory.DIRECTORY_MUSIC, 'folder-music'),
+   ('Videos', GLib.UserDirectory.DIRECTORY_VIDEOS, 'folder-videos'),
+  ):
+   location = GLib.get_user_special_dir(folder)
+   path = P(location) if location else home / name
+   if path != home and path.is_dir():
+    locations.append((name, path, icon))
+  locations.extend([('Devices', P('/media'), 'drive-removable-media'),
+                    ('File System', P('/'), 'drive-harddisk')])
+  for name, location, icon in locations:
+   item = W.QListWidgetItem(G.QIcon.fromTheme(icon), name, self.sidebar)
+   item.setData(C.Qt.ItemDataRole.UserRole, str(location))
+  self.sidebar.itemClicked.connect(lambda item: self.go(P(item.data(C.Qt.ItemDataRole.UserRole))))
+
+  actions = W.QHBoxLayout()
+  content.addLayout(actions)
+  self.folder_name = label(role='widgetTitle')
+  actions.addWidget(self.folder_name, 1)
+  self.button(actions, 'New folder', self.mkdir)
+  self.button(actions, 'Grid', lambda: self.switch_view(0))
+  self.button(actions, 'List', lambda: self.switch_view(1))
+  self.views = W.QStackedWidget()
+  content.addWidget(self.views, 1)
+  self.model = G.QFileSystemModel(self)
+  self.model.setRootPath(str(home))
+  self.filter = DirectoryFilter(self.model)
+  self.search.textChanged.connect(self.filter.setFilterFixedString)
+  self.grid = W.QListView(objectName='fileGrid')
+  self.grid.setViewMode(W.QListView.ViewMode.IconMode)
+  self.grid.setResizeMode(W.QListView.ResizeMode.Adjust)
+  self.grid.setMovement(W.QListView.Movement.Static)
+  self.grid.setWrapping(True)
+  self.grid.setGridSize(C.QSize(100, 91))
+  self.grid.setIconSize(C.QSize(47, 47))
+  self.grid.setWordWrap(True)
+  self.view = W.QTreeView()
+  self.view.setRootIsDecorated(False)
+  self.view.setItemsExpandable(False)
+  self.view.setSortingEnabled(True)
+  self.view.sortByColumn(0, C.Qt.SortOrder.AscendingOrder)
+  for view in (self.grid, self.view):
+   view.setModel(self.filter)
+   view.activated.connect(self.activate)
+   view.clicked.connect(self.inspect)
+   self.views.addWidget(view)
+  self.view.setColumnWidth(0, 205)
+  self.recent_panel = W.QFrame(objectName='card')
+  recent_layout = W.QVBoxLayout(self.recent_panel)
+  recent_layout.setContentsMargins(10, 7, 10, 7)
+  recent_layout.addWidget(label('Recent Files', 'widgetTitle'))
+  self.recent_empty = label('Files you open here will appear in this list.', 'sub')
+  recent_layout.addWidget(self.recent_empty)
+  self.recent_list = W.QListWidget()
+  self.recent_list.setMaximumHeight(93)
+  self.recent_list.itemActivated.connect(
+   lambda item: self.open_document(P(item.data(C.Qt.ItemDataRole.UserRole)))
+  )
+  recent_layout.addWidget(self.recent_list)
+  content.addWidget(self.recent_panel)
+  self.info = label(role='sub')
+  action_row = W.QHBoxLayout()
+  action_row.addWidget(self.info, 1)
+  action_row.addSpacing(12)
+  if shutil.which('dolphin'):
+   self.button(action_row, 'Open in Dolphin', lambda: run('dolphin', str(self.path)))
+  content.addLayout(action_row)
+  self.go(home)
+
+ def switch_view(self, index):
+  self.views.setCurrentIndex(index)
+
+ def enter_path(self):
+  if not self.go(P(self.address.text()).expanduser()):
+   self.address.setText(str(self.path))
+
+ def travel(self, step):
+  position = self.history_position + step
+  if 0 <= position < len(self.history) and self.go(self.history[position], remember=False):
+   self.history_position = position
+   self.update_history_buttons()
+
+ def update_history_buttons(self):
+  self.back.setEnabled(self.history_position > 0)
+  self.forward.setEnabled(self.history_position + 1 < len(self.history))
+
+ def go(self, path, remember=True):
+  try:
+   path = path.resolve()
+   if not path.is_dir():
+    return False
+  except (OSError, RuntimeError):
+   return False
+  if remember and (self.history_position < 0 or self.history[self.history_position] != path):
+   self.history = self.history[:self.history_position + 1] + [path]
+   self.history_position = len(self.history) - 1
+  self.path = path
+  self.address.setText(str(path))
+  self.folder_name.setText('My Files' if path == home else path.name or '/')
+  self.info.setText('')
+  self.search.clear()
+  index = self.model.setRootPath(str(path))
+  self.filter.directory = C.QPersistentModelIndex(index)
+  self.filter.invalidateFilter()
+  root = self.filter.mapFromSource(index)
+  self.grid.setRootIndex(root)
+  self.view.setRootIndex(root)
+  self.update_history_buttons()
+  self.recent_panel.setVisible(path == home)
+  if path == home:
+   self.update_recent()
+  return True
+
+ def file_path(self, index):
+  return P(self.model.filePath(self.filter.mapToSource(index)))
+
+ def activate(self, index):
+  path = self.file_path(index)
+  if path.is_dir():
+   self.go(path)
+  else:
+   self.open_document(path)
+
+ def open_document(self, path):
+  if not openfile(path):
+   W.QMessageBox.warning(self, 'One Files', 'This file could not be opened.')
+   return
+  paths = self.settings.value('files/recent', [], type=list)
+  name = str(path)
+  self.settings.setValue('files/recent', [name] + [item for item in paths if item != name][:19])
+  self.update_recent()
+
+ def update_recent(self):
+  self.recent_list.clear()
+  paths = self.settings.value('files/recent', [], type=list)
+  for location in paths:
+   path = P(location)
+   if path.is_file():
+    item = W.QListWidgetItem(G.QIcon.fromTheme('text-x-generic'), path.name, self.recent_list)
+    item.setToolTip(location)
+    item.setData(C.Qt.ItemDataRole.UserRole, location)
+   if self.recent_list.count() == 3:
+    break
+  found = self.recent_list.count() > 0
+  self.recent_list.setVisible(found)
+  self.recent_empty.setVisible(not found)
+
+ def inspect(self, index):
+  path = self.file_path(index)
+  try:
+   self.info.setText('Folder' if path.is_dir() else f'{path.stat().st_size:,} bytes')
+  except OSError:
+   self.info.clear()
+
  def mkdir(self):
-  name,ok=W.QInputDialog.getText(self,'New folder','Name')
-  if ok and name and name not in ('.','..') and '/' not in name:
-   try:(self.path/name).mkdir()
-   except OSError as e:W.QMessageBox.warning(self,'One Files',str(e))
+  name, ok = W.QInputDialog.getText(self, 'New folder', 'Name')
+  if ok and name and name not in ('.', '..') and '/' not in name:
+   try:
+    (self.path / name).mkdir()
+   except (OSError, ValueError) as error:
+    W.QMessageBox.warning(self, 'One Files', str(error))
+
 def applications():
  return sorted(
   (entry for entry in Gio.AppInfo.get_all() if entry.should_show()),
@@ -92,19 +305,33 @@ def application_icon(entry):
 
 class Launcher(Window):
  def __init__(self):
-  super().__init__('One Launcher', (850, 580))
+  super().__init__('One Launcher', (750, 385), glass=True, heading=False)
   self.entries = applications()
   self.query = W.QLineEdit(placeholderText='Find an installed application')
-  self.outer.addWidget(self.query)
-  self.grid = W.QListWidget()
+  navigation = W.QHBoxLayout()
+  navigation.addWidget(label('One OS Apps', 'widgetTitle'))
+  self.categories = W.QComboBox()
+  self.groups = {
+   'All apps': (),
+   'Productivity': ('Office', 'Utility'),
+   'Creative': ('Graphics', 'Development'),
+   'Media': ('AudioVideo', 'Audio', 'Video'),
+   'System': ('System', 'Settings'),
+  }
+  self.categories.addItems(self.groups)
+  navigation.addWidget(self.categories)
+  navigation.addWidget(self.query, 1)
+  self.outer.addLayout(navigation)
+  self.grid = W.QListWidget(objectName='appGrid')
   self.grid.setViewMode(W.QListView.ViewMode.IconMode)
   self.grid.setResizeMode(W.QListView.ResizeMode.Adjust)
   self.grid.setMovement(W.QListView.Movement.Static)
-  self.grid.setGridSize(C.QSize(140, 90))
-  self.grid.setIconSize(C.QSize(36, 36))
+  self.grid.setGridSize(C.QSize(81, 76))
+  self.grid.setIconSize(C.QSize(48, 48))
   self.grid.setWordWrap(True)
   self.outer.addWidget(self.grid, 1)
   self.query.textChanged.connect(self.filter)
+  self.categories.currentTextChanged.connect(lambda _: self.filter(self.query.text()))
   self.query.returnPressed.connect(self.activate_current)
   self.grid.itemActivated.connect(self.activate)
   self.filter('')
@@ -112,13 +339,15 @@ class Launcher(Window):
 
  def filter(self, text):
   self.grid.clear()
+  group = self.groups[self.categories.currentText()]
   self.visible_entries = [
    entry for entry in self.entries
    if text.strip().casefold() in entry.get_display_name().casefold()
+   and (not group or set(group).intersection((entry.get_categories() or '').split(';')))
   ]
   for entry in self.visible_entries:
    name = entry.get_display_name()
-   item = W.QListWidgetItem(application_icon(entry), name, self.grid)
+   item = W.QListWidgetItem(tile_icon(application_icon(entry), 48, dark), name, self.grid)
    item.setToolTip(name)
   if self.visible_entries:
    self.grid.setCurrentRow(0)
@@ -246,6 +475,57 @@ class About(Window):
   cpu=output('lscpu');model=next((x.split(':',1)[1].strip() for x in cpu.splitlines() if x.startswith('Model name:')),platform.processor())
   v.addWidget(W.QLabel(model));v.addWidget(W.QLabel('RAM: '+str(round(os.sysconf('SC_PAGE_SIZE')*os.sysconf('SC_PHYS_PAGES')/2**30,1))+' GiB'))
   v.addWidget(W.QLabel('Home storage: '+str(round(shutil.disk_usage(home).total/2**30,1))+' GiB'));self.outer.addStretch()
+class Welcome(Window):
+ def __init__(self):
+  super().__init__('Welcome to One OS', (735, 460), glass=True, heading=False)
+  body = W.QHBoxLayout()
+  self.outer.addLayout(body, 1)
+  sidebar = W.QFrame(objectName='sidebar')
+  shortcuts = W.QVBoxLayout(sidebar)
+  shortcuts.addWidget(label('One OS', 'widgetTitle'))
+  for name, mode in [('Files', 'files'), ('Apps', 'launcher'), ('Settings', 'settings'),
+                     ('About One OS', 'about')]:
+   self.button(shortcuts, name, lambda mode=mode: self.open_mode(mode))
+  shortcuts.addStretch()
+  body.addWidget(sidebar)
+
+  panel = W.QFrame(objectName='card')
+  content = W.QVBoxLayout(panel)
+  content.setContentsMargins(19, 16, 19, 16)
+  hero = W.QHBoxLayout()
+  message = W.QVBoxLayout()
+  message.addStretch()
+  message.addWidget(label('Welcome to', 'widgetTitle'))
+  message.addWidget(label('One OS', 'heroTitle'))
+  heading = label('Do More, Flow Better', 'sub')
+  message.addWidget(heading)
+  start = self.button(message, 'Explore apps', lambda: self.open_mode('launcher'))
+  start.setObjectName('primary')
+  message.addStretch()
+  hero.addLayout(message, 1)
+
+  hero.addWidget(GlassArtwork(asset('silver-orbit.svg')), 1)
+  content.addLayout(hero, 1)
+  shortcuts = W.QHBoxLayout()
+  for name, icon_name, mode in (
+   ('Organize', 'system-file-manager', 'files'),
+   ('Find', 'system-search', 'search'),
+   ('Personalize', 'preferences-system', 'settings'),
+  ):
+   button = W.QToolButton(text=name)
+   button.setToolButtonStyle(C.Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+   button.setIcon(G.QIcon.fromTheme(icon_name))
+   button.setIconSize(C.QSize(27, 27))
+   button.setMinimumHeight(75)
+   button.setSizePolicy(W.QSizePolicy.Policy.Expanding, W.QSizePolicy.Policy.Fixed)
+   button.clicked.connect(lambda checked=False, mode=mode: self.open_mode(mode))
+   shortcuts.addWidget(button)
+  content.addLayout(shortcuts)
+  body.addWidget(panel, 1)
+
+ def open_mode(self, mode):
+  run(sys.executable, __file__, mode)
+
 class Dashboard(Window):
  def __init__(self):
   super().__init__('One Dashboard',(370,600));v=self.card(self.outer,'Welcome to One OS');self.clock=W.QLabel();self.clock.setObjectName('heading');v.addWidget(self.clock)
@@ -257,7 +537,7 @@ class Dashboard(Window):
 if __name__ == '__main__':
  mode = sys.argv[1] if len(sys.argv) > 1 else 'dashboard'
  windows = {'files': Files, 'launcher': Launcher, 'search': Search, 'controls': Controls,
-            'settings': Settings, 'about': About, 'dashboard': Dashboard}
+            'settings': Settings, 'about': About, 'dashboard': Dashboard, 'welcome': Welcome}
  app.setDesktopFileName('one-ui-' + mode)
  window = windows.get(mode, Dashboard)()
  window.show()

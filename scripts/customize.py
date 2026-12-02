@@ -22,6 +22,9 @@ put('/etc/oneos-release','ONEOS_VERSION=1.0\nONEOS_CHANNEL=developer-preview\nON
 copy(brand/'oneos.svg','/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg')
 put('/usr/share/wallpapers/OneOS/metadata.json',json.dumps({'KPlugin':{'Id':'OneOS','Name':'One OS | Silver Flow','Authors':[{'Name':'iOne'}],'License':'MIT'}},indent=2))
 copy(brand/'oneos-icon.svg','/usr/share/icons/hicolor/scalable/apps/oneos.svg')
+copy(brand/'oneos-icon.svg','/usr/share/oneos/oneos-icon.svg')
+for asset in ('silver-orbit.svg','silver-folder.svg'):
+ copy(brand/asset,'/usr/share/oneos/'+asset)
 # Preserve actual upstream app implementations, making independent branded launchers.
 apps=p('/usr/share/applications')
 for alias,name,candidates in [
@@ -68,9 +71,11 @@ raw=re.sub(r'(?m)^(\s*menuentry\s+[\'\"])([^\'\"\n]*)([\'\"])',lambda m:m[1]+m[2
 grub.write_text(raw)
 # Install the native Qt suite only when the image contains its required runtime.
 copy(brand/'one-ui.py','/usr/local/bin/one-ui')
+copy(brand/'silver_glass.py','/usr/local/bin/silver_glass.py')
 p('/usr/local/bin/one-ui').chmod(0o755)
-for mode,label,icon in [('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','preferences-system'),('about','Acerca de One OS','oneos'),('dashboard','One Dashboard','oneos')]:
+for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','preferences-system'),('about','Acerca de One OS','oneos'),('dashboard','One Dashboard','oneos')]:
  put('/usr/share/applications/one-ui-'+mode+'.desktop','[Desktop Entry]\nType=Application\nName='+label+'\nExec=/usr/local/bin/one-ui '+mode+'\nIcon='+icon+'\nCategories=Utility;\nTerminal=false\n')
+copy(brand/'SilverGlass/openbox-3/themerc','/usr/share/themes/SilverGlass/openbox-3/themerc')
 # Independent One Shell X11 session, selected by default in SDDM.
 for filename,target in [('one-shell.py','/usr/local/bin/one-shell'),('one-session.sh','/usr/local/bin/one-session'),('openbox.xml','/usr/share/oneos/openbox.xml')]:
  copy(brand/filename,target)
