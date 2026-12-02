@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """One UI native applications using Qt Widgets, with real local system operations."""
 import sys, os, shutil, subprocess, pathlib, datetime, platform, ast, operator
-try:
- from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
-except ImportError:
- from PyQt5 import QtCore as C, QtGui as G, QtWidgets as W
+from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
+from gi.repository import Gio, GLib
 P=pathlib.Path
 home=P.home()
 def run(*args):
@@ -69,30 +67,151 @@ class Files(Window):
   if ok and name and name not in ('.','..') and '/' not in name:
    try:(self.path/name).mkdir()
    except OSError as e:W.QMessageBox.warning(self,'One Files',str(e))
+def applications():
+ return sorted(
+  (entry for entry in Gio.AppInfo.get_all() if entry.should_show()),
+  key=lambda entry: entry.get_display_name().casefold(),
+ )
+
+def launch_application(parent, entry):
+ try:
+  entry.launch([], None)
+ except GLib.Error as error:
+  W.QMessageBox.warning(parent, entry.get_display_name(), str(error))
+
+def application_icon(entry):
+ icon = entry.get_icon()
+ if isinstance(icon, Gio.FileIcon):
+  return G.QIcon(icon.get_file().get_path() or '')
+ if isinstance(icon, Gio.ThemedIcon):
+  for name in icon.get_names():
+   themed = G.QIcon.fromTheme(name)
+   if not themed.isNull():
+    return themed
+ return G.QIcon.fromTheme('application-x-executable')
+
+class Launcher(Window):
+ def __init__(self):
+  super().__init__('One Launcher', (850, 580))
+  self.entries = applications()
+  self.query = W.QLineEdit(placeholderText='Find an installed application')
+  self.outer.addWidget(self.query)
+  self.grid = W.QListWidget()
+  self.grid.setViewMode(W.QListView.ViewMode.IconMode)
+  self.grid.setResizeMode(W.QListView.ResizeMode.Adjust)
+  self.grid.setMovement(W.QListView.Movement.Static)
+  self.grid.setGridSize(C.QSize(140, 90))
+  self.grid.setIconSize(C.QSize(36, 36))
+  self.grid.setWordWrap(True)
+  self.outer.addWidget(self.grid, 1)
+  self.query.textChanged.connect(self.filter)
+  self.query.returnPressed.connect(self.activate_current)
+  self.grid.itemActivated.connect(self.activate)
+  self.filter('')
+  self.query.setFocus()
+
+ def filter(self, text):
+  self.grid.clear()
+  self.visible_entries = [
+   entry for entry in self.entries
+   if text.strip().casefold() in entry.get_display_name().casefold()
+  ]
+  for entry in self.visible_entries:
+   name = entry.get_display_name()
+   item = W.QListWidgetItem(application_icon(entry), name, self.grid)
+   item.setToolTip(name)
+  if self.visible_entries:
+   self.grid.setCurrentRow(0)
+
+ def activate_current(self):
+  if self.grid.currentItem():
+   self.activate(self.grid.currentItem())
+
+ def activate(self, item):
+  launch_application(self, self.visible_entries[self.grid.row(item)])
+
 class Search(Window):
  def __init__(self):
-  super().__init__('One Search',(790,530));self.query=W.QLineEdit();self.query.setPlaceholderText('Search applications, files or calculations');self.outer.addWidget(self.query)
-  self.results=W.QListWidget();self.outer.addWidget(self.results,1);self.actions=[]
-  self.query.textChanged.connect(self.search);self.results.itemActivated.connect(lambda item:self.actions[self.results.row(item)]())
+  super().__init__('One Search',(790,530))
+  self.entries = applications()
+  self.query = W.QLineEdit(placeholderText='Search applications, files or calculations')
+  self.outer.addWidget(self.query)
+  self.results = W.QListWidget()
+  self.outer.addWidget(self.results, 1)
+  self.actions = []
+  self.query.textChanged.connect(self.search)
+  self.query.returnPressed.connect(self.activate_current)
+  self.results.itemActivated.connect(self.activate)
+  self.query.installEventFilter(self)
   self.query.setFocus()
- def add(self,label,fn):self.results.addItem(label);self.actions.append(fn)
- def search(self,q):
-  self.results.clear();self.actions=[];q=q.strip()
-  if not q:return
-  for d in [P('/usr/share/applications'),home/'.local/share/applications']:
-   for p in sorted(d.glob('*.desktop')):
-    if q.casefold() in p.stem.casefold(): self.add('Application  ·  '+p.stem,lambda p=p:run('gio','launch',str(p)))
-  for p in home.iterdir():
-   if not p.name.startswith('.') and q.casefold() in p.name.casefold():self.add('File  ·  '+p.name,lambda p=p:openfile(p))
+
+ def eventFilter(self, source, event):
+  if source is self.query and event.type() == C.QEvent.Type.KeyPress:
+   if event.key() in (C.Qt.Key.Key_Up, C.Qt.Key.Key_Down) and self.actions:
+    step = -1 if event.key() == C.Qt.Key.Key_Up else 1
+    row = min(max(self.results.currentRow() + step, 0), len(self.actions) - 1)
+    self.results.setCurrentRow(row)
+    return True
+  return super().eventFilter(source, event)
+
+ def activate_current(self):
+  if self.results.currentItem():
+   self.activate(self.results.currentItem())
+
+ def activate(self, item):
+  self.actions[self.results.row(item)]()
+
+ def add(self, label, action):
+  self.results.addItem(label)
+  self.actions.append(action)
+
+ def search(self, query):
+  self.results.clear()
+  self.actions.clear()
+  query = query.strip()
+  if not query:
+   return
+  term = query.casefold()
+  for entry in self.entries:
+   name = entry.get_display_name()
+   if term in name.casefold():
+    self.add('Application  ·  ' + name, lambda entry=entry: launch_application(self, entry))
   try:
-   ops={ast.Add:operator.add,ast.Sub:operator.sub,ast.Mult:operator.mul,ast.Div:operator.truediv}
-   def calc(n):
-    if isinstance(n,ast.Constant) and type(n.value) in (int,float):return n.value
-    if isinstance(n,ast.BinOp) and type(n.op) in ops:return ops[type(n.op)](calc(n.left),calc(n.right))
-    raise ValueError()
-   if len(q)<80:
-    result=str(calc(ast.parse(q,mode='eval').body));self.add('Calculation  ·  '+result,lambda:app.clipboard().setText(result))
-  except (ValueError,SyntaxError,ArithmeticError):pass
+   with os.scandir(home) as entries:
+    for entry in entries:
+     if not entry.name.startswith('.') and term in entry.name.casefold():
+      self.add('File  ·  ' + entry.name, lambda path=entry.path: openfile(path))
+      if len(self.actions) >= 100:
+       break
+  except OSError:
+   pass
+  result = calculation(query)
+  if result is not None:
+   self.add('Calculation  ·  ' + result, lambda: app.clipboard().setText(result))
+  if self.actions:
+   self.results.setCurrentRow(0)
+
+def calculation(query):
+ if len(query) > 79:
+  return None
+ binary = {ast.Add: operator.add, ast.Sub: operator.sub,
+           ast.Mult: operator.mul, ast.Div: operator.truediv}
+ unary = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+
+ def evaluate(node):
+  if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+   return node.value
+  if isinstance(node, ast.BinOp) and type(node.op) in binary:
+   return binary[type(node.op)](evaluate(node.left), evaluate(node.right))
+  if isinstance(node, ast.UnaryOp) and type(node.op) in unary:
+   return unary[type(node.op)](evaluate(node.operand))
+  raise ValueError('Unsupported expression')
+
+ try:
+  return str(evaluate(ast.parse(query, mode='eval').body))
+ except (ValueError, SyntaxError, ArithmeticError):
+  return None
+
 class Controls(Window):
  def __init__(self):
   super().__init__('One Control Center',(460,620))
@@ -135,8 +254,13 @@ class Dashboard(Window):
   v=self.card(self.outer,'Quick access')
   for label,mode in [('One Files','files'),('One Search','search'),('Control Center','controls'),('About One OS','about')]:self.button(v,label,lambda mode=mode:run('one-ui',mode))
  def tick(self):self.clock.setText(datetime.datetime.now().strftime('%H:%M\n%A, %d %B'))
-mode=sys.argv[1] if len(sys.argv)>1 else 'dashboard'
-win={'files':Files,'search':Search,'controls':Controls,'settings':Settings,'about':About,'dashboard':Dashboard}.get(mode,Dashboard)()
-win.show()
-if os.environ.get('ONEOS_SMOKE_TEST') == '1': C.QTimer.singleShot(200, app.quit)
-sys.exit(app.exec() if hasattr(app,'exec') else app.exec_())
+if __name__ == '__main__':
+ mode = sys.argv[1] if len(sys.argv) > 1 else 'dashboard'
+ windows = {'files': Files, 'launcher': Launcher, 'search': Search, 'controls': Controls,
+            'settings': Settings, 'about': About, 'dashboard': Dashboard}
+ app.setDesktopFileName('one-ui-' + mode)
+ window = windows.get(mode, Dashboard)()
+ window.show()
+ if os.environ.get('ONEOS_SMOKE_TEST') == '1':
+  C.QTimer.singleShot(200, app.quit)
+ sys.exit(app.exec())

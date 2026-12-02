@@ -1,2 +1,3 @@
 # One Shell
+The Dock opens One Launcher, which lists visible XDG desktop entries and launches applications through GIO. One Search uses the same catalog, supports arrow keys and Enter, and evaluates basic arithmetic without executing user input. File matching currently covers the top level of the home directory.
 Independent native Qt desktop using Openbox on X11. Provides a silver wallpaper, top bar, dock, local dashboard, menus and launchers. KDE is retained as recovery. This is a first implementation, not a finished recreation: exact glass refraction, custom browser, login, installer, notifications, window overview and complete widget integration remain incomplete. CI must confirm Live session readiness before publishing; installed boot is not tested.
