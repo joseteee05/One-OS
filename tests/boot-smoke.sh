@@ -14,8 +14,10 @@ INITRD=$(find "$TMP/live" -maxdepth 1 -name 'initrd*' -type f | head -1)
 ACCEL=tcg
 [[ -r /dev/kvm && -w /dev/kvm ]] && ACCEL=kvm
 : > "$OUT/session-smoke.log"
+truncate -s 32G "$TMP/install-test.raw"
 qemu-system-x86_64 -accel "$ACCEL" -m 6144 -smp 4 -display none -vga virtio \
  -no-reboot -serial "file:$OUT/boot-smoke.log" -cdrom "$ISO" \
+ -drive "file=$TMP/install-test.raw,format=raw,if=virtio" \
  -device virtio-serial-pci -chardev "file,id=diag,path=$OUT/session-smoke.log" \
  -device virtserialport,chardev=diag,name=org.ione.diagnostics \
  -monitor "unix:$TMP/monitor,server=on,wait=off" \
@@ -35,7 +37,7 @@ PY
 for i in $(seq 1 300); do
  if grep -aq '^ONEOS_SHELL_READY' "$OUT/session-smoke.log"; then
   capture
-  echo 'PASS: Live One Shell desktop and a native Settings window confirmed.' | tee "$OUT/boot-smoke-result.txt"
+  echo 'PASS: Live desktop, first-run Welcome, Settings, disposable disk and Calamares window confirmed.' | tee "$OUT/boot-smoke-result.txt"
   exit 0
  fi
  if ! kill -0 "$PID" 2>/dev/null; then break; fi
@@ -45,5 +47,5 @@ for i in $(seq 1 300); do
 done
 capture
 tail -80 "$OUT/session-smoke.log" || true
-echo 'FAIL: Live desktop readiness was not confirmed.' | tee "$OUT/boot-smoke-result.txt"
+echo 'FAIL: Live desktop or installer readiness was not confirmed.' | tee "$OUT/boot-smoke-result.txt"
 exit 1

@@ -2,7 +2,7 @@
 from gi.repository import Gio, GLib
 from PyQt6 import QtCore, QtWidgets
 
-from silver_glass import label
+from silver_glass import appearance, label, settings_text
 
 INTERFACE = 'org.freedesktop.Notifications'
 OBJECT = '/org/freedesktop/Notifications'
@@ -34,6 +34,8 @@ class Notifications(QtCore.QObject):
         self.dialog = None
         self.button = None
         self.bus = None
+        self.settings = appearance()
+        self.banner = None
         if app.platformName() != 'xcb':
             return
         self.timer = QtCore.QTimer(self)
@@ -78,6 +80,9 @@ class Notifications(QtCore.QObject):
                 self.close_message(next(iter(self.messages)), 1)
             invocation.return_value(GLib.Variant('(u)', (identifier,)))
             self.refresh()
+            self.settings.sync()
+            if not self.settings.value('notifications/quiet', False, type=bool):
+                self.show_banner(identifier, self.messages[identifier])
         elif method == 'CloseNotification':
             identifier, = parameters.unpack()
             self.close_message(identifier, 3)
@@ -85,6 +90,8 @@ class Notifications(QtCore.QObject):
             self.refresh()
 
     def close_message(self, identifier, reason):
+        if self.banner is not None and identifier == self.banner_identifier:
+            self.banner.hide()
         if self.messages.pop(identifier, None) is not None:
             self.bus.emit_signal(None, OBJECT, INTERFACE, 'NotificationClosed',
                                  GLib.Variant('(uu)', (identifier, reason)))
@@ -94,6 +101,45 @@ class Notifications(QtCore.QObject):
             self.close_message(identifier, 2)
         self.refresh()
 
+    def show_banner(self, identifier, message):
+        screen = QtWidgets.QApplication.primaryScreen()
+        if screen is None:
+            return
+        if self.banner is None:
+            flags = (QtCore.Qt.WindowType.Tool | QtCore.Qt.WindowType.FramelessWindowHint |
+                     QtCore.Qt.WindowType.WindowStaysOnTopHint | QtCore.Qt.WindowType.WindowDoesNotAcceptFocus)
+            self.banner = QtWidgets.QFrame(flags=flags, objectName='card')
+            self.banner.setWindowTitle('One Shell Notification Banner')
+            self.banner.setAttribute(QtCore.Qt.WidgetAttribute.WA_ShowWithoutActivating)
+            self.banner.setFixedWidth(330)
+            layout = QtWidgets.QVBoxLayout(self.banner)
+            self.banner_app = label(role='sub')
+            self.banner_title = label(role='widgetTitle')
+            self.banner_body = label(role='sub')
+            for widget in (self.banner_app, self.banner_title, self.banner_body):
+                widget.setWordWrap(True)
+                layout.addWidget(widget)
+            self.banner_timer = QtCore.QTimer(self)
+            self.banner_timer.setSingleShot(True)
+            self.banner_timer.timeout.connect(self.banner.hide)
+        name, title, body, _ = message
+        self.banner_identifier = identifier
+        self.banner_app.setText(name[:60])
+        self.banner_title.setText(title)
+        self.banner_body.setText(body[:180])
+        self.banner_body.setVisible(bool(body))
+        self.banner.adjustSize()
+        geometry = screen.geometry()
+        self.banner.move(geometry.right() - self.banner.width() - 13, geometry.top() + 42)
+        self.banner.show()
+        self.banner_timer.start(5000)
+
+    def set_quiet(self, quiet):
+        self.settings.setValue('notifications/quiet', quiet)
+        self.settings.sync()
+        if quiet and self.banner:
+            self.banner.hide()
+
     def show(self, geometry):
         if not self.dialog:
             self.dialog = QtWidgets.QDialog()
@@ -101,16 +147,22 @@ class Notifications(QtCore.QObject):
             self.dialog.resize(390, 440)
             layout = QtWidgets.QVBoxLayout(self.dialog)
             layout.setContentsMargins(15, 15, 15, 15)
-            layout.addWidget(label('Notifications', 'heading'))
+            layout.addWidget(label(settings_text('Notifications', 'Notificaciones'), 'heading'))
+            self.quiet = QtWidgets.QCheckBox(settings_text('Do not disturb', 'No molestar'))
+            self.quiet.toggled.connect(self.set_quiet)
+            layout.addWidget(self.quiet)
             self.status = label(role='sub')
             layout.addWidget(self.status)
             self.items = QtWidgets.QListWidget()
             self.items.setWordWrap(True)
             layout.addWidget(self.items, 1)
-            self.clear_button = QtWidgets.QPushButton('Clear All')
+            self.clear_button = QtWidgets.QPushButton(settings_text('Clear all', 'Borrar todas'))
             self.clear_button.clicked.connect(self.clear)
             layout.addWidget(self.clear_button)
         self.dialog.move(geometry.x() + 24, geometry.y() + 48)
+        self.settings.sync()
+        with QtCore.QSignalBlocker(self.quiet):
+            self.quiet.setChecked(self.settings.value('notifications/quiet', False, type=bool))
         self.refresh()
         self.dialog.show()
         self.dialog.raise_()
@@ -119,16 +171,27 @@ class Notifications(QtCore.QObject):
     def refresh(self):
         count = len(self.messages)
         if self.button:
-            description = f'Notifications ({count})'
+            description = settings_text(f'Notifications ({count})', f'Notificaciones ({count})')
             self.button.setToolTip(description)
             self.button.setAccessibleName(description)
         if not self.dialog:
             return
-        self.status.setText(f'{count} notifications' if self.bus else 'Another notification service is active or D-Bus is unavailable.')
+        self.status.setText(settings_text(f'{count} notifications', f'{count} notificaciones') if self.bus else
+                            settings_text('Notifications service is unavailable.', 'El servicio de notificaciones no está disponible.'))
         self.clear_button.setEnabled(count > 0)
         self.items.clear()
-        for name, title, body, time in reversed(tuple(self.messages.values())):
-            details = f'{name} · {time.toString("HH:mm")}' if name else time.toString('HH:mm')
-            item = QtWidgets.QListWidgetItem(f'{title}\n{body}\n{details}' if body else f'{title}\n{details}')
-            item.setSizeHint(QtCore.QSize(0, 76))
-            self.items.addItem(item)
+        grouped = {}
+        for notice in reversed(tuple(self.messages.values())):
+            grouped.setdefault(notice[0] or 'One OS', []).append(notice)
+        for name, notices in grouped.items():
+            group = QtWidgets.QListWidgetItem(name)
+            font = group.font()
+            font.setBold(True)
+            group.setFont(font)
+            group.setFlags(QtCore.Qt.ItemFlag.NoItemFlags)
+            self.items.addItem(group)
+            for _, title, body, time in notices:
+                details = time.toString('HH:mm')
+                item = QtWidgets.QListWidgetItem(f'{title}\n{body}\n{details}' if body else f'{title}\n{details}')
+                item.setSizeHint(QtCore.QSize(0, 76))
+                self.items.addItem(item)

@@ -60,6 +60,28 @@ with tempfile.TemporaryDirectory() as directory:
     )
     (root / 'Northstar Document.txt').touch()
     ui = load_ui()
+    from one_network import NetworkPanel, parse_scan
+    wifi_scan = '\n'.join((
+        r':Office\:5G:11\:22\:33\:44\:55\:66:92:WPA2',
+        r'*:Office\:5G:AA\:BB\:CC\:DD\:EE\:FF:70:WPA2',
+        r':Guest:00\:11\:22\:33\:44\:55:45:--',
+        'invalid',
+    ))
+    networks = parse_scan(wifi_scan)
+    assert [network.ssid for network in networks] == ['Office:5G', 'Guest']
+    assert networks[0].active and networks[0].signal == 70 and networks[0].secured
+    network_panel = NetworkPanel()
+    network_panel.show_scan(wifi_scan.replace('*:', ':'), '')
+    with patch('one_network.run_command') as command, patch.object(ui.W.QInputDialog, 'getText', return_value=('fixture-secret', True)):
+        network_panel.connect_selected()
+        assert command.call_args.args[1][-1] == '11:22:33:44:55:66'
+        assert '--ask' in command.call_args.args[1]
+        assert 'fixture-secret' not in command.call_args.args[1]
+        assert command.call_args.kwargs['input_data'] == b'fixture-secret\n'
+    welcome = ui.Welcome(first_run=True)
+    welcome.show()
+    assert ui.appearance().value('startup/welcomed', False, type=bool)
+    welcome.close()
 
     launcher = ui.Launcher()
     launcher.show()
@@ -153,6 +175,18 @@ DP-1 disconnected (normal left inverted right x axis y axis)
         assert len(applied) == 3 and not panel.busy
         assert 'kept' in refresh.call_args.args[0]
     settings.close()
+    keyboard = ui.KeyboardPanel()
+    keyboard.show()
+    wait_for(lambda: keyboard.status.text().startswith('Current layout'), 'X11 keyboard layout was not detected')
+    original_layout = keyboard.layouts.currentData()
+    keyboard.layouts.setCurrentIndex(keyboard.layouts.findData('es'))
+    keyboard.apply.click()
+    wait_for(lambda: ui.appearance().value('keyboard/layout') == 'es', 'Keyboard setting was not applied or persisted')
+    if original_layout and original_layout != 'es':
+        keyboard.layouts.setCurrentIndex(keyboard.layouts.findData(original_layout))
+        keyboard.apply.click()
+        wait_for(lambda: ui.appearance().value('keyboard/layout') == original_layout, 'Keyboard layout was not restored')
+    keyboard.close()
     files = ui.Files()
     files.show()
     with patch.object(ui.W.QInputDialog, 'getText', return_value=('Documents', True)):

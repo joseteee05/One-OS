@@ -53,8 +53,19 @@ server=$(gdbus call --session --timeout 5 --dest "$notification_service" --objec
 notice=$(gdbus call --session --timeout 5 --dest "$notification_service" --object-path "$notification_object" \
   --method "$notification_service.Notify" 'One OS Test' 0 '' 'Desktop session ready' 'Session test message' '[]' '{}' 0)
 [[ "$notice" == "(uint32 1,)" ]]
+banner_visible() {
+ xwininfo -name 'One Shell Notification Banner' 2>/dev/null | awk '/Map State: IsViewable/ { visible = 1 } END { exit !visible }'
+}
+for attempt in $(seq 1 20); do
+ if banner_visible; then break; fi
+ sleep .1
+done
+banner_visible
 gdbus call --session --timeout 5 --dest "$notification_service" --object-path "$notification_object" \
   --method "$notification_service.CloseNotification" 1 >/dev/null
+if command -v picom >/dev/null; then
+ rg -q 'One OS compositor (glx|xrender)' "$HOME/.local/state/oneos/session.log"
+fi
 
 wmctrl -s 1
 sleep .3

@@ -46,7 +46,7 @@ echo '[3/6] Applying One OS branding and desktop configuration'
 python3 "$HERE/scripts/customize.py" "$TMP/rootfs" "$HERE/branding" "$TMP/grub.cfg"
 # Install Qt in the extracted Debian root with temporary, signed network sources.
 # Keep the original Live APT configuration and resolver unchanged in the output.
-if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; from gi.repository import Gio" && command -v openbox && command -v wmctrl && command -v xrandr && command -v wpctl && dpkg-query -W qt6-svg-plugins >/dev/null 2>&1' ; then
+if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; from gi.repository import Gio" && command -v openbox && command -v wmctrl && command -v xrandr && command -v wpctl && command -v picom && command -v flatpak && command -v xsecurelock && command -v nmcli && command -v setxkbmap && dpkg-query -W qt6-svg-plugins polkit-kde-agent-1 plasma-discover-backend-flatpak >/dev/null 2>&1' ; then
   (
     ROOT="$TMP/rootfs"
     RESOLVER="$TMP/resolv.conf.upstream"
@@ -75,10 +75,11 @@ if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; f
     printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie main' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian-security trixie-security main' > "$ROOT/etc/apt/oneos-build.list"
     apt_opts=(-o Dir::Etc::sourcelist=/etc/apt/oneos-build.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 -o APT::Update::Error-Mode=any)
     chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" update
-    chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg qt6-svg-plugins openbox wmctrl x11-utils x11-xserver-utils wireplumber network-manager-gnome breeze-icon-theme
+    chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg qt6-svg-plugins openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils wireplumber network-manager network-manager-gnome breeze-icon-theme picom flatpak plasma-discover-backend-flatpak polkit-kde-agent-1 xsecurelock
     chroot "$ROOT" apt-get clean
   )
 fi
+chroot "$TMP/rootfs" /bin/sh -c 'command -v calamares-install-debian && command -v pkexec && test -x /usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1'
 chroot "$TMP/rootfs" /usr/bin/python3 -c 'from PyQt6 import QtWidgets; from gi.repository import Gio'
 chroot "$TMP/rootfs" /usr/bin/python3 -m py_compile /usr/local/bin/one-ui
 # Smoke test the actual Qt windows offscreen, not just Python syntax.

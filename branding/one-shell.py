@@ -10,18 +10,12 @@ import sys
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
 from one_notifications import Notifications
+from one_system import apply_saved_keyboard, installer_command, kernel_arguments, launch_installer
 from silver_glass import (appearance, apply_palette, asset, dark_appearance, label,
-                          read_command, run_command, settings_text, wallpaper_path)
+                          has_compositor, read_command, run_command, settings_text, wallpaper_path)
 
 Qt = C.Qt
 UI = Path(__file__).with_name('one-ui.py') if os.environ.get('ONEOS_PREFLIGHT') == '1' else '/usr/local/bin/one-ui'
-
-
-def kernel_arguments():
-    try:
-        return Path('/proc/cmdline').read_text(encoding='utf-8', errors='replace').split()
-    except OSError:
-        return []
 
 
 def start(*args):
@@ -152,6 +146,9 @@ class GlassSurface(W.QWidget):
         self.radius = radius
         self.dark = False
         self.reduce_transparency = False
+        self.composited = has_compositor() and self.isWindow()
+        if self.composited:
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
     def outline(self, inset=0):
         rect = C.QRectF(self.rect()).adjusted(inset, inset, -inset, -inset)
@@ -168,9 +165,9 @@ class GlassSurface(W.QWidget):
         painter = G.QPainter(self)
         painter.setRenderHint(G.QPainter.RenderHint.Antialiasing)
         painter.setClipPath(self.outline())
-        painter.fillRect(self.rect(), G.QColor('#b1b8cb'))
-        origin = self.mapToGlobal(C.QPoint()) - self.wallpaper.geometry.topLeft()
-        if not self.reduce_transparency:
+        if not self.composited and not self.reduce_transparency:
+            painter.fillRect(self.rect(), G.QColor('#b1b8cb'))
+            origin = self.mapToGlobal(C.QPoint()) - self.wallpaper.geometry.topLeft()
             painter.drawPixmap(self.rect(), self.wallpaper.soft, C.QRect(origin, self.size()))
         tint = G.QLinearGradient(0, 0, 0, self.height())
         tint.setColorAt(0, G.QColor(30, 34, 48, 224) if self.dark else G.QColor(248, 249, 253, 204))
@@ -402,6 +399,10 @@ class Shell:
         self.tasks = {}
         self.dock_entries = []
         self.window_query = None
+        self.dock_timer = C.QTimer(app)
+        self.dock_timer.setInterval(125)
+        self.dock_timer.timeout.connect(self.update_dock_visibility)
+        self.dock_alignment = 'center'
         self.init_bar(live)
         self.init_dock()
         self.init_widgets()
@@ -412,6 +413,10 @@ class Shell:
         for window in self.windows:
             window.show()
         self.desktop.lower()
+        if app.platformName() == 'xcb':
+            apply_saved_keyboard(app)
+            if os.environ.get('ONEOS_PREFLIGHT') != '1' and not self.settings.value('startup/welcomed', False, type=bool):
+                C.QTimer.singleShot(800, lambda: self.open_ui('welcome', '--first-run'))
         self.clock_timer = C.QTimer(app)
         self.clock_timer.timeout.connect(self.tick)
         self.clock_timer.start(5000)
@@ -449,10 +454,12 @@ class Shell:
         self.popup_item(menu, settings_text('Welcome to One OS', 'Bienvenida'), lambda: self.open_ui('welcome'))
         self.popup_item(menu, settings_text('About One OS', 'Acerca de One OS'), lambda: self.open_ui('about'))
         self.popup_item(menu, settings_text('Settings', 'Ajustes'), lambda: self.open_ui('settings'))
-        if live and shutil.which('calamares'):
+        if live and installer_command():
             self.popup_item(menu, settings_text('Install One OS', 'Instalar One OS'),
-                            lambda: self.launch('installer', ('calamares',)))
+                            lambda: launch_installer(self.top))
         menu.addSeparator()
+        if shutil.which('xsecurelock'):
+            self.popup_item(menu, settings_text('Lock screen', 'Bloquear pantalla'), lambda: start('xsecurelock'))
         self.popup_item(menu, settings_text('Suspend', 'Suspender'), lambda: start('systemctl', 'suspend'))
         self.popup_item(menu, settings_text('Log out', 'Cerrar sesión'), self.app.quit)
         self.popup_item(menu, settings_text('Restart…', 'Reiniciar…'),
@@ -481,6 +488,8 @@ class Shell:
             row.addWidget(tool(name, action, icon))
         row.addWidget(tool(settings_text('Controls', 'Controles'), lambda: self.open_ui('controls'),
                            role='settingsShortcut'))
+        self.battery = label(role='status')
+        row.addWidget(self.battery)
         self.bar_clock = label(role='status')
         row.addWidget(self.bar_clock)
 
@@ -578,12 +587,15 @@ class Shell:
         lightweight = self.settings.value('appearance/lightweight', False, type=bool)
         opaque = opaque or lightweight
         still = still or lightweight
-        preferences = dark, accent, wallpaper, opaque, still
+        alignment = self.settings.value('dock/alignment', 'center', type=str)
+        auto_hide = self.settings.value('dock/auto_hide', False, type=bool)
+        preferences = dark, accent, wallpaper, opaque, still, alignment, auto_hide
         if preferences == self.preferences:
             return
         previous = self.preferences
         self.preferences = preferences
         self.dark = dark
+        self.dock_alignment = alignment
         original = os.environ.get('ONEOS_WALLPAPER')
         image = wallpaper_path(self.settings, dark)
         if original and not dark and not wallpaper:
@@ -593,6 +605,14 @@ class Shell:
         if self.screen:
             self.wallpaper.resize(self.screen.geometry(), opaque)
             self.desktop.update()
+            self.position_dock(self.screen.geometry())
+        if auto_hide:
+            if not self.dock_timer.isActive():
+                self.dock_timer.start()
+        else:
+            self.dock_timer.stop()
+            if self.top.isVisible():
+                self.dock.show()
         if previous is None or previous[:2] != preferences[:2]:
             apply_palette(self.app, dark, accent)
         for glass in self.glass:
@@ -625,7 +645,7 @@ class Shell:
         for _, button, _ in self.dock_entries:
             button.set_tile_size(size)
         self.dock.adjustSize()
-        self.dock.move(x + (width - self.dock.width()) // 2, y + height - self.dock.height() - 13)
+        self.position_dock(geometry)
         self.calendar.setVisible(height >= 580)
         self.media.setVisible(height >= 740)
         for card, part in ((self.greeting_card, 8), (self.clock_card, 10),
@@ -637,6 +657,26 @@ class Shell:
         for window in self.windows:
             window.update()
 
+    def position_dock(self, geometry):
+        x, y, width, height = geometry.getRect()
+        free = width - self.dock.width()
+        if self.dock_alignment == 'left':
+            offset = 13
+        elif self.dock_alignment == 'right':
+            offset = free - 13
+        else:
+            offset = free // 2
+        self.dock.move(x + max(0, offset), y + height - self.dock.height() - 13)
+
+    def update_dock_visibility(self):
+        if self.screen is None:
+            return
+        cursor = G.QCursor.pos()
+        geometry = self.screen.geometry()
+        reveal = geometry.contains(cursor) and cursor.y() >= geometry.bottom() - 5
+        staying = self.dock.isVisible() and self.dock.geometry().adjusted(-8, -8, 8, 20).contains(cursor)
+        self.dock.setVisible(reveal or staying)
+
     def tick(self):
         now = C.QDateTime.currentDateTime()
         locale = C.QLocale()
@@ -644,6 +684,18 @@ class Shell:
         self.bar_clock.setText(locale.toString(now, date_pattern + '  HH:mm'))
         self.date.setText(locale.toString(now.date(), date_pattern))
         self.clock_face.setText(now.toString('HH:mm'))
+        batteries = []
+        for device in Path('/sys/class/power_supply').glob('*'):
+            try:
+                if (device / 'type').read_text().strip() == 'Battery':
+                    batteries.append(int((device / 'capacity').read_text()))
+            except (OSError, ValueError):
+                continue
+        self.battery.setVisible(bool(batteries))
+        if batteries:
+            percentage = round(sum(batteries) / len(batteries))
+            self.battery.setText(f'{percentage}%')
+            self.battery.setToolTip(settings_text('Battery charge', 'Carga de la batería'))
         hour = now.time().hour()
         if hour < 12:
             greeting = settings_text('Good morning', 'Buenos días')
@@ -690,8 +742,8 @@ class Shell:
             if indicator.styleSheet() != style:
                 indicator.setStyleSheet(style)
 
-    def open_ui(self, mode):
-        self.launch(mode, (sys.executable, UI, mode))
+    def open_ui(self, mode, *arguments):
+        self.launch(mode, (sys.executable, UI, mode, *arguments))
 
     def launch(self, key, command):
         task = self.tasks.get(key)
@@ -793,17 +845,38 @@ class Shell:
                      lambda _: read_command(self.app, ('wmctrl', '-ir', window, '-e', placement),
                                             lambda _: start('wmctrl', '-ia', window)))
 
-    def ready(self, check_settings):
+    def ready(self, live_check):
         names = [window.windowTitle() for window in self.windows]
         if not all(window.isVisible() for window in self.windows) or not output('wmctrl', '-m'):
             return False
         if not all('IsViewable' in output('xwininfo', '-name', name) for name in names):
             return False
-        if check_settings:
+        if live_check:
+            if not getattr(self, 'ci_welcome_seen', False):
+                welcome = settings_text('Welcome to One OS', 'Bienvenida a One OS')
+                if 'IsViewable' not in output('xwininfo', '-name', welcome):
+                    return False
+                print('One OS CI: first-run Welcome mapped', flush=True)
+                self.ci_welcome_seen = True
             title = settings_text('One Settings', 'Ajustes')
             if 'IsViewable' not in output('xwininfo', '-name', title):
                 if 'settings' not in self.tasks:
                     self.open_ui('settings')
+                return False
+            if not getattr(self, 'ci_installer_started', False):
+                if not Path('/sys/class/block/vda').exists():
+                    return False
+                print('One OS CI: Settings mapped and disposable disk detected; opening Calamares', flush=True)
+                self.ci_installer_started = True
+                launch_installer(self.top)
+                return False
+            for line in output('wmctrl', '-lx').splitlines():
+                fields = line.split(None, 4)
+                if len(fields) >= 3 and 'calamares' in fields[2].casefold():
+                    if 'IsViewable' in output('xwininfo', '-id', fields[0]):
+                        print('One OS CI: Calamares window mapped', flush=True)
+                        break
+            else:
                 return False
         (Path.home() / '.oneos-shell-ready').touch()
         return True
@@ -821,7 +894,7 @@ def main():
         health = C.QTimer(app)
 
         def verify_session():
-            if shell.ready(check_settings='oneos-ci' in arguments):
+            if shell.ready(live_check='oneos-ci' in arguments):
                 health.stop()
 
         health.timeout.connect(verify_session)

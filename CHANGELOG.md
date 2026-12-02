@@ -1,5 +1,14 @@
 # Cambios
 
+## One OS 1.0 Beta 4 de 8
+
+- Bienvenida se abre al iniciar por primera vez y ofrece acceso directo a la instalación en Live, la red, el teclado y los archivos.
+- Ajustes permite buscar redes Wi-Fi, conectarse a redes personales, guardar la distribución de teclado y abrir el gestor de actualizaciones de Debian. Discover admite paquetes Flatpak y permite gestionar sus repositorios.
+- Silver Glass usa Picom para componer transparencias, sombras y desenfoque de fondo real. El escritorio admite reducción de movimiento, modo ligero y renderizado alternativo con XRender.
+- El dock incorpora posición y ocultación automática. Las notificaciones se agrupan por aplicación, muestran avisos breves y respetan No molestar.
+- El menú de sesión admite bloqueo mediante XSecureLock. Calamares se inicia mediante el lanzador de Debian y configura One Shell como sesión prevista.
+- La comprobación de la ISO genera un disco virtual vacío y abre el instalador dentro de QEMU.
+
 ## One OS 1.0 Beta 3 de 8
 
 - Pantalla detecta los monitores activos en X11 y permite probar su resolución y frecuencia. Restaura el modo anterior si dejas pasar la confirmación.

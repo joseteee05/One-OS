@@ -1,4 +1,5 @@
 """One UI's shared Silver Glass palette and controls."""
+import os
 from pathlib import Path
 
 from PyQt6 import QtCore, QtGui, QtWidgets
@@ -17,7 +18,7 @@ def build_label():
     return f"One OS {release['ONEOS_VERSION']} Beta {release['ONEOS_BUILD']}/{release['ONEOS_BUILD_TOTAL']}"
 
 
-def run_command(owner, command, callback, timeout=1500):
+def run_command(owner, command, callback, timeout=1500, *, input_data=None):
     """Deliver command output and success on Qt's event loop."""
     process = QtCore.QProcess(owner)
     environment = QtCore.QProcessEnvironment.systemEnvironment()
@@ -40,6 +41,12 @@ def run_command(owner, command, callback, timeout=1500):
 
     process.finished.connect(lambda code, status: finish(code == 0 and status == QtCore.QProcess.ExitStatus.NormalExit))
     process.errorOccurred.connect(on_error)
+    if input_data is not None:
+        def send_input():
+            process.write(input_data)
+            process.closeWriteChannel()
+
+        process.started.connect(send_input)
     if timeout:
         timer.start(timeout)
     process.start(command[0], list(command[1:]))
@@ -52,6 +59,15 @@ def read_command(owner, command, callback, timeout=1500):
 
 def appearance():
     return QtCore.QSettings('iOne', 'One OS')
+
+
+def has_compositor():
+    return os.environ.get('ONEOS_COMPOSITOR') in ('glx', 'xrender')
+
+
+def reduced_effect(settings, preference):
+    return (settings.value('appearance/lightweight', False, type=bool)
+            or settings.value('appearance/' + preference, False, type=bool))
 
 
 def appearance_mode(settings):
@@ -98,10 +114,13 @@ def apply_palette(app, dark, accent='#6879df'):
     palette.setColor(QtGui.QPalette.ColorRole.Highlight, QtGui.QColor(selection))
     app.setPalette(palette)
     gradient = f'qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {highlight},stop:1 {lowlight})'
+    glass_fill = 'rgba(32, 36, 45, 217)' if dark else 'rgba(235, 236, 239, 213)'
     app.setStyleSheet(f"""
         QWidget {{ font-family: sans-serif; font-size: 13px; color: {ink}; }}
         QMainWindow, QDialog {{ background: {gradient}; }}
         QFrame#windowSurface, QFrame#card, QFrame#sidebar {{ background: {gradient}; border: 1px solid {edge}; border-radius: 17px; }}
+        QMainWindow#glassApp[translucentGlass="true"] {{ background: transparent; }}
+        QFrame#windowSurface[translucentGlass="true"] {{ background: {glass_fill}; }}
         QFrame#settingsHeader {{ background: {pane}; border: 1px solid {edge}; border-radius: 13px; }}
         QLabel#heading {{ font-size: 25px; font-weight: 650; }}
         QLabel#heroTitle {{ font-size: 47px; font-weight: 700; }}

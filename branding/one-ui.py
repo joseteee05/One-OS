@@ -5,8 +5,11 @@ import unicodedata
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
 from one_display import DisplayPanel
+from one_network import NetworkPanel
+from one_system import KeyboardPanel, installer_command, launch_installer
 from silver_glass import (GlassArtwork, GlassTitleBar, appearance, appearance_mode, apply_palette,
-                          asset, build_label, dark_appearance, label, read_command, run_command, settings_text, tile_icon)
+                          asset, build_label, dark_appearance, has_compositor, label, read_command,
+                          reduced_effect, run_command, settings_text, tile_icon)
 P=pathlib.Path
 home=P.home()
 def run(*args):
@@ -32,6 +35,7 @@ class Window(W.QMainWindow):
   self.outer.setSpacing(9)
   if glass:
    self.setWindowFlag(C.Qt.WindowType.FramelessWindowHint)
+   self.setObjectName('glassApp')
    self.outer.addWidget(GlassTitleBar(self, title))
    self.grip = W.QSizeGrip(self)
    self.grip.setFixedSize(14, 14)
@@ -40,7 +44,31 @@ class Window(W.QMainWindow):
    at = 1 if glass else 0
    self.outer.insertWidget(at, label(title, 'heading'))
   self.glass = glass
+  self.composition = appearance()
+  self.composited = glass and has_compositor() and app.platformName() == 'xcb'
+  if self.composited:
+   self.setAttribute(C.Qt.WidgetAttribute.WA_TranslucentBackground)
+   self.refresh_glass()
+   self.glass_timer = C.QTimer(self)
+   self.glass_timer.timeout.connect(self.refresh_glass)
+   self.glass_timer.start(2500)
+   if not reduced_effect(self.composition, 'reduce_motion'):
+    self.fade = C.QPropertyAnimation(self, b'windowOpacity', self)
+    self.fade.setDuration(145)
+    self.fade.setStartValue(0.25)
+    self.fade.setEndValue(1.0)
+    self.fade.start()
   self.resize(*size)
+
+ def refresh_glass(self):
+  self.composition.sync()
+  enabled = not reduced_effect(self.composition, 'reduce_transparency')
+  if self.property('translucentGlass') != enabled:
+   for widget in (self, self.centralWidget()):
+    widget.setProperty('translucentGlass', enabled)
+    widget.style().unpolish(widget)
+    widget.style().polish(widget)
+    widget.update()
 
  def resizeEvent(self, event):
   super().resizeEvent(event)
@@ -671,6 +699,14 @@ class Search(Window):
    self.render_results()
    return
   term = search_text(query)
+  prefix, _, web_query = query.partition(' ')
+  if prefix.casefold() == 'web' and web_query.strip():
+   url = C.QUrl('https://duckduckgo.com/')
+   parameters = C.QUrlQuery()
+   parameters.addQueryItem('q', web_query.strip())
+   url.setQuery(parameters)
+   title = settings_text('Search the web', 'Buscar en la web') + ' · ' + web_query.strip()
+   self.add('Apps', title, G.QIcon.fromTheme('internet-web-browser'), lambda: G.QDesktopServices.openUrl(url))
   for entry, keywords in zip(self.entries, self.entry_search):
    name = entry.get_display_name()
    if term in keywords:
@@ -813,6 +849,9 @@ class Controls(Window):
   lightweight = self.settings.value('appearance/lightweight', False, type=bool)
   self.toggle_row(appearance_card, settings_text('Lightweight mode', 'Modo ligero'),
                   lightweight).toggled.connect(self.set_lightweight)
+  quiet = self.settings.value('notifications/quiet', False, type=bool)
+  self.toggle_row(appearance_card, settings_text('Do not disturb', 'No molestar'),
+                  quiet).toggled.connect(self.set_quiet)
   sound = self.card(self.outer, settings_text('Output volume', 'Volumen de salida'))
   volume_slider(sound)
   actions = W.QHBoxLayout()
@@ -861,10 +900,15 @@ class Controls(Window):
   self.settings.setValue('appearance/lightweight', checked)
   self.settings.sync()
 
+ def set_quiet(self, checked):
+  self.settings.setValue('notifications/quiet', checked)
+  self.settings.sync()
+
 
 class Settings(Window):
- sections = ('Personalization', 'Display', 'Sound', 'Network', 'Storage', 'Accessibility', 'About')
- sections_es = ('Personalización', 'Pantalla', 'Sonido', 'Red', 'Almacenamiento', 'Accesibilidad', 'Acerca de One OS')
+ sections = ('Personalization', 'Display', 'Sound', 'Network', 'Keyboard', 'Storage', 'Accessibility', 'Updates', 'About')
+ sections_es = ('Personalización', 'Pantalla', 'Sonido', 'Red', 'Teclado', 'Almacenamiento', 'Accesibilidad',
+                'Actualizaciones', 'Acerca de One OS')
  accents = ('#6879df', '#dc5b89', '#e48047', '#d2a339', '#54a66e', '#41abbd', '#478fde', '#8d64da')
 
  def __init__(self, initial='Personalization'):
@@ -882,8 +926,8 @@ class Settings(Window):
   self.navigation = W.QListWidget(objectName='sections')
   self.navigation.setHorizontalScrollBarPolicy(C.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
   self.navigation.setTextElideMode(C.Qt.TextElideMode.ElideRight)
-  icons = ('preferences-desktop-theme', 'video-display', 'audio-volume-high', 'network-wireless',
-           'drive-harddisk', 'preferences-desktop-accessibility', 'help-about')
+  icons = ('preferences-desktop-theme', 'video-display', 'audio-volume-high', 'network-wireless', 'input-keyboard',
+           'drive-harddisk', 'preferences-desktop-accessibility', 'system-software-update', 'help-about')
   for name, spanish, icon in zip(self.sections, self.sections_es, icons):
    W.QListWidgetItem(G.QIcon.fromTheme(icon), settings_text(name, spanish), self.navigation)
   rail.addWidget(self.navigation, 1)
@@ -1011,6 +1055,20 @@ class Settings(Window):
   info = label(settings_text('Solid panels and fewer animations.', 'Paneles opacos y menos animaciones.'), 'sub')
   info.setWordWrap(True)
   quick.addWidget(info)
+  dock = self.card(side, 'Dock')
+  alignment = W.QComboBox()
+  for key, english, spanish in (('left', 'Left', 'Izquierda'), ('center', 'Center', 'Centro'),
+                                 ('right', 'Right', 'Derecha')):
+   alignment.addItem(settings_text(english, spanish), key)
+  align_index = alignment.findData(self.settings.value('dock/alignment', 'center', type=str))
+  alignment.setCurrentIndex(align_index if align_index >= 0 else 1)
+  alignment.setAccessibleName(settings_text('Dock position', 'Posición del dock'))
+  alignment.currentIndexChanged.connect(lambda _: self.save_dock('alignment', alignment.currentData()))
+  dock.addWidget(alignment)
+  hide = W.QCheckBox(settings_text('Hide automatically', 'Ocultar automáticamente'))
+  hide.setChecked(self.settings.value('dock/auto_hide', False, type=bool))
+  hide.toggled.connect(lambda checked: self.save_dock('auto_hide', checked))
+  dock.addWidget(hide)
   side.addStretch()
   page.addStretch()
 
@@ -1026,25 +1084,13 @@ class Settings(Window):
   command_button(self, sound, settings_text('Audio devices', 'Dispositivos de audio'), ('systemsettings', 'kcm_pulseaudio'))
   sound.addStretch()
   network = self.page('Network')
-  connections = self.card(network, settings_text('Active connections', 'Conexiones activas'))
-  status = label(settings_text('Checking…', 'Comprobando…'), 'sub')
-  status.setWordWrap(True)
-  connections.addWidget(status)
-
-  def show_connections(text):
-   names = text.splitlines()
-   status.setText('\n'.join(names) if names else
-                  settings_text('No active network connections detected.', 'No se detectaron conexiones de red activas.'))
-
-  def refresh_network():
-   read_command(status, ('nmcli', '--get-values', 'NAME', 'connection', 'show', '--active'), show_connections)
-
-  self.button(connections, settings_text('Refresh', 'Actualizar'), refresh_network)
-  command_button(self, network, settings_text('Manage network connections', 'Gestionar conexiones de red'),
+  self.card(network, settings_text('Wi-Fi networks', 'Redes Wi-Fi')).addWidget(NetworkPanel())
+  command_button(self, network, settings_text('Advanced connections', 'Conexiones avanzadas'),
                  ('nm-connection-editor',))
-  self.button(network, settings_text('Control Center', 'Centro de control'), lambda: application_mode('controls'))
-  self.stack.currentChanged.connect(lambda index: refresh_network() if index == self.sections.index('Network') else None)
   network.addStretch()
+  keyboard = self.page('Keyboard')
+  self.card(keyboard, settings_text('Keyboard layout', 'Distribución del teclado')).addWidget(KeyboardPanel())
+  keyboard.addStretch()
   storage = self.page('Storage')
   usage = shutil.disk_usage(home)
   unused, total = usage.free / 2**30, usage.total / 2**30
@@ -1059,6 +1105,14 @@ class Settings(Window):
   self.add_preference(accessibility, settings_text('Reduce transparency', 'Reducir transparencia'), 'reduce_transparency')
   self.add_preference(accessibility, settings_text('Reduce motion', 'Reducir movimiento'), 'reduce_motion')
   accessibility.addStretch()
+  updates = self.page('Updates')
+  packages = self.card(updates, settings_text('System and application packages', 'Paquetes del sistema y aplicaciones'))
+  packages.addWidget(label(settings_text('Updates come from the configured Debian repositories.',
+                                        'Las actualizaciones proceden de los repositorios de Debian configurados.'), 'sub'))
+  if not command_button(self, packages, settings_text('Open software updates', 'Abrir actualizaciones de software'),
+                        ('plasma-discover', '--mode', 'update')):
+   packages.addWidget(label(settings_text('The update manager is unavailable.', 'El gestor de actualizaciones no está disponible.'), 'sub'))
+  updates.addStretch()
   about = self.page('About')
   about.addWidget(label(build_label(), 'widgetTitle'))
   self.button(about, settings_text('System information', 'Información del sistema'), lambda: application_mode('about'))
@@ -1088,6 +1142,10 @@ class Settings(Window):
   for check in self.preference_widgets.get(key, ()):
    with C.QSignalBlocker(check):
     check.setChecked(value)
+
+ def save_dock(self, key, value):
+  self.settings.setValue('dock/' + key, value)
+  self.settings.sync()
 
  def update_wallpaper_label(self):
   path = self.settings.value('appearance/wallpaper', '')
@@ -1121,40 +1179,39 @@ class About(Window):
   v.addWidget(W.QLabel(model));v.addWidget(W.QLabel('RAM: '+str(round(os.sysconf('SC_PAGE_SIZE')*os.sysconf('SC_PHYS_PAGES')/2**30,1))+' GiB'))
   v.addWidget(W.QLabel('Home storage: '+str(round(shutil.disk_usage(home).total/2**30,1))+' GiB'));self.outer.addStretch()
 class Welcome(Window):
- def __init__(self):
-  super().__init__('Welcome to One OS', (735, 460), glass=True, heading=False)
-  body = W.QHBoxLayout()
-  self.outer.addLayout(body, 1)
-  sidebar = W.QFrame(objectName='sidebar')
-  shortcuts = W.QVBoxLayout(sidebar)
-  shortcuts.addWidget(label('One OS', 'widgetTitle'))
-  for name, mode in [('Files', 'files'), ('Apps', 'launcher'), (settings_text('Settings', 'Ajustes'), 'settings'),
-                     ('About One OS', 'about')]:
-   self.button(shortcuts, name, lambda mode=mode: self.open_mode(mode))
-  shortcuts.addStretch()
-  body.addWidget(sidebar)
-
+ def __init__(self, *, first_run=False):
+  super().__init__(settings_text('Welcome to One OS', 'Bienvenida a One OS'), (750, 450), glass=True, heading=False)
+  self.first_run = first_run
+  live = bool(installer_command())
   panel = W.QFrame(objectName='card')
   content = W.QVBoxLayout(panel)
   content.setContentsMargins(19, 16, 19, 16)
   hero = W.QHBoxLayout()
   message = W.QVBoxLayout()
   message.addStretch()
-  message.addWidget(label('Welcome to', 'widgetTitle'))
   message.addWidget(label('One OS', 'heroTitle'))
   message.addWidget(label(build_label(), 'sub'))
-  start = self.button(message, 'Explore apps', lambda: self.open_mode('launcher'))
-  start.setObjectName('primary')
+  if live:
+   introduction = label(settings_text('Try the system from the Live session or install it on a drive.',
+                                      'Prueba el sistema en modo Live o instálalo en un disco.'), 'sub')
+   introduction.setWordWrap(True)
+   message.addWidget(introduction)
+   install = self.button(message, settings_text('Install One OS', 'Instalar One OS'), lambda: launch_installer(self))
+   install.setObjectName('primary')
+  start = self.button(message, settings_text('Explore the desktop', 'Explorar el escritorio'), self.close)
+  if not live:
+   start.setObjectName('primary')
   message.addStretch()
   hero.addLayout(message, 1)
 
   hero.addWidget(GlassArtwork(asset('silver-orbit.svg')), 1)
   content.addLayout(hero, 1)
   shortcuts = W.QHBoxLayout()
-  for name, icon_name, mode in (
-   ('Organize', 'system-file-manager', 'files'),
-   ('Find', 'system-search', 'search'),
-   ('Personalize', 'preferences-system', 'settings'),
+  for name, icon_name, target in (
+   ('Wi-Fi', 'network-wireless', ('settings', 'Network')),
+   (settings_text('Keyboard', 'Teclado'), 'input-keyboard', ('settings', 'Keyboard')),
+   (settings_text('Settings', 'Ajustes'), 'preferences-system', ('settings',)),
+   (settings_text('Files', 'Archivos'), 'system-file-manager', ('files',)),
   ):
    button = W.QToolButton(text=name)
    button.setToolButtonStyle(C.Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
@@ -1162,13 +1219,18 @@ class Welcome(Window):
    button.setIconSize(C.QSize(27, 27))
    button.setMinimumHeight(75)
    button.setSizePolicy(W.QSizePolicy.Policy.Expanding, W.QSizePolicy.Policy.Fixed)
-   button.clicked.connect(lambda checked=False, mode=mode: self.open_mode(mode))
+   button.clicked.connect(lambda checked=False, target=target: application_mode(*target))
    shortcuts.addWidget(button)
   content.addLayout(shortcuts)
-  body.addWidget(panel, 1)
+  self.outer.addWidget(panel, 1)
 
- def open_mode(self, mode):
-  run(sys.executable, __file__, mode)
+ def showEvent(self, event):
+  super().showEvent(event)
+  if self.first_run:
+   preferences = appearance()
+   preferences.setValue('startup/welcomed', True)
+   preferences.sync()
+   self.first_run = False
 
 class Dashboard(Window):
  def __init__(self):
@@ -1183,7 +1245,12 @@ if __name__ == '__main__':
  windows = {'files': Files, 'launcher': Launcher, 'search': Search, 'controls': Controls,
             'settings': Settings, 'about': About, 'dashboard': Dashboard, 'welcome': Welcome}
  app.setDesktopFileName('one-ui-' + mode)
- window = Settings(sys.argv[2]) if mode == 'settings' and len(sys.argv) > 2 else windows.get(mode, Dashboard)()
+ if mode == 'settings' and len(sys.argv) > 2:
+  window = Settings(sys.argv[2])
+ elif mode == 'welcome':
+  window = Welcome(first_run='--first-run' in sys.argv[2:])
+ else:
+  window = windows.get(mode, Dashboard)()
  window.show()
  if os.environ.get('ONEOS_SMOKE_TEST') == '1':
   C.QTimer.singleShot(200, app.quit)

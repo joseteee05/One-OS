@@ -79,14 +79,20 @@ if installer.is_file():
 for f in apps.glob('*debian*.desktop'):
  raw=f.read_text()
  if 'calamares' in raw.lower() or 'install-debian' in raw:
-  raw=re.sub(r'^Name(?:\[[^\]]+\])?=.*$', 'Name=Install One OS',raw, count=1,flags=re.M); raw=re.sub(r'^Name\[[^\]]+\]=.*\n','',raw,flags=re.M); f.write_text(raw)
+  raw=re.sub(r'^Name\[[^\]]+\]=.*\n','',raw,flags=re.M)
+  raw=re.sub(r'^Name=.*$', 'Name=Install One OS\nName[es]=Instalar One OS', raw, count=1, flags=re.M)
+  f.write_text(raw)
+display_manager = p('/etc/calamares/modules/displaymanager.conf')
+if display_manager.is_file() and not re.search(r'^defaultDesktopEnvironment:', display_manager.read_text(), re.M):
+ with display_manager.open('a') as config:
+  config.write('\ndefaultDesktopEnvironment:\n  executable: "/usr/local/bin/one-session"\n  desktopFile: "oneos"\n')
 # Do not change GRUB paths, live label, kernel options or any signed boot binaries.
 raw=grub.read_text()
 raw=re.sub(r'(?m)^(\s*menuentry\s+[\'\"])([^\'\"\n]*)([\'\"])',lambda m:m[1]+m[2].replace('Debian GNU/Linux','One OS').replace('Debian Live','One OS').replace('Debian','One OS')+m[3],raw)
 grub.write_text(raw)
 # Install the native Qt suite only when the image contains its required runtime.
 copy(brand/'one-ui.py','/usr/local/bin/one-ui')
-for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py'):
+for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_system.py'):
  copy(brand/module,'/usr/local/bin/'+module)
 p('/usr/local/bin/one-ui').chmod(0o755)
 for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','one-settings'),('about','About One OS','oneos'),('dashboard','One Dashboard','oneos')]:
@@ -94,6 +100,7 @@ for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One
   'settings': 'Name[es]=Ajustes\nGenericName=System Settings\nGenericName[es]=Configuración del sistema\nKeywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n',
   'about': 'Name[es]=Acerca de One OS\n',
   'controls': 'Name[es]=Centro de control\n',
+  'welcome': 'Name[es]=Bienvenida a One OS\n',
  }.get(mode, '')
  categories = 'Settings;System;' if mode == 'settings' else 'Utility;'
  put(f'/usr/share/applications/one-ui-{mode}.desktop',
@@ -102,6 +109,7 @@ for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One
 copy(brand/'one-settings.svg','/usr/share/icons/hicolor/scalable/apps/one-settings.svg')
 copy(brand/'one-settings.svg','/usr/share/oneos/one-settings.svg')
 copy(brand/'SilverGlass/openbox-3/themerc','/usr/share/themes/SilverGlass/openbox-3/themerc')
+copy(brand/'picom.conf','/usr/share/oneos/picom.conf')
 # Independent One Shell X11 session, selected by default in SDDM.
 for filename,target in [('one-shell.py','/usr/local/bin/one-shell'),('one-session.sh','/usr/local/bin/one-session'),('openbox.xml','/usr/share/oneos/openbox.xml')]:
  copy(brand/filename,target)

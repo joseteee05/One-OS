@@ -14,11 +14,14 @@ with tempfile.TemporaryDirectory() as td:
  app=root/'usr/share/applications/org.kde.dolphin.desktop'; app.parent.mkdir(parents=True); app.write_text('[Desktop Entry]\nName=Dolphin\nName[es]=Dolphin\nExec=dolphin %U\n')
  installer=root/'etc/calamares/branding/debian/branding.desc'; installer.parent.mkdir(parents=True)
  installer.write_text('windowSize: 800px,580px\nimages:\n  productLogo: debian.svg\n  productIcon: debian.svg\nstyle:\n  SidebarBackground: "#000000"\n')
+ installer_entry=app.parent/'calamares-install-debian.desktop'
+ installer_entry.write_text('[Desktop Entry]\nName=Install Debian\nExec=calamares-install-debian\n')
+ dm=root/'etc/calamares/modules/displaymanager.conf'; dm.parent.mkdir(); dm.write_text('displaymanagers: [sddm]\n')
  grub=p/'grub.cfg'; grub.write_text('menuentry "Debian Live" {\n linux /live/vmlinuz boot=live\n}\n')
  subprocess.run(['python3','scripts/customize.py',str(root),'branding',str(grub)],check=True)
  assert 'ID=debian' in (root/'usr/lib/os-release').read_text()
- assert 'One OS 1.0 Beta 3' in (root/'usr/lib/os-release').read_text()
- assert 'ONEOS_BUILD=3\nONEOS_BUILD_TOTAL=8\nONEOS_BASE=debian-13\n' in (root/'etc/oneos-release').read_text()
+ assert 'One OS 1.0 Beta 4' in (root/'usr/lib/os-release').read_text()
+ assert 'ONEOS_BUILD=4\nONEOS_BUILD_TOTAL=8\nONEOS_BASE=debian-13\n' in (root/'etc/oneos-release').read_text()
  settings = (app.parent/'one-ui-settings.desktop').read_text()
  assert 'Name[es]=Ajustes\n' in settings and 'Exec=/usr/local/bin/one-ui settings\n' in settings
  assert 'Keywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n' in settings
@@ -31,11 +34,14 @@ with tempfile.TemporaryDirectory() as td:
  assert (root/'usr/share/oneos/layout.js').is_file()
  assert 'productLogo: "oneos-icon.svg"' in installer.read_text()
  assert installer.with_name('stylesheet.qss').is_file()
+ assert 'Name[es]=Instalar One OS\nExec=calamares-install-debian\n' in installer_entry.read_text()
+ assert 'desktopFile: "oneos"' in dm.read_text()
  assert (root/'usr/share/sddm/themes/oneos-silver-glass/Main.qml').is_file()
  assert 'Current=oneos-silver-glass' in (root/'etc/sddm.conf.d/99-oneos-session.conf').read_text()
  for path in ('/usr/local/bin/silver_glass.py','/usr/local/bin/one_display.py','/usr/local/bin/one_file_ops.py','/usr/share/oneos/silver-orbit.svg',
               '/usr/share/oneos/silver-folder.svg','/usr/share/themes/SilverGlass/openbox-3/themerc',
-              '/usr/share/applications/one-ui-welcome.desktop'):
+              '/usr/share/applications/one-ui-welcome.desktop', '/usr/local/bin/one_network.py',
+              '/usr/local/bin/one_system.py', '/usr/share/oneos/picom.conf'):
   assert (root/path.lstrip('/')).is_file(), path
  assert not (root/'etc/xdg/kwinrc').exists()
  assert (root/'usr/local/bin/oneos-session-check').is_file()

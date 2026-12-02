@@ -13,21 +13,53 @@ if command -v dbus-update-activation-environment >/dev/null; then dbus-update-ac
 if [[ "${ONEOS_PREFLIGHT:-0}" == 1 ]]; then
   wmconfig="$ONEOS_ASSET_DIR/openbox.xml"
   shell="$ONEOS_ASSET_DIR/one-shell.py"
+  compositor="$ONEOS_ASSET_DIR/picom.conf"
   export ONEOS_WALLPAPER="$ONEOS_ASSET_DIR/oneos.svg"
 else
   wmconfig=/usr/share/oneos/openbox.xml
   shell=/usr/local/bin/one-shell
+  compositor=/usr/share/oneos/picom.conf
 fi
 openbox --config-file "$wmconfig" &
 wm=$!
-trap 'kill "$wm" 2>/dev/null || true' EXIT
+auth_pid=''
+nm_pid=''
+compositor_pid=''
+cleanup() {
+  for process in "$wm" "$auth_pid" "$nm_pid" "$compositor_pid"; do
+    [[ -z "$process" ]] || kill "$process" 2>/dev/null || true
+  done
+}
+trap cleanup EXIT
 for i in $(seq 1 50); do
   if wmctrl -m >/dev/null 2>&1; then break; fi
   if ! kill -0 "$wm" 2>/dev/null; then echo 'Openbox exited'; exit 1; fi
   sleep .2
 done
 if ! wmctrl -m; then echo 'Window manager not available'; exit 1; fi
-if [[ "${ONEOS_PREFLIGHT:-0}" != 1 ]] && command -v nm-applet >/dev/null; then nm-applet & fi
+if [[ -n "${XDG_RUNTIME_DIR:-}" ]] && command -v picom >/dev/null; then
+  compositor_pid_file="$XDG_RUNTIME_DIR/oneos-picom.pid"
+  if picom --daemon --config "$compositor" --backend glx --write-pid-path "$compositor_pid_file"; then
+    export ONEOS_COMPOSITOR=glx
+  elif picom --daemon --config "$compositor" --backend xrender --write-pid-path "$compositor_pid_file"; then
+    export ONEOS_COMPOSITOR=xrender
+  fi
+  if [[ -n "${ONEOS_COMPOSITOR:-}" && -r "$compositor_pid_file" ]]; then
+    read -r compositor_pid < "$compositor_pid_file"
+    echo "One OS compositor $ONEOS_COMPOSITOR"
+  fi
+fi
+if [[ "${ONEOS_PREFLIGHT:-0}" != 1 ]]; then
+  auth=/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1
+  if [[ -x "$auth" ]]; then
+    "$auth" &
+    auth_pid=$!
+  fi
+  if command -v nm-applet >/dev/null; then
+    nm-applet &
+    nm_pid=$!
+  fi
+fi
 /usr/bin/python3 "$shell"
 status=$?
 echo "One Shell exited: $status"
