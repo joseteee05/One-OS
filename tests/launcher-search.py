@@ -81,6 +81,18 @@ with tempfile.TemporaryDirectory() as directory:
     assert ui.calculation('1/0') is None
     assert ui.calculation('len([1])') is None
     assert ui.calculation('2**100000') is None
+    search.query.setText('512 GiB to TiB')
+    search.filters.setCurrentRow(search.groups.index('Conversions'))
+    assert search.results.item(0).text() == 'Conversion  ·  0.5 TIB'
+    search.query.setText('display')
+    search.filters.setCurrentRow(search.groups.index('Settings'))
+    assert search.results.item(0).text() == 'Display Settings'
+    settings = ui.Settings('Accessibility')
+    assert settings.navigation.currentItem().text() == 'Accessibility'
+    settings.save('reduce_motion', True)
+    assert ui.appearance().value('appearance/reduce_motion', False, type=bool)
+    assert all(check.isChecked() for check in settings.preference_widgets['reduce_motion'])
+    settings.close()
     files = ui.Files()
     files.show()
     with patch.object(ui.W.QInputDialog, 'getText', return_value=('Documents', True)):
@@ -96,6 +108,19 @@ with tempfile.TemporaryDirectory() as directory:
     files.switch_view(1)
     index = files.filter.index(0, 0, files.view.rootIndex())
     assert files.file_path(index) == root / 'Northstar Document.txt'
+    image = ui.G.QImage(45, 28, ui.G.QImage.Format.Format_RGB32)
+    image.fill(ui.G.QColor('#8498c7'))
+    picture = root / 'test.png'
+    assert image.save(str(picture))
+    files.search.setText('test.png')
+    wait_for(lambda: files.filter.rowCount(files.grid.rootIndex()) == 1, 'Image did not appear')
+    file_index = files.filter.index(0, 0, files.grid.rootIndex())
+    files.inspect(file_index)
+    assert files.detail_title.text() == 'test.png'
+    assert '45 × 28 px' in files.details.text()
+    assert not files.preview.pixmap().isNull()
+    files.search.setText('northstar')
+    index = files.filter.index(0, 0, files.view.rootIndex())
     with patch.object(ui, 'openfile', return_value=True):
         files.activate(index)
     assert files.recent_list.item(0).text() == 'Northstar Document.txt'

@@ -23,7 +23,7 @@ copy(brand/'oneos.svg','/usr/share/wallpapers/OneOS/contents/images/3840x2160.sv
 put('/usr/share/wallpapers/OneOS/metadata.json',json.dumps({'KPlugin':{'Id':'OneOS','Name':'One OS | Silver Flow','Authors':[{'Name':'iOne'}],'License':'MIT'}},indent=2))
 copy(brand/'oneos-icon.svg','/usr/share/icons/hicolor/scalable/apps/oneos.svg')
 copy(brand/'oneos-icon.svg','/usr/share/oneos/oneos-icon.svg')
-for asset in ('silver-orbit.svg','silver-folder.svg'):
+for asset in ('silver-orbit.svg','silver-folder.svg','oneos-dark.svg'):
  copy(brand/asset,'/usr/share/oneos/'+asset)
 # Preserve actual upstream app implementations, making independent branded launchers.
 apps=p('/usr/share/applications')
@@ -61,6 +61,22 @@ put('/usr/share/applications/one-about.desktop','[Desktop Entry]\nType=Applicati
 # Change display strings only, preserving Calamares module behavior and Debian package attribution.
 for b in list(p('/etc/calamares/branding').glob('*/branding.desc'))+list(p('/usr/share/calamares/branding').glob('*/branding.desc')):
  raw=b.read_text(); raw=re.sub(r'^(\s*)(productName|shortProductName|versionedName|shortVersionedName):.*$',lambda m:m[1]+m[2]+': "'+('One OS 1.0' if 'ersioned' in m[2] else 'One OS')+'"',raw,flags=re.M); b.write_text(raw)
+# Style the existing Calamares wizard while preserving its module sequence and storage logic.
+installer = p('/etc/calamares/branding/debian/branding.desc')
+if installer.is_file():
+ raw=installer.read_text()
+ overrides={'windowSize':'970px,620px','productLogo':'"oneos-icon.svg"','productIcon':'"oneos-icon.svg"',
+            'SidebarBackground':'"#e4e9f4"','SidebarText':'"#27304a"',
+            'SidebarTextCurrent':'"#182440"','SidebarBackgroundCurrent':'"#ccd7f5"'}
+ for key,value in overrides.items():
+  raw=re.sub(rf'(?m)^([ \t]*{key}:)[^\n]*$',lambda m:f'{m[1]} {value}',raw)
+ installer.write_text(raw)
+ shutil.copyfile(brand/'oneos-icon.svg',installer.with_name('oneos-icon.svg'))
+ stylesheet=installer.with_name('stylesheet.qss')
+ previous=stylesheet.read_text() if stylesheet.is_file() else ''
+ silver=(brand/'calamares-silver.qss').read_text()
+ if silver not in previous:
+  stylesheet.write_text((previous.rstrip()+'\n' if previous else '')+silver)
 for f in apps.glob('*debian*.desktop'):
  raw=f.read_text()
  if 'calamares' in raw.lower() or 'install-debian' in raw:
@@ -71,7 +87,8 @@ raw=re.sub(r'(?m)^(\s*menuentry\s+[\'\"])([^\'\"\n]*)([\'\"])',lambda m:m[1]+m[2
 grub.write_text(raw)
 # Install the native Qt suite only when the image contains its required runtime.
 copy(brand/'one-ui.py','/usr/local/bin/one-ui')
-copy(brand/'silver_glass.py','/usr/local/bin/silver_glass.py')
+for module in ('silver_glass.py','one_notifications.py'):
+ copy(brand/module,'/usr/local/bin/'+module)
 p('/usr/local/bin/one-ui').chmod(0o755)
 for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','preferences-system'),('about','Acerca de One OS','oneos'),('dashboard','One Dashboard','oneos')]:
  put('/usr/share/applications/one-ui-'+mode+'.desktop','[Desktop Entry]\nType=Application\nName='+label+'\nExec=/usr/local/bin/one-ui '+mode+'\nIcon='+icon+'\nCategories=Utility;\nTerminal=false\n')
@@ -82,7 +99,11 @@ for filename,target in [('one-shell.py','/usr/local/bin/one-shell'),('one-sessio
  if target.startswith('/usr/local/bin/'):p(target).chmod(0o755)
 put('/usr/share/xsessions/oneos.desktop','[Desktop Entry]\nName=One OS (Silver Glass)\nComment=One Shell native desktop\nExec=/usr/local/bin/one-session\nTryExec=/usr/local/bin/one-session\nType=Application\nDesktopNames=OneOS\n')
 # Do not auto-login installed systems. Override only the default session selection.
-put('/etc/sddm.conf.d/99-oneos-session.conf','[Autologin]\nSession=oneos.desktop\n[Users]\nRememberLastSession=true\n')
+for filename in ('Main.qml','metadata.desktop'):
+ copy(brand/'sddm'/filename,'/usr/share/sddm/themes/oneos-silver-glass/'+filename)
+copy(brand/'oneos.svg','/usr/share/sddm/themes/oneos-silver-glass/wallpaper.svg')
+copy(brand/'silver-orbit.svg','/usr/share/sddm/themes/oneos-silver-glass/orbit.svg')
+put('/etc/sddm.conf.d/99-oneos-session.conf','[Autologin]\nSession=oneos.desktop\n[Users]\nRememberLastSession=true\n[Theme]\nCurrent=oneos-silver-glass\n')
 # Force the One OS session only after Live configuration has generated its login.
 # Installed systems keep normal password authentication and the KDE recovery choice.
 copy(brand/'live-session.py','/usr/local/sbin/oneos-live-session')

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """One UI native applications using Qt Widgets, with real local system operations."""
-import sys, os, shutil, subprocess, pathlib, datetime, platform, ast, operator
+import sys, os, shutil, subprocess, pathlib, datetime, platform, ast, operator, re, stat
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
-from silver_glass import GlassArtwork, GlassTitleBar, appearance, apply_palette, asset, label, tile_icon
+from silver_glass import GlassArtwork, GlassTitleBar, appearance, appearance_mode, apply_palette, asset, dark_appearance, label, tile_icon
 P=pathlib.Path
 home=P.home()
 def run(*args):
@@ -15,8 +15,8 @@ def openfile(path): return G.QDesktopServices.openUrl(C.QUrl.fromLocalFile(str(p
 def kcm(name): run('systemsettings',name)
 app=W.QApplication(sys.argv)
 app.setApplicationName('One UI')
-dark = appearance().value('dark', False, type=bool)
-apply_palette(app, dark)
+dark = dark_appearance(appearance())
+apply_palette(app, dark, appearance().value('appearance/accent', '#6879df'))
 class Window(W.QMainWindow):
  def __init__(self, title, size=(960, 650), glass=False, heading=True):
   super().__init__()
@@ -61,7 +61,7 @@ class Window(W.QMainWindow):
  def button(self,layout,text,fn):
   b=W.QPushButton(text);b.clicked.connect(fn);layout.addWidget(b);return b
  def card(self,layout,title):
-  f=W.QFrame();f.setObjectName('card');v=W.QVBoxLayout(f);v.setContentsMargins(18,16,18,16);v.addWidget(W.QLabel(title));layout.addWidget(f);return v
+  f=W.QFrame();f.setObjectName('card');v=W.QVBoxLayout(f);v.setContentsMargins(18,16,18,16);v.addWidget(label(title, 'widgetTitle'));layout.addWidget(f);return v
 class DirectoryFilter(C.QSortFilterProxyModel):
  def __init__(self, model):
   super().__init__(model)
@@ -140,6 +140,8 @@ class Files(Window):
   self.button(actions, 'New folder', self.mkdir)
   self.button(actions, 'Grid', lambda: self.switch_view(0))
   self.button(actions, 'List', lambda: self.switch_view(1))
+  details = self.button(actions, 'Info', lambda: self.inspector.setVisible(not self.inspector.isVisible()))
+  details.setAccessibleName('Show or hide file information')
   self.views = W.QStackedWidget()
   content.addWidget(self.views, 1)
   self.model = G.QFileSystemModel(self)
@@ -165,6 +167,8 @@ class Files(Window):
    view.clicked.connect(self.inspect)
    self.views.addWidget(view)
   self.view.setColumnWidth(0, 205)
+  self.build_inspector(body)
+  self.clear_inspector()
   self.recent_panel = W.QFrame(objectName='card')
   recent_layout = W.QVBoxLayout(self.recent_panel)
   recent_layout.setContentsMargins(10, 7, 10, 7)
@@ -173,6 +177,7 @@ class Files(Window):
   recent_layout.addWidget(self.recent_empty)
   self.recent_list = W.QListWidget()
   self.recent_list.setMaximumHeight(93)
+  self.recent_list.itemClicked.connect(lambda item: self.inspect(self.filter.mapFromSource(self.model.index(str(item.data(C.Qt.ItemDataRole.UserRole))))))
   self.recent_list.itemActivated.connect(
    lambda item: self.open_document(P(item.data(C.Qt.ItemDataRole.UserRole)))
   )
@@ -218,6 +223,7 @@ class Files(Window):
   self.address.setText(str(path))
   self.folder_name.setText('My Files' if path == home else path.name or '/')
   self.info.setText('')
+  self.clear_inspector()
   self.search.clear()
   index = self.model.setRootPath(str(path))
   self.filter.directory = C.QPersistentModelIndex(index)
@@ -266,11 +272,78 @@ class Files(Window):
   self.recent_empty.setVisible(not found)
 
  def inspect(self, index):
+  if not index.isValid():
+   return
   path = self.file_path(index)
   try:
-   self.info.setText('Folder' if path.is_dir() else f'{path.stat().st_size:,} bytes')
+   info = path.stat()
+   folder = path.is_dir()
+   regular = stat.S_ISREG(info.st_mode)
+   kind = 'Folder' if folder else 'Special file'
+   if regular:
+    kind = C.QMimeDatabase().mimeTypeForFile(str(path), C.QMimeDatabase.MatchMode.MatchExtension).comment()
+   detail = kind if folder else f'{kind} · {info.st_size:,} bytes'
+   date = C.QLocale().toString(C.QDateTime.fromSecsSinceEpoch(int(info.st_mtime)), C.QLocale.FormatType.ShortFormat)
+   self.info.setText(detail)
+   self.update_inspector(path, f'{detail}\nModified {date}\n{path.parent}', regular)
   except OSError:
    self.info.clear()
+   self.clear_inspector()
+
+ def build_inspector(self, body):
+  self.inspector = W.QFrame(objectName='sidebar')
+  self.inspector.setFixedWidth(236)
+  info = W.QVBoxLayout(self.inspector)
+  info.addWidget(label('Information', 'widgetTitle'))
+  self.preview = label()
+  self.preview.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
+  self.preview.setFixedHeight(132)
+  self.preview.setObjectName('filePreview')
+  info.addWidget(self.preview)
+  self.detail_title = label(role='widgetTitle')
+  self.detail_title.setWordWrap(True)
+  info.addWidget(self.detail_title)
+  self.details = label(role='sub')
+  self.details.setWordWrap(True)
+  self.details.setTextInteractionFlags(C.Qt.TextInteractionFlag.TextSelectableByMouse)
+  info.addWidget(self.details)
+  self.open_selected = self.button(info, 'Open', self.activate_selected)
+  info.addStretch()
+  body.addWidget(self.inspector)
+  self.inspector.hide()
+
+ def clear_inspector(self):
+  self.selected = None
+  self.preview.clear()
+  self.detail_title.setText('Select a file')
+  self.details.clear()
+  self.open_selected.setEnabled(False)
+
+ def activate_selected(self):
+  if self.selected is None:
+   return
+  if self.selected.is_dir():
+   self.go(self.selected)
+  else:
+   self.open_document(self.selected)
+
+ def update_inspector(self, path, details, regular):
+  self.selected = path
+  self.detail_title.setText(path.name)
+  self.details.setText(details)
+  self.open_selected.setEnabled(True)
+  reader = G.QImageReader(str(path))
+  reader.setAutoTransform(True)
+  size = reader.size() if regular else C.QSize()
+  if size.isValid() and size.width() * size.height() <= 60_000_000:
+   reader.setScaledSize(size.scaled(208, 124, C.Qt.AspectRatioMode.KeepAspectRatio))
+   image = reader.read()
+   if not image.isNull():
+    self.preview.setPixmap(G.QPixmap.fromImage(image))
+    self.details.setText(details + f'\n{size.width()} × {size.height()} px')
+    return
+  icon = self.filter.folder_icon if path.is_dir() else G.QIcon.fromTheme('text-x-generic')
+  self.preview.setPixmap(icon.pixmap(72, 72))
 
  def mkdir(self):
   name, ok = W.QInputDialog.getText(self, 'New folder', 'Name')
@@ -361,13 +434,33 @@ class Launcher(Window):
 
 class Search(Window):
  def __init__(self):
-  super().__init__('One Search',(790,530))
+  super().__init__('One Search', (860, 565), glass=True, heading=False)
   self.entries = applications()
   self.query = W.QLineEdit(placeholderText='Search applications, files or calculations')
+  self.query.setMinimumHeight(40)
   self.outer.addWidget(self.query)
+  body = W.QHBoxLayout()
+  self.outer.addLayout(body, 1)
+  sidebar = W.QFrame(objectName='sidebar')
+  sidebar.setFixedWidth(178)
+  filters = W.QVBoxLayout(sidebar)
+  filters.addWidget(label('One Search', 'widgetTitle'))
+  self.filters = W.QListWidget(objectName='sections')
+  self.groups = ('All Results', 'Apps', 'Files', 'Settings', 'Calculations', 'Conversions')
+  self.filters.addItems(self.groups)
+  self.filters.setCurrentRow(0)
+  filters.addWidget(self.filters)
+  body.addWidget(sidebar)
+  content = W.QVBoxLayout()
+  self.result_heading = label('Search One OS', 'widgetTitle')
+  content.addWidget(self.result_heading)
   self.results = W.QListWidget()
-  self.outer.addWidget(self.results, 1)
+  self.results.setIconSize(C.QSize(29, 29))
+  content.addWidget(self.results, 1)
+  body.addLayout(content, 1)
   self.actions = []
+  self.matches = []
+  self.filters.currentRowChanged.connect(self.render_results)
   self.query.textChanged.connect(self.search)
   self.query.returnPressed.connect(self.activate_current)
   self.results.itemActivated.connect(self.activate)
@@ -390,35 +483,75 @@ class Search(Window):
  def activate(self, item):
   self.actions[self.results.row(item)]()
 
- def add(self, label, action):
-  self.results.addItem(label)
-  self.actions.append(action)
+ def add(self, group, title, icon, action):
+  self.matches.append((group, title, icon, action))
 
- def search(self, query):
+ def render_results(self):
   self.results.clear()
   self.actions.clear()
+  selected = max(0, self.filters.currentRow())
+  group = self.groups[selected]
+  for category, title, icon, action in self.matches:
+   if selected == 0 or category == group:
+    item = W.QListWidgetItem(icon, title, self.results)
+    item.setSizeHint(C.QSize(0, 40))
+    self.actions.append(action)
+  if self.actions:
+   self.results.setCurrentRow(0)
+  if self.query.text().strip():
+   self.result_heading.setText(f'{group} · {len(self.actions)}')
+  else:
+   self.result_heading.setText('Search One OS')
+
+ def search(self, query):
+  self.matches.clear()
   query = query.strip()
   if not query:
+   self.render_results()
    return
   term = query.casefold()
   for entry in self.entries:
    name = entry.get_display_name()
    if term in name.casefold():
-    self.add('Application  ·  ' + name, lambda entry=entry: launch_application(self, entry))
+    self.add('Apps', 'Application  ·  ' + name, application_icon(entry),
+             lambda entry=entry: launch_application(self, entry))
   try:
    with os.scandir(home) as entries:
     for entry in entries:
      if not entry.name.startswith('.') and term in entry.name.casefold():
-      self.add('File  ·  ' + entry.name, lambda path=entry.path: openfile(path))
-      if len(self.actions) >= 100:
+      icon = G.QIcon.fromTheme('folder' if entry.is_dir(follow_symlinks=False) else 'text-x-generic')
+      self.add('Files', 'File  ·  ' + entry.name, icon, lambda path=entry.path: openfile(path))
+      if len(self.matches) >= 100:
        break
   except OSError:
    pass
+  for section in Settings.sections:
+   if term in f'{section} settings'.casefold():
+    self.add('Settings', section + ' Settings', G.QIcon.fromTheme('preferences-system'),
+             lambda section=section: application_mode('settings', section))
   result = calculation(query)
   if result is not None:
-   self.add('Calculation  ·  ' + result, lambda: app.clipboard().setText(result))
-  if self.actions:
-   self.results.setCurrentRow(0)
+   self.add('Calculations', 'Calculation  ·  ' + result, G.QIcon.fromTheme('accessories-calculator'),
+            lambda: app.clipboard().setText(result))
+  converted = storage_conversion(query)
+  if converted is not None:
+   self.add('Conversions', 'Conversion  ·  ' + converted, G.QIcon.fromTheme('drive-harddisk'),
+            lambda: app.clipboard().setText(converted))
+  self.render_results()
+
+
+def storage_conversion(query):
+ symbols = ('B', 'KB', 'MB', 'GB', 'TB', 'KIB', 'MIB', 'GIB', 'TIB')
+ conversion = re.fullmatch(r'(\d{1,15}(?:\.\d{1,8})?)\s*([a-z]+)\s+(?:to|in)\s+([a-z]+)',
+                           query, re.IGNORECASE)
+ if conversion is None:
+  return None
+ value, source, target = conversion.groups()
+ source, target = source.upper(), target.upper()
+ if source not in symbols or target not in symbols:
+  return None
+ factors = dict(zip(symbols, (1, 1000, 1000**2, 1000**3, 1000**4, 1024, 1024**2, 1024**3, 1024**4)))
+ return f'{float(value) * factors[source] / factors[target]:.8g} {target}'
 
 def calculation(query):
  if len(query) > 79:
@@ -441,36 +574,308 @@ def calculation(query):
  except (ValueError, SyntaxError, ArithmeticError):
   return None
 
+def application_mode(mode, *arguments):
+ return run(sys.executable, __file__, mode, *arguments)
+
+
+def command_button(window, layout, title, command):
+ if shutil.which(command[0]):
+  return window.button(layout, title, lambda: run(*command))
+ return None
+
+
+def current_volume():
+ match = re.search(r'Volume:\s+(\d+(?:\.\d+)?)', output('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@'))
+ return round(float(match[1]) * 100) if match else None
+
+
+def volume_slider(layout):
+ volume = current_volume()
+ row = W.QHBoxLayout()
+ slider = W.QSlider(C.Qt.Orientation.Horizontal)
+ slider.setAccessibleName('Output volume')
+ slider.setRange(0, 100)
+ display = label('Unavailable' if volume is None else f'{volume}%', 'sub')
+ slider.setEnabled(volume is not None)
+ if volume is not None:
+  slider.setValue(min(100, volume))
+  slider.valueChanged.connect(lambda value: display.setText(f'{value}%'))
+  apply_volume = C.QTimer(slider)
+  apply_volume.setInterval(140)
+  apply_volume.setSingleShot(True)
+  apply_volume.timeout.connect(lambda: run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', f'{slider.value()}%'))
+  slider.valueChanged.connect(lambda _: apply_volume.start())
+ row.addWidget(slider, 1)
+ row.addWidget(display)
+ layout.addLayout(row)
+ return slider
+
+
 class Controls(Window):
  def __init__(self):
-  super().__init__('One Control Center',(460,620))
-  v=self.card(self.outer,'Connectivity')
-  self.button(v,'Wi-Fi settings',lambda:kcm('kcm_networkmanagement'));self.button(v,'Bluetooth settings',lambda:kcm('kcm_bluetooth'))
-  v=self.card(self.outer,'Sound')
-  s=W.QSlider(C.Qt.Orientation.Horizontal if hasattr(C.Qt,'Orientation') else C.Qt.Horizontal);s.setRange(0,100)
-  raw=output('wpctl','get-volume','@DEFAULT_AUDIO_SINK@')
-  try:s.setValue(round(float(raw.split()[1])*100))
-  except (IndexError,ValueError):s.setEnabled(False)
-  s.sliderReleased.connect(lambda:run('wpctl','set-volume','@DEFAULT_AUDIO_SINK@',str(s.value()/100)));v.addWidget(s)
-  self.button(v,'Audio devices',lambda:kcm('kcm_pulseaudio'))
-  v=self.card(self.outer,'Appearance and display')
-  self.button(v,'Light appearance',lambda:run('plasma-apply-colorscheme','OneSilver'));self.button(v,'Dark appearance',lambda:run('plasma-apply-colorscheme','BreezeDark'));self.button(v,'Display settings',lambda:kcm('kcm_kscreen'))
-  self.button(v,'Capture screen',lambda:run('spectacle'))
+  super().__init__('One Control Center', (420, 470), glass=True, heading=False)
+  self.settings = appearance()
+  heading = W.QHBoxLayout()
+  heading.addWidget(label('One Control Center', 'heading'), 1)
+  self.button(heading, 'Settings', lambda: application_mode('settings'))
+  self.outer.addLayout(heading)
+  connectivity = self.card(self.outer, 'Connectivity')
+  wireless = output('nmcli', 'radio', 'wifi')
+  self.radio_row(connectivity, 'Wi-Fi', wireless in ('enabled', 'disabled'), wireless == 'enabled',
+                 lambda checked: run('nmcli', 'radio', 'wifi', 'on' if checked else 'off'))
+  bluetooth = re.search(r'Powered:\s+(yes|no)', output('bluetoothctl', 'show'))
+  self.radio_row(connectivity, 'Bluetooth', bluetooth is not None, bool(bluetooth and bluetooth[1] == 'yes'),
+                 lambda checked: run('bluetoothctl', 'power', 'on' if checked else 'off'))
+  appearance_card = self.card(self.outer, 'Appearance')
+  self.radio_row(appearance_card, 'Dark Mode', True, dark_appearance(self.settings), self.set_dark)
+  sound = self.card(self.outer, 'Output Volume')
+  volume_slider(sound)
+  capture = ('spectacle',)
+  if shutil.which(capture[0]):
+   command_button(self, self.outer, 'Capture Screen', capture)
   self.outer.addStretch()
+
+ def radio_row(self, parent, title, available, checked, action):
+  row = W.QHBoxLayout()
+  row.addWidget(label(title, 'widgetTitle'), 1)
+  if available:
+   toggle = W.QCheckBox('On')
+   toggle.setAccessibleName(title)
+   toggle.setChecked(checked)
+   toggle.toggled.connect(action)
+   row.addWidget(toggle)
+  else:
+   row.addWidget(label('Unavailable', 'sub'))
+  parent.addLayout(row)
+
+ def set_dark(self, checked):
+  self.settings.setValue('appearance/mode', 'dark' if checked else 'light')
+  self.settings.sync()
+  apply_palette(app, checked, self.settings.value('appearance/accent', '#6879df'))
+
+
 class Settings(Window):
- def __init__(self):
-  super().__init__('One Settings',(950,650));v=self.card(self.outer,'Personalization')
-  self.button(v,'Silver Light',lambda:run('plasma-apply-colorscheme','OneSilver'));self.button(v,'Dark',lambda:run('plasma-apply-colorscheme','BreezeDark'))
-  self.button(v,'Wallpaper',lambda:run('plasma-apply-wallpaperimage','/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'))
-  row=W.QHBoxLayout();self.outer.addLayout(row)
-  for title,items in [('System',[('Display','kcm_kscreen'),('Sound','kcm_pulseaudio'),('Network','kcm_networkmanagement')]),('Experience',[('Shortcuts','kcm_keys'),('Accessibility','kcm_access'),('Window effects','kcm_kwin_effects')])]:
-   v=self.card(row,title)
-   for label,key in items:self.button(v,label,lambda key=key:kcm(key))
-  self.button(self.outer,'All system settings',lambda:run('systemsettings'));self.outer.addStretch()
+ sections = ('Personalization', 'Display', 'Sound', 'Network', 'Storage', 'Accessibility', 'About')
+ accents = ('#6879df', '#dc5b89', '#e48047', '#d2a339', '#54a66e', '#41abbd', '#478fde', '#8d64da')
+
+ def __init__(self, initial='Personalization'):
+  super().__init__('One Settings', (1135, 725), glass=True, heading=False)
+  self.settings = appearance()
+  toolbar = W.QHBoxLayout()
+  toolbar.addWidget(label('One Settings', 'widgetTitle'), 1)
+  self.query = W.QLineEdit(placeholderText='Search Settings')
+  self.query.setMaximumWidth(260)
+  toolbar.addWidget(self.query)
+  self.outer.addLayout(toolbar)
+  body = W.QHBoxLayout()
+  self.outer.addLayout(body, 1)
+  sidebar = W.QFrame(objectName='sidebar')
+  sidebar.setFixedWidth(174)
+  rail = W.QVBoxLayout(sidebar)
+  rail.addWidget(label('One Settings', 'widgetTitle'))
+  rail.addWidget(label('One OS by iOne', 'sub'))
+  self.navigation = W.QListWidget(objectName='sections')
+  icons = ('preferences-desktop-theme', 'video-display', 'audio-volume-high', 'network-wireless',
+           'drive-harddisk', 'preferences-desktop-accessibility', 'help-about')
+  for name, icon in zip(self.sections, icons):
+   W.QListWidgetItem(G.QIcon.fromTheme(icon), name, self.navigation)
+  rail.addWidget(self.navigation, 1)
+  rail.addWidget(label('One OS 1.0', 'widgetTitle'))
+  rail.addWidget(label('Developer Preview', 'sub'))
+  body.addWidget(sidebar)
+  self.stack = W.QStackedWidget()
+  body.addWidget(self.stack, 1)
+  self.build_personalization()
+  self.build_system_pages()
+  self.navigation.currentRowChanged.connect(self.stack.setCurrentIndex)
+  self.navigation.setCurrentRow(self.sections.index(initial) if initial in self.sections else 0)
+  self.query.textChanged.connect(self.filter_sections)
+
+ def filter_sections(self, query):
+  first = None
+  for index, name in enumerate(self.sections):
+   matches = query.strip().casefold() in name.casefold()
+   self.navigation.item(index).setHidden(not matches)
+   if matches and first is None:
+    first = index
+  if query and first is not None:
+   self.navigation.setCurrentRow(first)
+
+ def page(self, title):
+  scroll = W.QScrollArea(objectName='settingsScroll')
+  scroll.setWidgetResizable(True)
+  page = W.QWidget(objectName='settingsPage')
+  scroll.viewport().setAutoFillBackground(False)
+  layout = W.QVBoxLayout(page)
+  layout.setContentsMargins(5, 1, 5, 5)
+  layout.addWidget(label(title, 'heading'))
+  scroll.setWidget(page)
+  self.stack.addWidget(scroll)
+  return layout
+
+ def build_personalization(self):
+  page = self.page('Personalization')
+  page.addWidget(label('Choose how One OS looks and feels.', 'sub'))
+  body = W.QHBoxLayout()
+  page.addLayout(body)
+  main = W.QVBoxLayout()
+  body.addLayout(main, 2)
+  side = W.QVBoxLayout()
+  body.addLayout(side, 1)
+  modes = self.card(main, 'Appearance')
+  choices = W.QHBoxLayout()
+  modes.addLayout(choices)
+  self.mode_buttons = W.QButtonGroup(self)
+  original = str(asset('oneos.svg'))
+  if not P(original).is_file():
+   original = '/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'
+  for mode, title, path in (('light', 'Light', original), ('dark', 'Dark', str(asset('oneos-dark.svg'))),
+                            ('auto', 'Auto', original)):
+   button = W.QToolButton(text=title)
+   button.setCheckable(True)
+   button.setToolButtonStyle(C.Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+   preview = G.QPixmap(path).scaled(166, 88, C.Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                   C.Qt.TransformationMode.SmoothTransformation)
+   if mode == 'auto' and not preview.isNull():
+    alternate = G.QPixmap(str(asset('oneos-dark.svg'))).scaled(preview.size())
+    painter = G.QPainter(preview)
+    half = preview.width() // 2
+    painter.drawPixmap(half, 0, alternate.copy(half, 0, preview.width() - half, preview.height()))
+    painter.end()
+   button.setIcon(G.QIcon(preview))
+   button.setIconSize(C.QSize(145, 78))
+   button.setSizePolicy(W.QSizePolicy.Policy.Expanding, W.QSizePolicy.Policy.Fixed)
+   button.setChecked(mode == appearance_mode(self.settings))
+   self.mode_buttons.addButton(button)
+   button.clicked.connect(lambda checked=False, value=mode: self.save('mode', value))
+   choices.addWidget(button, 1)
+  row = W.QHBoxLayout()
+  row.addWidget(label('Accent Color', 'widgetTitle'))
+  self.accents_group = W.QButtonGroup(self)
+  chosen = self.settings.value('appearance/accent', self.accents[0])
+  for color in self.accents:
+   button = W.QToolButton()
+   button.setAccessibleName(f'Accent {color}')
+   button.setCheckable(True)
+   button.setChecked(color == chosen)
+   button.setFixedSize(20, 20)
+   button.setStyleSheet(f'QToolButton {{background:{color}; border-radius:10px; padding:0; border: 2px solid white;}}'
+                        'QToolButton:checked {border: 2px solid #293447;}')
+   self.accents_group.addButton(button)
+   button.clicked.connect(lambda checked=False, value=color: self.save('accent', value))
+   row.addWidget(button)
+  row.addStretch()
+  modes.addLayout(row)
+
+  wallpaper = self.card(main, 'Wallpaper')
+  self.wallpaper_label = label(role='sub')
+  wallpaper.addWidget(self.wallpaper_label)
+  row = W.QHBoxLayout()
+  self.button(row, 'Choose Image…', self.choose_wallpaper)
+  self.button(row, 'Use Silver Flow', lambda: self.save('wallpaper', ''))
+  wallpaper.addLayout(row)
+  self.update_wallpaper_label()
+  display = self.card(main, 'Display')
+  display.addWidget(label(self.display_description(), 'sub'))
+  command_button(self, display, 'Display Settings', ('systemsettings', 'kcm_kscreen'))
+  sound = self.card(main, 'Sound')
+  volume_slider(sound)
+  command_button(self, sound, 'Audio Devices', ('systemsettings', 'kcm_pulseaudio'))
+  main.addStretch()
+
+  device = self.card(side, 'This Device')
+  device.addWidget(label(platform.node(), 'widgetTitle'))
+  artwork = GlassArtwork(asset('silver-orbit.svg'))
+  artwork.setMinimumHeight(98)
+  device.addWidget(artwork)
+  device.addWidget(label(f'{platform.machine()} · Linux {platform.release().split("-")[0]}', 'sub'))
+  quick = self.card(side, 'Quick Controls')
+  self.add_preference(quick, 'Reduce Transparency', 'reduce_transparency')
+  self.add_preference(quick, 'Reduce Motion', 'reduce_motion')
+  side.addStretch()
+  page.addStretch()
+
+ def build_system_pages(self):
+  display = self.page('Display')
+  display.addWidget(label(self.display_description(), 'sub'))
+  command_button(self, display, 'Open Display Settings', ('systemsettings', 'kcm_kscreen'))
+  display.addStretch()
+  sound = self.page('Sound')
+  volume_slider(self.card(sound, 'Output Volume'))
+  command_button(self, sound, 'Audio Devices', ('systemsettings', 'kcm_pulseaudio'))
+  sound.addStretch()
+  network = self.page('Network')
+  command_button(self, network, 'Network Connections', ('nm-connection-editor',))
+  self.button(network, 'One Control Center', lambda: application_mode('controls'))
+  network.addStretch()
+  storage = self.page('Storage')
+  usage = shutil.disk_usage(home)
+  storage.addWidget(label(f'{usage.free / 2**30:.1f} GiB free of {usage.total / 2**30:.1f} GiB', 'widgetTitle'))
+  bar = W.QProgressBar()
+  bar.setValue(round(100 * usage.used / usage.total))
+  storage.addWidget(bar)
+  self.button(storage, 'Open One Files', lambda: application_mode('files'))
+  storage.addStretch()
+  accessibility = self.page('Accessibility')
+  self.add_preference(accessibility, 'Reduce Transparency', 'reduce_transparency')
+  self.add_preference(accessibility, 'Reduce Motion', 'reduce_motion')
+  accessibility.addStretch()
+  about = self.page('About')
+  about.addWidget(label('One OS 1.0 · Developer Preview', 'widgetTitle'))
+  self.button(about, 'System Information', lambda: application_mode('about'))
+  about.addStretch()
+
+ def display_description(self):
+  screen = app.primaryScreen()
+  geometry = screen.size()
+  return f'{geometry.width()} × {geometry.height()} · {screen.refreshRate():.0f} Hz'
+
+ def add_preference(self, layout, title, key):
+  check = W.QCheckBox(title)
+  check.setChecked(self.settings.value('appearance/' + key, False, type=bool))
+  check.toggled.connect(lambda checked: self.save(key, checked))
+  subscribe = getattr(self, 'preference_widgets', {})
+  self.preference_widgets = subscribe
+  subscribe.setdefault(key, []).append(check)
+  layout.addWidget(check)
+
+ def save(self, key, value):
+  self.settings.setValue('appearance/' + key, value)
+  self.settings.sync()
+  if key in ('mode', 'accent'):
+   apply_palette(app, dark_appearance(self.settings),
+                 self.settings.value('appearance/accent', self.accents[0]))
+  elif key == 'wallpaper':
+   self.update_wallpaper_label()
+  for check in self.preference_widgets.get(key, ()):
+   with C.QSignalBlocker(check):
+    check.setChecked(value)
+
+ def update_wallpaper_label(self):
+  path = self.settings.value('appearance/wallpaper', '')
+  self.wallpaper_label.setText(P(path).name if path else 'Silver Flow')
+
+ def choose_wallpaper(self):
+  path, _ = W.QFileDialog.getOpenFileName(self, 'Choose Wallpaper', str(home), 'Images (*.png *.jpg *.jpeg *.webp *.svg)')
+  if path and not G.QImageReader(path).canRead():
+   W.QMessageBox.warning(self, 'Wallpaper', 'This image could not be opened.')
+  elif path:
+   self.save('wallpaper', path)
+
+
 class About(Window):
  def __init__(self):
-  super().__init__('One OS by iOne',(420,510));v=self.card(self.outer,'One OS 1.0 · Silver Glass')
-  logo=W.QLabel();logo.setPixmap(G.QPixmap('/usr/share/icons/hicolor/scalable/apps/oneos.svg').scaled(128,128));v.addWidget(logo)
+  super().__init__('One OS by iOne', (365, 470), glass=True, heading=False)
+  v = self.card(self.outer, 'One OS by iOne')
+  orbit = GlassArtwork(asset('silver-orbit.svg'))
+  orbit.setMinimumHeight(135)
+  v.addWidget(orbit)
+  title = label('One OS', 'heroTitle')
+  title.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
+  v.addWidget(title)
+  version = label('Version 1.0 · Developer Preview', 'sub')
+  version.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
+  v.addWidget(version)
   v.addWidget(W.QLabel('Developer Preview\nLinux '+platform.release()+'\nArchitecture: '+platform.machine()))
   cpu=output('lscpu');model=next((x.split(':',1)[1].strip() for x in cpu.splitlines() if x.startswith('Model name:')),platform.processor())
   v.addWidget(W.QLabel(model));v.addWidget(W.QLabel('RAM: '+str(round(os.sysconf('SC_PAGE_SIZE')*os.sysconf('SC_PHYS_PAGES')/2**30,1))+' GiB'))
@@ -539,7 +944,7 @@ if __name__ == '__main__':
  windows = {'files': Files, 'launcher': Launcher, 'search': Search, 'controls': Controls,
             'settings': Settings, 'about': About, 'dashboard': Dashboard, 'welcome': Welcome}
  app.setDesktopFileName('one-ui-' + mode)
- window = windows.get(mode, Dashboard)()
+ window = Settings(sys.argv[2]) if mode == 'settings' and len(sys.argv) > 2 else windows.get(mode, Dashboard)()
  window.show()
  if os.environ.get('ONEOS_SMOKE_TEST') == '1':
   C.QTimer.singleShot(200, app.quit)

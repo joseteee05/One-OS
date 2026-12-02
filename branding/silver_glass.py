@@ -10,7 +10,28 @@ def appearance():
     return QtCore.QSettings('iOne', 'One OS')
 
 
-def apply_palette(app, dark):
+def appearance_mode(settings):
+    return settings.value('appearance/mode', 'dark' if settings.value('dark', False, type=bool) else 'light')
+
+
+def dark_appearance(settings):
+    mode = appearance_mode(settings)
+    return mode == 'dark' or (mode == 'auto' and not 7 <= QtCore.QTime.currentTime().hour() < 19)
+
+
+def wallpaper_path(settings, dark):
+    custom = settings.value('appearance/wallpaper', '', type=str)
+    if custom and Path(custom).is_file():
+        return custom
+    if dark:
+        return str(asset('oneos-dark.svg'))
+    return str(Path(__file__).with_name('oneos.svg')) if Path(__file__).with_name('oneos.svg').is_file() else WALLPAPER
+
+
+def apply_palette(app, dark, accent='#6879df'):
+
+    if not QtGui.QColor(accent).isValid():
+        accent = '#6879df'
     ink = '#f2f3f8' if dark else '#191b24'
     secondary = '#bbc2d2' if dark else '#545b6e'
     surface = '#292e3c' if dark else '#e6e9f4'
@@ -31,7 +52,7 @@ def apply_palette(app, dark):
     gradient = f'qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {highlight},stop:1 {lowlight})'
     app.setStyleSheet(f"""
         QWidget {{ font-family: sans-serif; font-size: 13px; color: {ink}; }}
-        QMainWindow {{ background: {gradient}; }}
+        QMainWindow, QDialog {{ background: {gradient}; }}
         QFrame#windowSurface, QFrame#card, QFrame#sidebar {{ background: {gradient}; border: 1px solid {edge}; border-radius: 17px; }}
         QLabel#heading {{ font-size: 25px; font-weight: 650; }}
         QLabel#heroTitle {{ font-size: 47px; font-weight: 700; }}
@@ -83,7 +104,15 @@ def apply_palette(app, dark):
         QMenu::item {{ padding: 5px 16px; }}
         QMenu::item:selected {{ background: {selection}; }}
         QProgressBar {{ border: none; background: {lowlight}; border-radius: 3px; }}
-        QProgressBar::chunk {{ border-radius: 3px; background: #8895bd; }}
+        QProgressBar::chunk {{ border-radius: 3px; background: {accent}; }}
+        QSlider::groove:horizontal {{ height: 6px; border-radius: 3px; background: {lowlight}; }}
+        QSlider::sub-page:horizontal {{ background: {accent}; border-radius: 3px; }}
+        QSlider::handle:horizontal {{ width: 15px; margin: -5px 0; border-radius: 7px; background: {highlight}; border: 1px solid {edge}; }}
+        QFrame#preview, QFrame#result {{ background: {pane}; border: 1px solid {edge}; border-radius: 13px; }}
+        QListWidget#sections {{ background: transparent; border: 0; }}
+        QListWidget#sections::item {{ min-height: 28px; padding-left: 9px; }}
+        QScrollArea#settingsScroll, QWidget#settingsPage {{ background: transparent; border: none; }}
+        QLabel#count {{ color: {secondary}; font-size: 11px; }}
         QHeaderView::section {{ padding: 5px; background: {surface}; border: 0; }}
         QToolTip {{ background: {highlight}; color: {ink}; border: 1px solid {edge}; padding: 4px; }}
     """)

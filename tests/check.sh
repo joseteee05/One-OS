@@ -12,6 +12,8 @@ with tempfile.TemporaryDirectory() as td:
  p=pathlib.Path(td); root=p/'root'; (root/'usr/lib').mkdir(parents=True); (root/'usr/lib/os-release').write_text('NAME="Debian"\nID=debian\nVERSION_ID="13"\nPRETTY_NAME="Debian"\n')
  layout=root/'usr/share/plasma/shells/org.kde.plasma.desktop/contents/layout.js'; layout.parent.mkdir(parents=True); layout.write_text('// original')
  app=root/'usr/share/applications/org.kde.dolphin.desktop'; app.parent.mkdir(parents=True); app.write_text('[Desktop Entry]\nName=Dolphin\nName[es]=Dolphin\nExec=dolphin %U\n')
+ installer=root/'etc/calamares/branding/debian/branding.desc'; installer.parent.mkdir(parents=True)
+ installer.write_text('windowSize: 800px,580px\nimages:\n  productLogo: debian.svg\n  productIcon: debian.svg\nstyle:\n  SidebarBackground: "#000000"\n')
  grub=p/'grub.cfg'; grub.write_text('menuentry "Debian Live" {\n linux /live/vmlinuz boot=live\n}\n')
  subprocess.run(['python3','scripts/customize.py',str(root),'branding',str(grub)],check=True)
  assert 'ID=debian' in (root/'usr/lib/os-release').read_text()
@@ -21,6 +23,10 @@ with tempfile.TemporaryDirectory() as td:
  assert layout.read_text()=='// original'
  assert not layout.with_suffix('.js.upstream').exists()
  assert (root/'usr/share/oneos/layout.js').is_file()
+ assert 'productLogo: "oneos-icon.svg"' in installer.read_text()
+ assert installer.with_name('stylesheet.qss').is_file()
+ assert (root/'usr/share/sddm/themes/oneos-silver-glass/Main.qml').is_file()
+ assert 'Current=oneos-silver-glass' in (root/'etc/sddm.conf.d/99-oneos-session.conf').read_text()
  for path in ('/usr/local/bin/silver_glass.py','/usr/share/oneos/silver-orbit.svg',
               '/usr/share/oneos/silver-folder.svg','/usr/share/themes/SilverGlass/openbox-3/themerc',
               '/usr/share/applications/one-ui-welcome.desktop'):

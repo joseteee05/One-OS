@@ -45,6 +45,17 @@ PYTHON
 capture "$OUT/desktop.png"
 [[ "$result" == 0 && -f "$HOME/.oneos-shell-ready" ]] || { echo 'FAIL: independent One Shell session did not reach readiness'; exit 1; }
 
+# Send a desktop notification to the same D-Bus service that applications use.
+notification_service=org.freedesktop.Notifications
+notification_object=/org/freedesktop/Notifications
+server=$(gdbus call --session --timeout 5 --dest "$notification_service" --object-path "$notification_object" --method "$notification_service.GetServerInformation")
+[[ "$server" == *"'One Shell'"* ]]
+notice=$(gdbus call --session --timeout 5 --dest "$notification_service" --object-path "$notification_object" \
+  --method "$notification_service.Notify" 'One OS Test' 0 '' 'Desktop session ready' 'Session test message' '[]' '{}' 0)
+[[ "$notice" == "(uint32 1,)" ]]
+gdbus call --session --timeout 5 --dest "$notification_service" --object-path "$notification_object" \
+  --method "$notification_service.CloseNotification" 1 >/dev/null
+
 wmctrl -s 1
 sleep .3
 for window in 'One Shell Top Bar' 'One Shell Dock' 'One Shell Widgets'; do

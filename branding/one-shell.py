@@ -9,7 +9,8 @@ import sys
 
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
-from silver_glass import WALLPAPER, appearance, apply_palette, asset, label
+from one_notifications import Notifications
+from silver_glass import appearance, apply_palette, asset, dark_appearance, label, wallpaper_path
 
 Qt = C.Qt
 UI = Path(__file__).with_name('one-ui.py') if os.environ.get('ONEOS_PREFLIGHT') == '1' else '/usr/local/bin/one-ui'
@@ -57,6 +58,7 @@ class DockTile(W.QToolButton):
     def __init__(self):
         super().__init__()
         self.base_size = 30
+        self.reduce_motion = False
         self.animation = C.QVariantAnimation(self)
         self.animation.setDuration(125)
         self.animation.setEasingCurve(C.QEasingCurve.Type.OutCubic)
@@ -72,6 +74,9 @@ class DockTile(W.QToolButton):
 
     def animate(self, target):
         self.animation.stop()
+        if self.reduce_motion:
+            self.render_icon(self.base_size)
+            return
         self.animation.setStartValue(self.iconSize().width())
         self.animation.setEndValue(target)
         self.animation.start()
@@ -87,7 +92,7 @@ class DockTile(W.QToolButton):
 
 class Wallpaper:
     def __init__(self):
-        self.original = G.QPixmap(os.environ.get('ONEOS_WALLPAPER', WALLPAPER))
+        self.original = G.QPixmap()
         self.image = G.QPixmap()
         self.soft = G.QPixmap()
         self.geometry = C.QRect()
@@ -130,6 +135,7 @@ class GlassSurface(W.QWidget):
         self.wallpaper = wallpaper
         self.radius = radius
         self.dark = False
+        self.reduce_transparency = False
 
     def outline(self, inset=0):
         rect = C.QRectF(self.rect()).adjusted(inset, inset, -inset, -inset)
@@ -148,11 +154,15 @@ class GlassSurface(W.QWidget):
         painter.setClipPath(self.outline())
         painter.fillRect(self.rect(), G.QColor('#b1b8cb'))
         origin = self.mapToGlobal(C.QPoint()) - self.wallpaper.geometry.topLeft()
-        painter.drawPixmap(self.rect(), self.wallpaper.soft, C.QRect(origin, self.size()))
+        if not self.reduce_transparency:
+            painter.drawPixmap(self.rect(), self.wallpaper.soft, C.QRect(origin, self.size()))
         tint = G.QLinearGradient(0, 0, 0, self.height())
         tint.setColorAt(0, G.QColor(30, 34, 48, 224) if self.dark else G.QColor(248, 249, 253, 204))
         tint.setColorAt(1, G.QColor(29, 34, 48, 235) if self.dark else G.QColor(221, 226, 242, 170))
-        painter.fillRect(self.rect(), tint)
+        if self.reduce_transparency:
+            painter.fillRect(self.rect(), G.QColor('#282d3c' if self.dark else '#e8ebf4'))
+        else:
+            painter.fillRect(self.rect(), tint)
         painter.setPen(G.QColor('#667088' if self.dark else '#f8faff'))
         painter.drawPath(self.outline(0.7))
 
@@ -359,6 +369,7 @@ class Shell:
     def __init__(self, app, *, live):
         self.app = app
         self.settings = appearance()
+        self.notifications = Notifications(app)
         self.wallpaper = Wallpaper()
         self.desktop = Desktop(self.wallpaper)
         self.windows = [self.desktop]
@@ -369,7 +380,8 @@ class Shell:
         self.init_bar(live)
         self.init_dock()
         self.init_widgets()
-        self.set_theme(self.settings.value('dark', False, type=bool))
+        self.preferences = None
+        self.sync_appearance()
         self.set_screen(app.primaryScreen())
         app.primaryScreenChanged.connect(self.set_screen)
         for window in self.windows:
@@ -425,6 +437,9 @@ class Shell:
         ):
             row.addWidget(tool(name, action))
         row.addStretch()
+        notify = tool('Notifications', lambda: self.notifications.show(self.screen.geometry()), 'notifications')
+        self.notifications.button = notify
+        row.addWidget(notify)
         for name, icon, action in (
             ('Search', 'system-search', lambda: self.open_ui('search')),
             ('Network settings', 'network-wireless', lambda: self.open_ui('controls')),
@@ -505,17 +520,36 @@ class Shell:
         self.glass.append(card)
         return card
 
-    def set_theme(self, dark):
+    def sync_appearance(self):
+        self.settings.sync()
+        dark = dark_appearance(self.settings)
+        accent = self.settings.value('appearance/accent', '#6879df', type=str)
+        wallpaper = self.settings.value('appearance/wallpaper', '', type=str)
+        opaque = self.settings.value('appearance/reduce_transparency', False, type=bool)
+        still = self.settings.value('appearance/reduce_motion', False, type=bool)
+        preferences = dark, accent, wallpaper, opaque, still
+        if preferences == self.preferences:
+            return
+        self.preferences = preferences
         self.dark = dark
-        apply_palette(self.app, dark)
+        original = os.environ.get('ONEOS_WALLPAPER')
+        image = wallpaper_path(self.settings, dark)
+        if original and not dark and not wallpaper:
+            image = original
+        self.wallpaper.original = G.QPixmap(image)
+        if self.screen:
+            self.place(self.screen.geometry())
+        apply_palette(self.app, dark, accent)
         for glass in self.glass:
             glass.dark = dark
+            glass.reduce_transparency = opaque
             glass.update()
+        for _, button, _ in self.dock_entries:
+            button.reduce_motion = still
 
     def toggle_theme(self):
-        self.set_theme(not self.dark)
-        self.settings.setValue('dark', self.dark)
-        self.refresh()
+        self.settings.setValue('appearance/mode', 'light' if self.dark else 'dark')
+        self.sync_appearance()
 
     def set_screen(self, screen):
         if self.screen:
@@ -560,13 +594,14 @@ class Shell:
         windows = {}
         for line in output('wmctrl', '-lp').splitlines():
             fields = line.split(None, 4)
-            if len(fields) == 5 and not fields[4].startswith('One Shell '):
+            if len(fields) == 5 and not fields[4].startswith(('One Shell ', 'One Window Overview')):
                 wid, _, pid, _, title = fields
                 if pid.isdecimal():
                     windows[wid] = int(pid), title
         return windows
 
     def refresh(self):
+        self.sync_appearance()
         self.system.refresh()
         if not self.media.isHidden():
             self.media.refresh()
@@ -596,14 +631,76 @@ class Shell:
             self.tasks[key] = task
 
     def window_menu(self):
-        menu = W.QMenu(self.top)
+        if getattr(self, 'overview', None) and self.overview.isVisible():
+            self.overview.activateWindow()
+            return
+        dialog = W.QDialog()
+        self.overview = dialog
+        dialog.setWindowTitle('One Window Overview')
+        dialog.resize(625, 425)
+        layout = W.QVBoxLayout(dialog)
+        layout.setContentsMargins(17, 15, 17, 15)
+        layout.addWidget(label('Desktops', 'heading'))
+        workspaces = W.QHBoxLayout()
+        layout.addLayout(workspaces)
+        for line in output('wmctrl', '-d').splitlines():
+            fields = line.split(None, 9)
+            if len(fields) != 10 or not fields[0].isdecimal():
+                continue
+            index, active, name = fields[0], fields[1] == '*', fields[9]
+            button = W.QToolButton(text=name)
+            button.setCheckable(True)
+            button.setChecked(active)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            button.setIcon(G.QIcon(self.wallpaper.original))
+            button.setIconSize(C.QSize(90, 43))
+            button.clicked.connect(lambda checked=False, index=index: self.switch_workspace(dialog, index))
+            workspaces.addWidget(button, 1)
+        layout.addWidget(label('Open Windows', 'widgetTitle'))
+        windows = W.QListWidget()
+        layout.addWidget(windows, 1)
         for wid, (_, title) in self.active_windows().items():
-            self.popup_item(menu, title, lambda checked=False, wid=wid: start('wmctrl', '-ia', wid))
-        if not menu.isEmpty():
-            menu.addSeparator()
-        for index, name in enumerate(('Work', 'Design', 'Research', 'Personal')):
-            self.popup_item(menu, name, lambda checked=False, i=index: start('wmctrl', '-s', str(i)))
-        menu.exec(G.QCursor.pos())
+            item = W.QListWidgetItem(G.QIcon.fromTheme('preferences-system-windows'), title, windows)
+            item.setData(Qt.ItemDataRole.UserRole, wid)
+        windows.itemActivated.connect(lambda item: self.activate_window(dialog, item))
+        actions = W.QHBoxLayout()
+        layout.addLayout(actions)
+        for title, action in (
+            ('Focus', lambda item: self.activate_window(dialog, item)),
+            ('Snap Left', lambda item: self.snap_window(dialog, item, False)),
+            ('Snap Right', lambda item: self.snap_window(dialog, item, True)),
+        ):
+            button = W.QPushButton(title)
+            button.setEnabled(windows.count() > 0)
+            button.clicked.connect(lambda checked=False, action=action: action(windows.currentItem()))
+            actions.addWidget(button)
+        if windows.count():
+            windows.setCurrentRow(0)
+        else:
+            layout.addWidget(label('No application windows are open.', 'sub'))
+        dialog.show()
+
+    def switch_workspace(self, dialog, index):
+        start('wmctrl', '-s', index)
+        dialog.close()
+
+    def activate_window(self, dialog, item):
+        if item:
+            dialog.close()
+            start('wmctrl', '-ia', item.data(Qt.ItemDataRole.UserRole))
+
+    def snap_window(self, dialog, item, right):
+        if not item:
+            return
+        window = item.data(Qt.ItemDataRole.UserRole)
+        screen = self.screen.geometry()
+        half = screen.width() // 2
+        x = screen.x() + (half if right else 0)
+        y = screen.y() + 32
+        dialog.close()
+        output('wmctrl', '-ir', window, '-b', 'remove,maximized_vert,maximized_horz')
+        output('wmctrl', '-ir', window, '-e', f'0,{x},{y},{half},{max(100, screen.height() - 125)}')
+        start('wmctrl', '-ia', window)
 
     def ready(self):
         names = [window.windowTitle() for window in self.windows]
