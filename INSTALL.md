@@ -6,8 +6,8 @@ No uses una ISO experimental en tu ordenador principal sin verificarla. Haz una 
 En Debian/Ubuntu: `sudo apt install qemu-system-x86 qemu-utils ovmf`.
 
 ```bash
-./scripts/test-vm.sh dist/OneOS-1.0-beta2-x86_64.iso uefi
-./scripts/test-vm.sh dist/OneOS-1.0-beta2-x86_64.iso bios
+./scripts/test-vm.sh dist/OneOS-1.0-beta3-x86_64.iso uefi
+./scripts/test-vm.sh dist/OneOS-1.0-beta3-x86_64.iso bios
 ```
 
 Cada prueba utiliza un disco QCOW2 temporal vacío. Prueba el modo Live, abre las aplicaciones, instala con Calamares y reinicia. Si la máquina vuelve al USB virtual, usa el menú de arranque y elige su disco virtual. El disco de la prueba se elimina al cerrar QEMU. No se conectan discos físicos.

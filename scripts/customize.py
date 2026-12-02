@@ -86,13 +86,14 @@ raw=re.sub(r'(?m)^(\s*menuentry\s+[\'\"])([^\'\"\n]*)([\'\"])',lambda m:m[1]+m[2
 grub.write_text(raw)
 # Install the native Qt suite only when the image contains its required runtime.
 copy(brand/'one-ui.py','/usr/local/bin/one-ui')
-for module in ('silver_glass.py','one_notifications.py'):
+for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py'):
  copy(brand/module,'/usr/local/bin/'+module)
 p('/usr/local/bin/one-ui').chmod(0o755)
 for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','one-settings'),('about','About One OS','oneos'),('dashboard','One Dashboard','oneos')]:
  metadata = {
   'settings': 'Name[es]=Ajustes\nGenericName=System Settings\nGenericName[es]=Configuración del sistema\nKeywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n',
   'about': 'Name[es]=Acerca de One OS\n',
+  'controls': 'Name[es]=Centro de control\n',
  }.get(mode, '')
  categories = 'Settings;System;' if mode == 'settings' else 'Utility;'
  put(f'/usr/share/applications/one-ui-{mode}.desktop',

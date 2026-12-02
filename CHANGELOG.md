@@ -1,5 +1,13 @@
 # Cambios
 
+## One OS 1.0 Beta 3 de 8
+
+- Pantalla detecta los monitores activos en X11 y permite probar su resolución y frecuencia. Restaura el modo anterior si dejas pasar la confirmación.
+- El Centro de control reúne Wi‑Fi, Bluetooth, volumen, silencio, tema y modo ligero. Ajustes de red muestra las conexiones activas.
+- One Files permite renombrar, copiar, mover y enviar a la papelera. Las operaciones se ejecutan aparte del escritorio y respetan un destino existente.
+- El menú de sesión permite reiniciar y apagar con confirmación. La vista de ventanas carga los escritorios y las aplicaciones sin bloquear la interfaz.
+- El resumen de GitHub Actions identifica el ZIP de la ISO y muestra dónde descargarlo.
+
 ## One OS 1.0 Beta 2 de 8
 
 - Ajustes nativos destacados en la barra superior, el dock y el menú One OS. El buscador reconoce «ajustes» y «configuración», con o sin tilde.

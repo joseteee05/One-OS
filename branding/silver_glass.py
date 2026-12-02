@@ -17,8 +17,8 @@ def build_label():
     return f"One OS {release['ONEOS_VERSION']} Beta {release['ONEOS_BUILD']}/{release['ONEOS_BUILD_TOTAL']}"
 
 
-def read_command(owner, command, callback, timeout=1500):
-    """Deliver command output on Qt's event loop without blocking the interface."""
+def run_command(owner, command, callback, timeout=1500):
+    """Deliver command output and success on Qt's event loop."""
     process = QtCore.QProcess(owner)
     environment = QtCore.QProcessEnvironment.systemEnvironment()
     environment.insert('LC_ALL', 'C.UTF-8')
@@ -29,9 +29,10 @@ def read_command(owner, command, callback, timeout=1500):
 
     def finish(success):
         timer.stop()
-        text = bytes(process.readAllStandardOutput()).decode(errors='replace').strip() if success else ''
+        stream = process.readAllStandardOutput() if success else process.readAllStandardError()
+        text = bytes(stream).decode(errors='replace').strip()
         process.deleteLater()
-        callback(text)
+        callback(text, success)
 
     def on_error(error):
         if error == QtCore.QProcess.ProcessError.FailedToStart:
@@ -39,9 +40,14 @@ def read_command(owner, command, callback, timeout=1500):
 
     process.finished.connect(lambda code, status: finish(code == 0 and status == QtCore.QProcess.ExitStatus.NormalExit))
     process.errorOccurred.connect(on_error)
-    timer.start(timeout)
+    if timeout:
+        timer.start(timeout)
     process.start(command[0], list(command[1:]))
     return process
+
+
+def read_command(owner, command, callback, timeout=1500):
+    return run_command(owner, command, lambda text, success: callback(text if success else ''), timeout)
 
 
 def appearance():

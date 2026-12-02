@@ -17,8 +17,8 @@ with tempfile.TemporaryDirectory() as td:
  grub=p/'grub.cfg'; grub.write_text('menuentry "Debian Live" {\n linux /live/vmlinuz boot=live\n}\n')
  subprocess.run(['python3','scripts/customize.py',str(root),'branding',str(grub)],check=True)
  assert 'ID=debian' in (root/'usr/lib/os-release').read_text()
- assert 'One OS 1.0 Beta 2' in (root/'usr/lib/os-release').read_text()
- assert 'ONEOS_BUILD=2\nONEOS_BUILD_TOTAL=8\nONEOS_BASE=debian-13\n' in (root/'etc/oneos-release').read_text()
+ assert 'One OS 1.0 Beta 3' in (root/'usr/lib/os-release').read_text()
+ assert 'ONEOS_BUILD=3\nONEOS_BUILD_TOTAL=8\nONEOS_BASE=debian-13\n' in (root/'etc/oneos-release').read_text()
  settings = (app.parent/'one-ui-settings.desktop').read_text()
  assert 'Name[es]=Ajustes\n' in settings and 'Exec=/usr/local/bin/one-ui settings\n' in settings
  assert 'Keywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n' in settings
@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as td:
  assert installer.with_name('stylesheet.qss').is_file()
  assert (root/'usr/share/sddm/themes/oneos-silver-glass/Main.qml').is_file()
  assert 'Current=oneos-silver-glass' in (root/'etc/sddm.conf.d/99-oneos-session.conf').read_text()
- for path in ('/usr/local/bin/silver_glass.py','/usr/share/oneos/silver-orbit.svg',
+ for path in ('/usr/local/bin/silver_glass.py','/usr/local/bin/one_display.py','/usr/local/bin/one_file_ops.py','/usr/share/oneos/silver-orbit.svg',
               '/usr/share/oneos/silver-folder.svg','/usr/share/themes/SilverGlass/openbox-3/themerc',
               '/usr/share/applications/one-ui-welcome.desktop'):
   assert (root/path.lstrip('/')).is_file(), path

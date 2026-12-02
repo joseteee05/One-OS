@@ -34,6 +34,9 @@ with tempfile.TemporaryDirectory() as directory:
     os.environ['HOME'] = directory
     os.environ['XDG_CONFIG_HOME'] = str(root / 'config')
     os.environ['XDG_DATA_HOME'] = str(root / 'data')
+    runtime = root / 'runtime'
+    runtime.mkdir(mode=0o700)
+    os.environ['XDG_RUNTIME_DIR'] = str(runtime)
     system_data = root / 'system-data'
     system_data.mkdir()
     # Keep Qt's file-type database while isolating the installed application catalog.
@@ -113,6 +116,42 @@ with tempfile.TemporaryDirectory() as directory:
     assert settings.navigation.currentRow() == ui.Settings.sections.index('Display')
     settings.query.setText('no-such-setting')
     assert not settings.empty.isHidden() and settings.stack.isHidden()
+    settings.show()
+    settings.query.setText('pantalla')
+    panel = settings.display_panel
+    wait_for(lambda: panel.outputs.count() > 0, 'Settings did not detect the active X11 display')
+    assert not panel.apply.isEnabled()
+    modes = '''Screen 0: minimum 8 x 8, current 1280 x 720, maximum 4096 x 4096
+HDMI-1 connected primary 1280x720+0+0 (normal left inverted right x axis y axis)
+   1280x720      60.00*+  50.00
+   1024x768      60.00
+DP-1 disconnected (normal left inverted right x axis y axis)
+'''
+    applied = []
+
+    def apply_mode(output, mode, finish):
+        applied.append((output.name, mode.resolution, mode.rate))
+        finish(True)
+
+    with patch.object(panel, 'change_mode', side_effect=apply_mode), patch.object(panel, 'refresh') as refresh:
+        panel.load_outputs(modes, '')
+        panel.preview_seconds = 1
+        panel.modes.setCurrentIndex(2)
+        panel.apply.click()
+        assert panel.busy and panel.lock.isLocked()
+        wait_for(lambda: not panel.busy, 'Unconfirmed resolution was not restored')
+        assert applied == [('HDMI-1', '1024x768', '60.00'), ('HDMI-1', '1280x720', '60.00')]
+        assert 'restored' in refresh.call_args.args[0]
+        assert not panel.lock.isLocked()
+        panel.load_outputs(modes, '')
+        panel.modes.setCurrentIndex(2)
+        panel.apply.click()
+        prompt = next(box for box in panel.findChildren(ui.W.QMessageBox) if box.isVisible())
+        keep = next(button for button in prompt.buttons()
+                    if prompt.buttonRole(button) == ui.W.QMessageBox.ButtonRole.AcceptRole)
+        keep.click()
+        assert len(applied) == 3 and not panel.busy
+        assert 'kept' in refresh.call_args.args[0]
     settings.close()
     files = ui.Files()
     files.show()
@@ -147,10 +186,49 @@ with tempfile.TemporaryDirectory() as directory:
         files.activate(index)
     assert files.recent_list.item(0).text() == 'Northstar Document.txt'
     assert ui.appearance().value('files/recent', [], type=list) == [str(files.file_path(index))]
+
+    files.search.setText('test.png')
+    selection = files.filter.index(0, 0, files.view.rootIndex())
+    files.view.setCurrentIndex(selection)
+    with patch.object(ui.W.QInputDialog, 'getText', return_value=('renamed.png', True)):
+        files.rename_selection()
+    renamed = root / 'renamed.png'
+    wait_for(lambda: renamed.is_file() and files.operation is None, 'File rename failed')
+    files.search.setText('renamed.png')
+    wait_for(lambda: files.filter.rowCount(files.view.rootIndex()) == 1, 'Renamed file is missing from Files')
+    files.view.setCurrentIndex(files.filter.index(0, 0, files.view.rootIndex()))
+    files.stage_selection(False)
     files.travel(1)
     assert files.path == folder
+    files.paste_selection()
+    copied = folder / renamed.name
+    wait_for(lambda: copied.is_file() and files.operation is None, 'File copy failed')
+    assert renamed.read_bytes() == copied.read_bytes()
+    with patch.object(ui.W.QMessageBox, 'warning') as warning:
+        files.paste_selection()
+        wait_for(lambda: files.operation is None, 'Copy collision did not finish')
+        assert warning.called and copied.read_bytes() == renamed.read_bytes()
+    files.travel(-1)
+    files.search.setText('renamed.png')
+    wait_for(lambda: files.filter.rowCount(files.view.rootIndex()) == 1, 'Original is missing from Files')
+    files.view.setCurrentIndex(files.filter.index(0, 0, files.view.rootIndex()))
+    with patch.object(ui.W.QMessageBox, 'question', return_value=ui.W.QMessageBox.StandardButton.Yes):
+        files.trash_selection()
+    trashed = root / 'data' / 'Trash' / 'files' / renamed.name
+    wait_for(lambda: files.operation is None, 'Move to Trash did not finish')
+    assert trashed.read_bytes() == copied.read_bytes() and not renamed.exists()
+    files.travel(1)
+    files.search.setText('renamed.png')
+    wait_for(lambda: files.filter.rowCount(files.view.rootIndex()) == 1, 'Copied file is missing from Files')
+    files.view.setCurrentIndex(files.filter.index(0, 0, files.view.rootIndex()))
+    files.stage_selection(True)
+    files.travel(-1)
+    files.paste_selection()
+    wait_for(lambda: files.operation is None, 'Cut and paste did not finish')
+    assert renamed.read_bytes() == trashed.read_bytes() and not copied.exists()
+    assert files.clipboard_path() is None
     files.close()
     search.close()
     launcher.close()
 
-print('PASS: XDG visibility, filters, keyboard navigation, GIO launches, calculator and Files navigation and filtering.')
+print('PASS: app discovery, search, display confirmation and rollback, and native file operations.')

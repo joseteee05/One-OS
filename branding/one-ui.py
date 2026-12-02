@@ -4,8 +4,9 @@ import sys, os, shutil, subprocess, pathlib, datetime, platform, ast, operator, 
 import unicodedata
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
+from one_display import DisplayPanel
 from silver_glass import (GlassArtwork, GlassTitleBar, appearance, appearance_mode, apply_palette,
-                          asset, build_label, dark_appearance, label, read_command, settings_text, tile_icon)
+                          asset, build_label, dark_appearance, label, read_command, run_command, settings_text, tile_icon)
 P=pathlib.Path
 home=P.home()
 def run(*args):
@@ -84,10 +85,13 @@ class DirectoryFilter(C.QSortFilterProxyModel):
   return super().filterAcceptsRow(row, parent)
 
 class Files(Window):
+ cut_mime = 'application/x-kde-cutselection'
+
  def __init__(self):
   super().__init__('One Files', (760, 510), glass=True, heading=False)
   self.history = []
   self.history_position = -1
+  self.operation = None
   self.settings = appearance()
   body = W.QHBoxLayout()
   self.outer.addLayout(body, 1)
@@ -143,6 +147,9 @@ class Files(Window):
   self.button(actions, 'New folder', self.mkdir)
   self.button(actions, 'Grid', lambda: self.switch_view(0))
   self.button(actions, 'List', lambda: self.switch_view(1))
+  more = self.button(actions, '⋯', lambda: self.show_file_actions(more))
+  more.setAccessibleName(settings_text('File actions', 'Acciones de archivo'))
+  more.setToolTip(more.accessibleName())
   details = self.button(actions, 'Info', lambda: self.inspector.setVisible(not self.inspector.isVisible()))
   details.setAccessibleName('Show or hide file information')
   self.views = W.QStackedWidget()
@@ -171,6 +178,15 @@ class Files(Window):
    view.setModel(self.filter)
    view.activated.connect(self.activate)
    view.clicked.connect(self.inspect)
+   view.setContextMenuPolicy(C.Qt.ContextMenuPolicy.CustomContextMenu)
+   view.customContextMenuRequested.connect(lambda point, view=view: self.file_menu(view, point))
+   for sequence, action in (
+    ('Ctrl+C', lambda: self.stage_selection(False)), ('Ctrl+X', lambda: self.stage_selection(True)),
+    ('Ctrl+V', self.paste_selection), ('F2', self.rename_selection), ('Delete', self.trash_selection),
+   ):
+    shortcut = G.QShortcut(G.QKeySequence(sequence), view)
+    shortcut.setContext(C.Qt.ShortcutContext.WidgetWithChildrenShortcut)
+    shortcut.activated.connect(action)
    self.views.addWidget(view)
   self.view.setColumnWidth(0, 205)
   self.build_inspector(body)
@@ -250,6 +266,109 @@ class Files(Window):
 
  def file_path(self, index):
   return P(self.model.filePath(self.filter.mapToSource(index)))
+
+ def selected_path(self):
+  index = self.views.currentWidget().currentIndex()
+  return self.file_path(index) if index.isValid() else None
+
+ def file_menu(self, view, point):
+  view.setCurrentIndex(view.indexAt(point))
+  self.selection_menu().exec(view.viewport().mapToGlobal(point))
+
+ def show_file_actions(self, button):
+  self.selection_menu().exec(button.mapToGlobal(C.QPoint(0, button.height())))
+
+ def selection_menu(self):
+  available = self.selected_path() is not None and self.operation is None
+  menu = W.QMenu()
+  for title, action in (
+   (settings_text('Copy', 'Copiar'), lambda: self.stage_selection(False)),
+   (settings_text('Cut', 'Cortar'), lambda: self.stage_selection(True)),
+   (settings_text('Rename…', 'Cambiar nombre…'), self.rename_selection),
+   (settings_text('Move to Trash', 'Mover a la papelera'), self.trash_selection),
+  ):
+   item = menu.addAction(title)
+   item.setEnabled(available)
+   item.triggered.connect(action)
+  menu.addSeparator()
+  paste = menu.addAction(settings_text('Paste here', 'Pegar aquí'))
+  paste.setEnabled(self.operation is None and bool(self.clipboard_path()))
+  paste.triggered.connect(self.paste_selection)
+  return menu
+
+ def stage_selection(self, move):
+  path = self.selected_path()
+  if path is None:
+   return
+  mime = C.QMimeData()
+  mime.setUrls([C.QUrl.fromLocalFile(str(path))])
+  mime.setData(self.cut_mime, b'1' if move else b'0')
+  app.clipboard().setMimeData(mime)
+  self.info.setText(settings_text('Ready to paste', 'Listo para pegar'))
+
+ def clipboard_path(self):
+  mime = app.clipboard().mimeData()
+  urls = mime.urls() if mime else []
+  if len(urls) == 1 and urls[0].isLocalFile():
+   return P(urls[0].toLocalFile())
+  return None
+
+ def paste_selection(self):
+  source = self.clipboard_path()
+  if source is None or self.operation:
+   return
+  cut = app.clipboard().mimeData().data(self.cut_mime) == b'1'
+
+  def clear_cut():
+   mime = app.clipboard().mimeData()
+   if cut and self.clipboard_path() == source and mime and mime.data(self.cut_mime) == b'1':
+    app.clipboard().clear()
+
+  self.file_operation('move' if cut else 'copy', source, str(self.path), completed=clear_cut)
+
+ def rename_selection(self):
+  path = self.selected_path()
+  if path is None or self.operation:
+   return
+  name, confirmed = W.QInputDialog.getText(self, settings_text('Rename', 'Cambiar nombre'),
+                                           settings_text('New name', 'Nuevo nombre'), text=path.name)
+  if confirmed and name and name != path.name:
+   self.file_operation('rename', path, name)
+
+ def trash_selection(self):
+  path = self.selected_path()
+  if path is None or self.operation:
+   return
+  title = settings_text('Move to Trash', 'Mover a la papelera')
+  question = settings_text(f'Move {path.name} to the Trash?', f'¿Mover {path.name} a la papelera?')
+  response = W.QMessageBox.question(self, title, question, defaultButton=W.QMessageBox.StandardButton.No)
+  if response == W.QMessageBox.StandardButton.Yes:
+   self.file_operation('trash', path)
+
+ def file_operation(self, action, source, *arguments, completed=None):
+  self.info.setText(settings_text('Working…', 'Procesando…'))
+  executor = P(__file__).with_name('one_file_ops.py')
+
+  def finish(text, success):
+   self.operation = None
+   if success:
+    self.info.setText(settings_text('Done', 'Listo'))
+    self.clear_inspector()
+    self.update_recent()
+    if completed:
+     completed()
+   else:
+    self.info.setText(settings_text('File operation failed', 'La operación falló'))
+    W.QMessageBox.warning(self, self.windowTitle(), text or self.info.text())
+
+  self.operation = run_command(self, (sys.executable, str(executor), action, str(source), *arguments), finish,
+                               timeout=0)
+
+ def closeEvent(self, event):
+  if self.operation:
+   event.ignore()
+   return
+  super().closeEvent(event)
 
  def activate(self, index):
   path = self.file_path(index)
@@ -634,6 +753,11 @@ def volume_slider(layout):
  slider.setRange(0, 100)
  display = label(settings_text('Checking…', 'Comprobando…'), 'sub')
  slider.setEnabled(False)
+ mute = W.QPushButton(settings_text('Mute', 'Silenciar'))
+ mute.setEnabled(False)
+ apply_volume = C.QTimer(slider)
+ apply_volume.setInterval(140)
+ apply_volume.setSingleShot(True)
 
  def show_volume(result):
   match = re.search(r'Volume:\s+(\d+(?:\.\d+)?)', result)
@@ -641,42 +765,61 @@ def volume_slider(layout):
    display.setText(settings_text('No audio output', 'Sin salida de audio'))
    return
   volume = round(float(match[1]) * 100)
-  slider.setValue(min(100, volume))
+  with C.QSignalBlocker(slider):
+   slider.setValue(min(100, volume))
   slider.setEnabled(True)
-  display.setText(f'{volume}%')
-  slider.valueChanged.connect(lambda value: display.setText(f'{value}%'))
-  apply_volume = C.QTimer(slider)
-  apply_volume.setInterval(140)
-  apply_volume.setSingleShot(True)
-  apply_volume.timeout.connect(lambda: run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', f'{slider.value()}%'))
-  slider.valueChanged.connect(lambda _: apply_volume.start())
+  muted = '[MUTED]' in result
+  display.setText(settings_text('Muted', 'Silenciado') if muted else f'{volume}%')
+  mute.setText(settings_text('Unmute', 'Activar sonido') if muted else settings_text('Mute', 'Silenciar'))
+  mute.setEnabled(True)
+
+ def refresh_volume():
+  read_command(slider, ('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@'), show_volume)
+
+ def toggle_mute():
+  slider.setEnabled(False)
+  mute.setEnabled(False)
+  read_command(slider, ('wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle'), lambda _: refresh_volume())
+
+ def change_volume(value):
+  if display.text().endswith('%'):
+   display.setText(f'{value}%')
+  apply_volume.start()
+
+ apply_volume.timeout.connect(lambda: run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', f'{slider.value()}%'))
+ slider.valueChanged.connect(change_volume)
+ mute.clicked.connect(toggle_mute)
  row.addWidget(slider, 1)
  row.addWidget(display)
+ row.addWidget(mute)
  layout.addLayout(row)
- read_command(slider, ('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@'), show_volume)
+ refresh_volume()
  return slider
 
 
 class Controls(Window):
  def __init__(self):
-  super().__init__('One Control Center', (420, 470), glass=True, heading=False)
+  title = settings_text('Control Center', 'Centro de control')
+  super().__init__(title, (465, 515), glass=True, heading=False)
   self.settings = appearance()
-  heading = W.QHBoxLayout()
-  heading.addWidget(label('One Control Center', 'heading'), 1)
-  self.button(heading, settings_text('Settings', 'Ajustes'), lambda: application_mode('settings'))
-  self.outer.addLayout(heading)
-  connectivity = self.card(self.outer, 'Connectivity')
+  connectivity = self.card(self.outer, settings_text('Connectivity', 'Conectividad'))
   self.device_toggle(connectivity, 'Wi-Fi', ('nmcli', 'radio', 'wifi'), r'^(enabled|disabled)$', 'enabled',
                      ('nmcli', 'radio', 'wifi'))
   self.device_toggle(connectivity, 'Bluetooth', ('bluetoothctl', 'show'), r'Powered:\s+(yes|no)', 'yes',
                      ('bluetoothctl', 'power'))
-  appearance_card = self.card(self.outer, 'Appearance')
-  self.toggle_row(appearance_card, 'Dark Mode', dark_appearance(self.settings)).toggled.connect(self.set_dark)
-  sound = self.card(self.outer, 'Output Volume')
+  appearance_card = self.card(self.outer, settings_text('Appearance', 'Apariencia'))
+  self.toggle_row(appearance_card, settings_text('Dark mode', 'Modo oscuro'),
+                  dark_appearance(self.settings)).toggled.connect(self.set_dark)
+  lightweight = self.settings.value('appearance/lightweight', False, type=bool)
+  self.toggle_row(appearance_card, settings_text('Lightweight mode', 'Modo ligero'),
+                  lightweight).toggled.connect(self.set_lightweight)
+  sound = self.card(self.outer, settings_text('Output volume', 'Volumen de salida'))
   volume_slider(sound)
-  capture = ('spectacle',)
-  if shutil.which(capture[0]):
-   command_button(self, self.outer, 'Capture Screen', capture)
+  actions = W.QHBoxLayout()
+  self.button(actions, settings_text('Display', 'Pantalla'), lambda: application_mode('settings', 'Display'))
+  self.button(actions, settings_text('Settings', 'Ajustes'), lambda: application_mode('settings'))
+  command_button(self, actions, settings_text('Capture', 'Captura'), ('spectacle',))
+  self.outer.addLayout(actions)
   self.outer.addStretch()
 
  def toggle_row(self, parent, title, checked=False):
@@ -713,6 +856,10 @@ class Controls(Window):
   self.settings.setValue('appearance/mode', 'dark' if checked else 'light')
   self.settings.sync()
   apply_palette(app, checked, self.settings.value('appearance/accent', '#6879df'))
+
+ def set_lightweight(self, checked):
+  self.settings.setValue('appearance/lightweight', checked)
+  self.settings.sync()
 
 
 class Settings(Window):
@@ -869,16 +1016,34 @@ class Settings(Window):
 
  def build_system_pages(self):
   display = self.page('Display')
-  display.addWidget(label(self.display_description(), 'sub'))
-  command_button(self, display, settings_text('Display settings', 'Configurar pantallas'), ('systemsettings', 'kcm_kscreen'))
+  self.display_panel = DisplayPanel()
+  self.card(display, settings_text('Active displays', 'Pantallas activas')).addWidget(self.display_panel)
+  command_button(self, display, settings_text('Advanced display settings', 'Configuración avanzada'),
+                 ('systemsettings', 'kcm_kscreen'))
   display.addStretch()
   sound = self.page('Sound')
   volume_slider(self.card(sound, settings_text('Output volume', 'Volumen de salida')))
   command_button(self, sound, settings_text('Audio devices', 'Dispositivos de audio'), ('systemsettings', 'kcm_pulseaudio'))
   sound.addStretch()
   network = self.page('Network')
-  command_button(self, network, settings_text('Network connections', 'Conexiones de red'), ('nm-connection-editor',))
+  connections = self.card(network, settings_text('Active connections', 'Conexiones activas'))
+  status = label(settings_text('Checking…', 'Comprobando…'), 'sub')
+  status.setWordWrap(True)
+  connections.addWidget(status)
+
+  def show_connections(text):
+   names = text.splitlines()
+   status.setText('\n'.join(names) if names else
+                  settings_text('No active network connections detected.', 'No se detectaron conexiones de red activas.'))
+
+  def refresh_network():
+   read_command(status, ('nmcli', '--get-values', 'NAME', 'connection', 'show', '--active'), show_connections)
+
+  self.button(connections, settings_text('Refresh', 'Actualizar'), refresh_network)
+  command_button(self, network, settings_text('Manage network connections', 'Gestionar conexiones de red'),
+                 ('nm-connection-editor',))
   self.button(network, settings_text('Control Center', 'Centro de control'), lambda: application_mode('controls'))
+  self.stack.currentChanged.connect(lambda index: refresh_network() if index == self.sections.index('Network') else None)
   network.addStretch()
   storage = self.page('Storage')
   usage = shutil.disk_usage(home)
@@ -899,10 +1064,11 @@ class Settings(Window):
   self.button(about, settings_text('System information', 'Información del sistema'), lambda: application_mode('about'))
   about.addStretch()
 
- def display_description(self):
-  screen = app.primaryScreen()
-  geometry = screen.size()
-  return f'{geometry.width()} × {geometry.height()} · {screen.refreshRate():.0f} Hz'
+ def closeEvent(self, event):
+  if self.display_panel.busy:
+   event.ignore()
+   return
+  super().closeEvent(event)
 
  def add_preference(self, layout, title, key):
   check = W.QCheckBox(title)

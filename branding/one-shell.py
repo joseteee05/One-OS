@@ -11,7 +11,7 @@ from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
 from one_notifications import Notifications
 from silver_glass import (appearance, apply_palette, asset, dark_appearance, label,
-                          read_command, settings_text, wallpaper_path)
+                          read_command, run_command, settings_text, wallpaper_path)
 
 Qt = C.Qt
 UI = Path(__file__).with_name('one-ui.py') if os.environ.get('ONEOS_PREFLIGHT') == '1' else '/usr/local/bin/one-ui'
@@ -446,18 +446,24 @@ class Shell:
         brand = W.QPushButton('One OS')
         brand.setObjectName('brand')
         menu = W.QMenu(brand)
-        self.popup_item(menu, 'Welcome to One OS', lambda: self.open_ui('welcome'))
-        self.popup_item(menu, 'About One OS', lambda: self.open_ui('about'))
+        self.popup_item(menu, settings_text('Welcome to One OS', 'Bienvenida'), lambda: self.open_ui('welcome'))
+        self.popup_item(menu, settings_text('About One OS', 'Acerca de One OS'), lambda: self.open_ui('about'))
         self.popup_item(menu, settings_text('Settings', 'Ajustes'), lambda: self.open_ui('settings'))
         if live and shutil.which('calamares'):
-            self.popup_item(menu, 'Install One OS', lambda: self.launch('installer', ('calamares',)))
+            self.popup_item(menu, settings_text('Install One OS', 'Instalar One OS'),
+                            lambda: self.launch('installer', ('calamares',)))
         menu.addSeparator()
-        self.popup_item(menu, 'Suspend', lambda: start('systemctl', 'suspend'))
-        self.popup_item(menu, 'Log out', self.app.quit)
+        self.popup_item(menu, settings_text('Suspend', 'Suspender'), lambda: start('systemctl', 'suspend'))
+        self.popup_item(menu, settings_text('Log out', 'Cerrar sesión'), self.app.quit)
+        self.popup_item(menu, settings_text('Restart…', 'Reiniciar…'),
+                        lambda: self.confirm_power('reboot', settings_text('Restart', 'Reiniciar')))
+        self.popup_item(menu, settings_text('Shut down…', 'Apagar…'),
+                        lambda: self.confirm_power('poweroff', settings_text('Shut down', 'Apagar')))
         brand.setMenu(menu)
         row.addWidget(brand)
         for name, action in (
-            ('Files', lambda: self.open_ui('files')), ('Window', self.window_menu),
+            (settings_text('Files', 'Archivos'), lambda: self.open_ui('files')),
+            (settings_text('Windows', 'Ventanas'), self.window_menu),
             ('Apps', lambda: self.open_ui('launcher')),
         ):
             row.addWidget(tool(name, action))
@@ -468,14 +474,28 @@ class Shell:
         self.notifications.button = notify
         row.addWidget(notify)
         for name, icon, action in (
-            ('Search', 'system-search', lambda: self.open_ui('search')),
-            ('Network settings', 'network-wireless', lambda: self.open_ui('controls')),
-            ('Sound settings', 'audio-volume-high', lambda: self.open_ui('controls')),
-            ('Switch light or dark appearance', 'preferences-desktop-theme', self.toggle_theme),
+            (settings_text('Search', 'Buscar'), 'system-search', lambda: self.open_ui('search')),
+            (settings_text('Switch light or dark appearance', 'Cambiar tema claro u oscuro'),
+             'preferences-desktop-theme', self.toggle_theme),
         ):
             row.addWidget(tool(name, action, icon))
+        row.addWidget(tool(settings_text('Controls', 'Controles'), lambda: self.open_ui('controls'),
+                           role='settingsShortcut'))
         self.bar_clock = label(role='status')
         row.addWidget(self.bar_clock)
+
+    def confirm_power(self, command, title):
+        question = settings_text('Save your open work before continuing.', 'Guarda el trabajo abierto antes de continuar.')
+        answer = W.QMessageBox.question(self.top, title, question, defaultButton=W.QMessageBox.StandardButton.No)
+        if answer != W.QMessageBox.StandardButton.Yes:
+            return
+
+        def finish(text, ok):
+            if not ok:
+                message = settings_text('Could not complete the power action.', 'No se pudo completar la acción de energía.')
+                W.QMessageBox.warning(self.top, title, text or message)
+
+        run_command(self.app, ('systemctl', command), finish, timeout=10000)
 
     def init_dock(self):
         self.dock = self.panel('One Shell Dock', 19)
@@ -528,7 +548,6 @@ class Shell:
         self.greeting = label(role='greeting')
         self.date = label(role='sub')
         self.greeting_card = self.add_card(self.greeting, self.date)
-        self.weather = self.add_card(label('Weather', 'widgetTitle'), label('Service not configured', 'sub'))
         self.clock_face = label(role='clockFace')
         self.clock_card = self.add_card(self.clock_face)
         self.calendar = CalendarCard(self.wallpaper)
@@ -607,10 +626,9 @@ class Shell:
             button.set_tile_size(size)
         self.dock.adjustSize()
         self.dock.move(x + (width - self.dock.width()) // 2, y + height - self.dock.height() - 13)
-        self.weather.setVisible(height >= 640)
         self.calendar.setVisible(height >= 580)
         self.media.setVisible(height >= 740)
-        for card, part in ((self.greeting_card, 8), (self.weather, 8), (self.clock_card, 10),
+        for card, part in ((self.greeting_card, 8), (self.clock_card, 10),
                            (self.calendar, 21), (self.system, 12), (self.media, 12)):
             card.setMinimumHeight(min(215, height * part // 100))
         self.widgets.setFixedWidth(min(255, max(205, width * 15 // 100)))
@@ -622,14 +640,18 @@ class Shell:
     def tick(self):
         now = C.QDateTime.currentDateTime()
         locale = C.QLocale()
-        self.bar_clock.setText(locale.toString(now, 'ddd, MMM d  HH:mm'))
-        self.date.setText(locale.toString(now.date(), 'ddd, MMM d'))
+        date_pattern = settings_text('ddd, MMM d', 'ddd d MMM')
+        self.bar_clock.setText(locale.toString(now, date_pattern + '  HH:mm'))
+        self.date.setText(locale.toString(now.date(), date_pattern))
         self.clock_face.setText(now.toString('HH:mm'))
         hour = now.time().hour()
-        self.greeting.setText('Good Morning' if hour < 12 else 'Good Afternoon' if hour < 19 else 'Good Evening')
-
-    def active_windows(self):
-        return self.parse_windows(output('wmctrl', '-lp'))
+        if hour < 12:
+            greeting = settings_text('Good morning', 'Buenos días')
+        elif hour < 19:
+            greeting = settings_text('Good afternoon', 'Buenas tardes')
+        else:
+            greeting = settings_text('Good evening', 'Buenas noches')
+        self.greeting.setText(greeting)
 
     @staticmethod
     def parse_windows(result):
@@ -692,14 +714,39 @@ class Shell:
             return
         dialog = W.QDialog()
         self.overview = dialog
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.finished.connect(lambda: setattr(self, 'overview', None))
         dialog.setWindowTitle('One Window Overview')
         dialog.resize(625, 425)
         layout = W.QVBoxLayout(dialog)
         layout.setContentsMargins(17, 15, 17, 15)
-        layout.addWidget(label('Desktops', 'heading'))
+        layout.addWidget(label(settings_text('Desktops', 'Escritorios'), 'heading'))
         workspaces = W.QHBoxLayout()
         layout.addLayout(workspaces)
-        for line in output('wmctrl', '-d').splitlines():
+        layout.addWidget(label(settings_text('Open windows', 'Ventanas abiertas'), 'widgetTitle'))
+        windows = W.QListWidget()
+        layout.addWidget(windows, 1)
+        status = label(settings_text('Loading windows…', 'Cargando ventanas…'), 'sub')
+        layout.addWidget(status)
+        windows.itemActivated.connect(lambda item: self.activate_window(dialog, item))
+        actions = W.QHBoxLayout()
+        layout.addLayout(actions)
+        for title, action in (
+            (settings_text('Focus', 'Mostrar'), lambda item: self.activate_window(dialog, item)),
+            (settings_text('Snap left', 'Acoplar a la izquierda'), lambda item: self.snap_window(dialog, item, False)),
+            (settings_text('Snap right', 'Acoplar a la derecha'), lambda item: self.snap_window(dialog, item, True)),
+        ):
+            button = W.QPushButton(title)
+            button.setEnabled(False)
+            windows.currentItemChanged.connect(lambda item, _, button=button: button.setEnabled(item is not None))
+            button.clicked.connect(lambda checked=False, action=action: action(windows.currentItem()))
+            actions.addWidget(button)
+        dialog.show()
+        read_command(dialog, ('wmctrl', '-d'), lambda result: self.fill_workspaces(dialog, workspaces, result))
+        read_command(dialog, ('wmctrl', '-lp'), lambda result: self.fill_windows(windows, status, result))
+
+    def fill_workspaces(self, dialog, workspaces, result):
+        for line in result.splitlines():
             fields = line.split(None, 9)
             if len(fields) != 10 or not fields[0].isdecimal():
                 continue
@@ -712,29 +759,16 @@ class Shell:
             button.setIconSize(C.QSize(90, 43))
             button.clicked.connect(lambda checked=False, index=index: self.switch_workspace(dialog, index))
             workspaces.addWidget(button, 1)
-        layout.addWidget(label('Open Windows', 'widgetTitle'))
-        windows = W.QListWidget()
-        layout.addWidget(windows, 1)
-        for wid, (_, title) in self.active_windows().items():
+
+    def fill_windows(self, windows, status, result):
+        for wid, (_, title) in self.parse_windows(result).items():
             item = W.QListWidgetItem(G.QIcon.fromTheme('preferences-system-windows'), title, windows)
             item.setData(Qt.ItemDataRole.UserRole, wid)
-        windows.itemActivated.connect(lambda item: self.activate_window(dialog, item))
-        actions = W.QHBoxLayout()
-        layout.addLayout(actions)
-        for title, action in (
-            ('Focus', lambda item: self.activate_window(dialog, item)),
-            ('Snap Left', lambda item: self.snap_window(dialog, item, False)),
-            ('Snap Right', lambda item: self.snap_window(dialog, item, True)),
-        ):
-            button = W.QPushButton(title)
-            button.setEnabled(windows.count() > 0)
-            button.clicked.connect(lambda checked=False, action=action: action(windows.currentItem()))
-            actions.addWidget(button)
         if windows.count():
             windows.setCurrentRow(0)
+            status.hide()
         else:
-            layout.addWidget(label('No application windows are open.', 'sub'))
-        dialog.show()
+            status.setText(settings_text('No application windows are open.', 'No hay ventanas de aplicaciones abiertas.'))
 
     def switch_workspace(self, dialog, index):
         start('wmctrl', '-s', index)
@@ -754,9 +788,10 @@ class Shell:
         x = screen.x() + (half if right else 0)
         y = screen.y() + 32
         dialog.close()
-        output('wmctrl', '-ir', window, '-b', 'remove,maximized_vert,maximized_horz')
-        output('wmctrl', '-ir', window, '-e', f'0,{x},{y},{half},{max(100, screen.height() - 125)}')
-        start('wmctrl', '-ia', window)
+        placement = f'0,{x},{y},{half},{max(100, screen.height() - 125)}'
+        read_command(self.app, ('wmctrl', '-ir', window, '-b', 'remove,maximized_vert,maximized_horz'),
+                     lambda _: read_command(self.app, ('wmctrl', '-ir', window, '-e', placement),
+                                            lambda _: start('wmctrl', '-ia', window)))
 
     def ready(self, check_settings):
         names = [window.windowTitle() for window in self.windows]
