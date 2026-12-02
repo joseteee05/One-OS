@@ -32,6 +32,20 @@ jobs:
       - name: Test build scripts
         run: bash tests/check.sh
 
+      - name: Install independent desktop test tools
+        run: sudo apt-get install -y --no-install-recommends python3-pyqt6 python3-pyqt6.qtsvg openbox wmctrl x11-utils xvfb xauth dbus-x11 breeze-icon-theme
+
+      - name: Validate One Shell before building ISO
+        run: xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- bash tests/session-preflight.sh
+
+      - name: Upload real desktop preflight
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-desktop-preflight
+          path: preflight/
+          if-no-files-found: ignore
+
       - name: Build One OS ISO
         run: sudo env ONEOS_JOBS=4 bash build.sh
 
@@ -53,6 +67,8 @@ jobs:
             dist/boot-smoke*.log
             dist/boot-smoke-result.txt
             dist/qemu.log
+            dist/session-smoke.log
+            dist/live-desktop.ppm
           if-no-files-found: ignore
 
       - name: Upload ISO

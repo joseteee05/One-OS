@@ -73,7 +73,7 @@ if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets" &
     printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie main' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian-security trixie-security main' > "$ROOT/etc/apt/oneos-build.list"
     apt_opts=(-o Dir::Etc::sourcelist=/etc/apt/oneos-build.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 -o APT::Update::Error-Mode=any)
     chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" update
-    chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6 openbox wmctrl x11-utils network-manager-gnome
+    chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6 python3-pyqt6.qtsvg openbox wmctrl x11-utils network-manager-gnome breeze-icon-theme
     chroot "$ROOT" apt-get clean
   )
 fi

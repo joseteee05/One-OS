@@ -1,0 +1,3 @@
+# One OS last-attempt validation strategy
+Inspired by Deepin DDE's separation of desktop shell, window manager and services, not by copying its OS or claiming its UI. Existing Debian base is retained. The independent One Shell session must pass a real X11/Openbox preflight before the ISO is built. Preflight provides a real screenshot, session logs and X window tree; the Live boot uses a separate virtio diagnostic channel and captures the VM display. The installed session still requires manual post-install testing; this does not establish exact fidelity to the design references.
+References: https://www.deepin.org/en/developer-community/architectural-design-15/ and https://www.deepin.org/en/dde-treeland/

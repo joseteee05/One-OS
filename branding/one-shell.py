@@ -11,8 +11,13 @@ def output(*a):
  try:return subprocess.check_output(a,text=True,stderr=subprocess.DEVNULL,timeout=2).strip()
  except (OSError,subprocess.SubprocessError):return ''
 def native(mode):run('/usr/local/bin/one-ui',mode)
-def launch_browser():run('xdg-open','https://www.debian.org')
-wall='/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'
+def launch_browser():
+ for name in ('firefox-esr','firefox','chromium'):
+  if shutil.which(name):run(name);return
+ run('xdg-open','about:blank')
+wall=os.environ.get('ONEOS_WALLPAPER','/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg')
+G.QIcon.setThemeName('breeze')
+G.QIcon.setFallbackThemeName('hicolor')
 dark=False
 panels=[]
 def style():
@@ -47,7 +52,7 @@ menu=W.QMenu(top)
 for name,fn in [('About One OS',lambda:native('about')),('One Settings',lambda:native('settings')),('Install One OS',lambda:run('calamares')),('Lock session',lambda:run('loginctl','lock-session')),('Log out',app.quit)]:
  a=menu.addAction(name);a.triggered.connect(fn)
 brand=button('iOne',lambda:None);brand.setMenu(menu);t.addWidget(brand)
-for label,fn in [('One OS',lambda:native('about')),('Files',lambda:native('files')),('Search',lambda:native('search')),('Window',lambda:run('wmctrl','-k','on'))]:t.addWidget(button(label,fn))
+for label,fn in [('One OS',lambda:native('about')),('Files',lambda:native('files')),('Search',lambda:native('search')),('Window',lambda:window_menu())]:t.addWidget(button(label,fn))
 t.addStretch();t.addWidget(button('⌕',lambda:native('search')));t.addWidget(button('Controls',lambda:native('controls'),'preferences-system'));t.addWidget(button('◐',lambda:toggle()))
 clock=W.QLabel();t.addWidget(clock)
 dock=Panel();dock.setWindowTitle('One Shell Dock');d=W.QHBoxLayout(dock.frame);d.setContentsMargins(12,9,12,9);d.setSpacing(10)
@@ -59,6 +64,16 @@ date=W.QLabel();greet.addWidget(date)
 today=card(v,'Today','Local calendar');today.addWidget(button('Open calendar',lambda:native('dashboard')))
 device=card(v,'Your device','Local system information');device.addWidget(button('About One OS',lambda:native('about'),'oneos'))
 quick=card(v,'Quick access','Real files and settings');quick.addWidget(button('One Files',lambda:native('files')));quick.addWidget(button('Control Center',lambda:native('controls')))
+def window_menu():
+ menu=W.QMenu(top)
+ for line in output('wmctrl','-l').splitlines():
+  parts=line.split(None,3)
+  if len(parts)<4 or parts[3].startswith('One Shell'):continue
+  a=menu.addAction(parts[3]);a.triggered.connect(lambda checked=False,wid=parts[0]:run('wmctrl','-ia',wid))
+ menu.addSeparator()
+ for index,name in enumerate(('Work','Design','Research','Personal')):
+  a=menu.addAction(name);a.triggered.connect(lambda checked=False,i=index:run('wmctrl','-s',str(i)))
+ menu.exec(G.QCursor.pos())
 def toggle():
  global dark
  dark=not dark;style()
@@ -73,9 +88,10 @@ place();desktop.show();desktop.lower();widgets.show();top.show();dock.show()
 app.primaryScreen().geometryChanged.connect(lambda _:place())
 timer=C.QTimer();timer.timeout.connect(tick);timer.start(1000);tick()
 def ready():
- if 'oneos-ci' in P('/proc/cmdline').read_text().split():
+ if os.environ.get('ONEOS_PREFLIGHT')=='1' or 'oneos-ci' in P('/proc/cmdline').read_text().split():
   tree=output('xwininfo','-root','-tree')
-  if desktop.isVisible() and top.isVisible() and dock.isVisible() and output('wmctrl','-m') and all(name in tree for name in ('One Shell Desktop','One Shell Top Bar','One Shell Dock')):
+  names=('One Shell Desktop','One Shell Top Bar','One Shell Dock')
+  if desktop.isVisible() and top.isVisible() and dock.isVisible() and output('wmctrl','-m') and all(name in tree and 'IsViewable' in output('xwininfo','-name',name) for name in names):
    (P.home()/'.oneos-shell-ready').touch()
 health_timer=C.QTimer();health_timer.timeout.connect(ready);health_timer.start(3000)
 if os.environ.get('ONEOS_SMOKE_TEST')=='1':C.QTimer.singleShot(300,app.quit)
