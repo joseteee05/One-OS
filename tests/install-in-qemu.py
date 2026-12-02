@@ -173,10 +173,11 @@ def install(iso, directory, disk):
         vm.key('tab')
         vm.text(PASSWORD)
         vm.key('alt', 'n')
-        vm.click_text(r'^Install$', '04-install-summary')
+        vm.wait_text([r'Erase disk /dev/vda'], stage='04-install-summary')
+        vm.key('alt', 'i')
         confirmation = vm.wait_text([r'^Install Now$', r'Installing', r'Installation in progress'], stage='05-confirmation')
         if ' '.join(row['text'] for row in confirmation).lower() == 'install now':
-            vm.click_text(r'^Install Now$', '06-start-installation')
+            vm.key('alt', 'i')
         vm.wait_text([r'All done', r'Installation complete', r'Restart now'], timeout=1800, stage='07-installation-completed')
         vm.command('quit')
 
