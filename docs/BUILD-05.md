@@ -29,6 +29,17 @@ El ZIP de la ISO incluye `PACKAGES.tsv`, con paquete, versión y arquitectura de
 
 GitHub Actions construye la ISO, comprueba SHA-256, abre la sesión Live, ejecuta pruebas automáticas de escritorio y guarda capturas aparte. El informe de resultados se actualiza con el estado de la ejecución. Las capturas de prevalidación corresponden al código de la compilación ejecutándose en X11 virtual. El instalador y el inicio desde ISO o desde disco se verifican por separado con QEMU.
 
+## Rendimiento
+
+Cinco arranques por versión alternados en la misma máquina, con Xvfb, Openbox y Picom XRender a 1672 × 941. El tiempo se mide desde el inicio del script de sesión hasta el marcador de escritorio listo. La memoria residente corresponde al proceso One Shell tres segundos después.
+
+| Versión | Tiempo mediano | Memoria residente mediana |
+| --- | ---: | ---: |
+| Beta 4 | 2,19 s | 113,5 MiB |
+| Build 05 | 1,97 s | 72,6 MiB |
+
+En esta prueba el marcador se alcanzó un 10 % antes y One Shell usó un 36 % menos memoria residente. Los datos excluyen Linux, Xorg, Picom y las aplicaciones. No se midieron los FPS ni el tiempo de arranque desde un SSD físico. La prueba se puede repetir con `tests/benchmark-shell.sh`.
+
 ## Alcance y limitaciones
 
 La edición nativa usa X11. Quedan pendientes la refracción por shaders, Wayland nativo, validación física de pantalla, GPU, audio y radios, y evaluación de fluidez en varios equipos. Las páginas de Ajustes que abren herramientas KDE conservan las limitaciones de esos módulos en Openbox. El respaldo manual no incluye un asistente de restauración ni programación.

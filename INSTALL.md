@@ -6,8 +6,8 @@ No uses una ISO experimental en tu ordenador principal sin verificarla. Haz una 
 En Debian/Ubuntu: `sudo apt install qemu-system-x86 qemu-utils ovmf`.
 
 ```bash
-./scripts/test-vm.sh dist/OneOS-1.0-beta4-x86_64.iso uefi
-./scripts/test-vm.sh dist/OneOS-1.0-beta4-x86_64.iso bios
+./scripts/test-vm.sh dist/OneOS-1.0-B05-x86_64.iso uefi
+./scripts/test-vm.sh dist/OneOS-1.0-B05-x86_64.iso bios
 ```
 
 Cada prueba utiliza un disco QCOW2 temporal vacío. Prueba el modo Live, abre las aplicaciones, instala con Calamares y reinicia. Si la máquina vuelve al USB virtual, usa el menú de arranque y elige su disco virtual. El disco de la prueba se elimina al cerrar QEMU. No se conectan discos físicos.
@@ -27,6 +27,6 @@ El proyecto no automatiza ninguna escritura en dispositivos físicos.
 Usa un nombre de disco nuevo para crear una imagen QCOW2 de prueba. Tras terminar la instalación, cierra la VM y usa el mismo disco en el segundo comando. El segundo arranque se hace con la unidad de CD retirada.
 
 ```bash
-./scripts/test-vm.sh dist/OneOS-1.0-beta4-x86_64.iso uefi oneos-prueba.qcow2
+./scripts/test-vm.sh dist/OneOS-1.0-B05-x86_64.iso uefi oneos-prueba.qcow2
 ./scripts/test-vm.sh - uefi oneos-prueba.qcow2
 ```

@@ -5,8 +5,14 @@ export ONEOS_ASSET_DIR="$(realpath "$1")/branding"
 export HOME="$(mktemp -d)"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_RUNTIME_DIR="$HOME/.runtime"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
+mkdir -p "$XDG_CONFIG_HOME" "$HOME/.themes"
+ln -s "$ONEOS_ASSET_DIR/SilverGlass" "$HOME/.themes/SilverGlass"
 session=''
 cleanup() {
+ local code=$?
+ if (( code != 0 )); then
+  cat "$HOME/.local/state/oneos/session.log" >&2 || true
+ fi
  if [[ -n "$session" ]]; then
   kill "$session" 2>/dev/null || true
   wait "$session" 2>/dev/null || true

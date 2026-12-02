@@ -1,18 +1,21 @@
-# One OS 1.0 Beta 4 · iOne
+# One OS Native 1.0 Build 05 · iOne
 
-Cuarta de las ocho compilaciones beta previstas antes de One OS 1.0. One OS arranca en **One Shell**, un escritorio nativo de Qt 6 y Openbox sobre Debian 13. La imagen incluye Calamares y conserva la sesión KDE de Debian como opción de recuperación.
+Quinta de las ocho compilaciones beta de One OS 1.0. **One Shell** es un escritorio Qt 6 y Openbox sobre Debian 13. La imagen incluye Calamares y ofrece la sesión KDE de Debian como opción de recuperación.
 
-## Probar la beta
+## Descargar y probar
 
-Inicia sesión en GitHub y abre una compilación correcta de la rama `beta-4`. En **Artifacts**, al pie de la ejecución, pulsa `OneOS-1.0-beta4-x86_64`. El ZIP contiene la ISO y `SHA256SUMS.txt`. [Compilaciones Beta 4 en GitHub Actions](https://github.com/joseteee05/One-OS/actions/workflows/build.yml?query=branch%3Abeta-4)
+La publicación de la [Build 05 en GitHub Releases](https://github.com/joseteee05/One-OS/releases/tag/v1.0-b05) ofrece la ISO en tres partes con suma SHA-256. Consulta cómo unirlas en Windows, Linux o macOS en la [guía de descarga](docs/BUILD-05-DOWNLOAD.md).
 
-En One Shell, abre **Ajustes** desde la barra superior o desde el icono con deslizadores del dock. También puedes buscar «ajustes» o «configuración». En **Personalización → Rendimiento** puedes activar **Modo ligero** para usar paneles opacos y reducir las animaciones.
+En [GitHub Actions](https://github.com/joseteee05/One-OS/actions/workflows/build.yml?query=branch%3Abeta-5) también está el ZIP con la ISO completa. Inicia sesión y abre **Artifacts → OneOS-1.0-B05-x86_64** en la compilación. La [guía de instalación](INSTALL.md) explica cómo probar la imagen en una máquina virtual con un disco descartable.
 
-En **Ajustes → Pantalla** puedes probar la resolución y frecuencia de un monitor activo. La pantalla vuelve al modo anterior en 15 segundos si dejas pasar la confirmación. **Controles** reúne el modo claro u oscuro, el modo ligero, el volumen y el silencio, y el estado de Wi‑Fi y Bluetooth. En **Archivos**, abre el menú **⋯** para copiar, cortar, pegar, renombrar o mover un elemento a la papelera.
+## Qué cambia
 
-En el primer inicio, **Bienvenida** reúne instalación, Wi-Fi y teclado. El dock admite tres posiciones inferiores y ocultación automática. **No molestar** silencia los avisos del escritorio y conserva las notificaciones en el historial de la sesión.
+- **Silver Glass 2.0.** Paletas clara y oscura, paneles flotantes, nuevos ajustes de efectos y una caché más pequeña para el fondo.
+- **Ajustes.** Pantalla de inicio y 27 secciones con buscador. La app reúne Wi-Fi, sonido, pantallas, Bluetooth, energía, privacidad y otras opciones del equipo.
+- **One Store.** Catálogo Debian y Flatpak, fichas, biblioteca y actividad. La fuente Flathub se puede habilitar desde la tienda.
+- **Aplicaciones locales.** One Notes, Calendar, Calculator y Monitor. One Files, Bienvenida y el Centro de control siguen disponibles desde el escritorio.
 
-Consulta [los cambios de esta beta](CHANGELOG.md) y [cómo probar la imagen](INSTALL.md).
+Consulta el [informe de la Build 05](docs/BUILD-05.md), la [matriz de funciones](docs/BUILD-05-STATUS.md) y el [historial de cambios](CHANGELOG.md).
 
 ## Compilar en Linux x86-64
 
@@ -26,6 +29,4 @@ cd dist
 sha256sum --check SHA256SUMS.txt
 ```
 
-La ISO se genera en `dist/OneOS-1.0-beta4-x86_64.iso`. `ONEOS_WORK` permite usar otro volumen para la compilación, `ONEOS_JOBS` controla los hilos de compresión y `DEBIAN_LIVE_URL` permite elegir un directorio oficial alternativo de imágenes Debian 13. El constructor verifica la firma de Debian y las sumas de la imagen base antes de extraerla.
-
-GitHub Actions prueba las ventanas de One Shell en dos tamaños de pantalla y arranca el escritorio Live en QEMU antes de subir la ISO. El comportamiento en hardware físico y el arranque desde una instalación en disco requieren pruebas propias. [Detalles del escritorio](ONE-SHELL.md) · [Licencias](LICENSES.md)
+La ISO se genera en `dist/OneOS-1.0-B05-x86_64.iso`. `ONEOS_WORK` permite usar otro volumen y `ONEOS_JOBS` controla los hilos de compresión. El constructor verifica la firma de Debian y la suma de la imagen base antes de extraerla. [Escritorio](ONE-SHELL.md) · [Licencias](LICENSES.md)
