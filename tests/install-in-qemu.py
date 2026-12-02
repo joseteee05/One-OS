@@ -175,7 +175,9 @@ def install(iso, directory, disk):
         vm.key('alt', 'n')
         vm.wait_text([r'Erase disk /dev/vda'], stage='04-install-summary')
         vm.key('alt', 'i')
-        confirmation = vm.wait_text([r'^Install Now$', r'Installing', r'Installation in progress'], stage='05-confirmation')
+        confirmation = vm.wait_text([r'^Install Now$', r'Toggle log', r'Filling up filesystems',
+                                     r'The rest of the installation is automated', r'All done'],
+                                    stage='05-confirmation')
         if ' '.join(row['text'] for row in confirmation).lower() == 'install now':
             vm.key('alt', 'i')
         vm.wait_text([r'All done', r'Installation complete', r'Restart now'], timeout=1800, stage='07-installation-completed')
