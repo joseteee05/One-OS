@@ -717,7 +717,7 @@ class Controls(Window):
 
 class Settings(Window):
  sections = ('Personalization', 'Display', 'Sound', 'Network', 'Storage', 'Accessibility', 'About')
- sections_es = ('Personalización', 'Pantalla', 'Sonido', 'Red', 'Almacenamiento', 'Accesibilidad', 'Información del sistema')
+ sections_es = ('Personalización', 'Pantalla', 'Sonido', 'Red', 'Almacenamiento', 'Accesibilidad', 'Acerca de One OS')
  accents = ('#6879df', '#dc5b89', '#e48047', '#d2a339', '#54a66e', '#41abbd', '#478fde', '#8d64da')
 
  def __init__(self, initial='Personalization'):
@@ -733,6 +733,8 @@ class Settings(Window):
   self.query.setClearButtonEnabled(True)
   rail.addWidget(self.query)
   self.navigation = W.QListWidget(objectName='sections')
+  self.navigation.setHorizontalScrollBarPolicy(C.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+  self.navigation.setTextElideMode(C.Qt.TextElideMode.ElideRight)
   icons = ('preferences-desktop-theme', 'video-display', 'audio-volume-high', 'network-wireless',
            'drive-harddisk', 'preferences-desktop-accessibility', 'help-about')
   for name, spanish, icon in zip(self.sections, self.sections_es, icons):
@@ -751,6 +753,7 @@ class Settings(Window):
   self.navigation.currentRowChanged.connect(self.stack.setCurrentIndex)
   self.navigation.setCurrentRow(self.sections.index(initial) if initial in self.sections else 0)
   self.query.textChanged.connect(self.filter_sections)
+  self.resize(self.size().boundedTo(self.screen().availableGeometry().size()))
 
  def filter_sections(self, query):
   first = None
