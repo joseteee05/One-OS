@@ -4,7 +4,16 @@ export LC_ALL=C
 umask 022
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$HERE/branding/oneos-release"
-ARTIFACT="OneOS-$ONEOS_VERSION-${ONEOS_ARTIFACT_TAG:-$ONEOS_CHANNEL$ONEOS_BUILD}-x86_64"
+browser_deb=${ONEOS_BROWSER_DEB:-}
+variant=''
+if [[ -n "$browser_deb" ]]; then
+  browser_deb=$(realpath -e -- "$browser_deb")
+  read -r browser_hash < "$HERE/branding/one-browser.sha256"
+  printf '%s  %s\n' "$browser_hash" "$browser_deb" | sha256sum --check --status
+  [[ $(dpkg-deb -f "$browser_deb" Package) == one-browser && $(dpkg-deb -f "$browser_deb" Architecture) == amd64 ]]
+  variant=-OneBrowser
+fi
+ARTIFACT="OneOS-$ONEOS_VERSION-${ONEOS_ARTIFACT_TAG:-$ONEOS_CHANNEL$ONEOS_BUILD}$variant-x86_64"
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || { echo 'Use Linux x86-64.' >&2; exit 1; }
 [[ $EUID == 0 ]] || { echo 'Run: sudo ./build.sh (SquashFS ownership preservation needs root).' >&2; exit 1; }
 for c in curl gpgv xorriso unsquashfs mksquashfs python3 sha512sum sha256sum lsinitramfs; do command -v "$c" >/dev/null || { echo "Missing $c; run sudo ./scripts/dependencies.sh" >&2; exit 1; }; done
@@ -46,10 +55,11 @@ echo '[3/6] Applying One OS branding and desktop configuration'
 python3 "$HERE/scripts/customize.py" "$TMP/rootfs" "$HERE/branding" "$TMP/grub.cfg" "$TMP/native"
 # Install Qt in the extracted Debian root with temporary, signed network sources.
 # Keep the original Live APT configuration and resolver unchanged in the output.
-if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; from gi.repository import Gio" && command -v openbox && command -v wmctrl && command -v xrandr && command -v wpctl && command -v pactl && command -v pkcon && command -v brightnessctl && command -v powerprofilesctl && command -v blueman-manager && command -v lpstat && command -v xinput && command -v lsusb && command -v lspci && command -v mokutil && command -v picom && command -v feh && command -v glxinfo && command -v flatpak && command -v xsecurelock && command -v mpv && command -v plymouth-set-default-theme && command -v plasma-discover && command -v cosign && command -v xss-lock && command -v rsync && command -v udisksctl && command -v curl && command -v nmcli && command -v setxkbmap && dpkg-query -W python3-xlib gir1.2-glib-2.0 plymouth-themes kde-config-flatpak fonts-inter qt6-svg-plugins polkit-kde-agent-1 plasma-discover-backend-flatpak >/dev/null 2>&1' ; then
-  unshare --mount --propagation private -- bash -s -- "$TMP" <<'PACKAGES'
+if [[ -n "$browser_deb" ]] || ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; from gi.repository import Gio" && command -v openbox && command -v wmctrl && command -v xrandr && command -v wpctl && command -v pactl && command -v pkcon && command -v brightnessctl && command -v powerprofilesctl && command -v blueman-manager && command -v lpstat && command -v xinput && command -v lsusb && command -v lspci && command -v mokutil && command -v picom && command -v feh && command -v glxinfo && command -v flatpak && command -v xsecurelock && command -v mpv && command -v plymouth-set-default-theme && command -v plasma-discover && command -v cosign && command -v xss-lock && command -v rsync && command -v udisksctl && command -v curl && command -v nmcli && command -v setxkbmap && dpkg-query -W python3-xlib gir1.2-glib-2.0 plymouth-themes kde-config-flatpak fonts-inter qt6-svg-plugins polkit-kde-agent-1 plasma-discover-backend-flatpak >/dev/null 2>&1' ; then
+  unshare --mount --propagation private -- bash -s -- "$TMP" "$browser_deb" <<'PACKAGES'
     set -Eeuo pipefail
     work=$1
+    browser=$2
     ROOT="$work/rootfs"
     RESOLVER="$work/resolv.conf.upstream"
     POLICY="$work/policy-rc.d.upstream"
@@ -74,6 +84,20 @@ if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; f
     apt_opts=(-o Dir::Etc::sourcelist=/etc/apt/oneos-build.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 -o APT::Update::Error-Mode=any)
     chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" update
     chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg qt6-svg-plugins openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils wireplumber network-manager network-manager-gnome breeze-icon-theme picom feh mesa-utils flatpak plasma-discover-backend-flatpak polkit-kde-agent-1 xsecurelock fonts-inter pulseaudio-utils packagekit-tools brightnessctl power-profiles-daemon bluez blueman xdotool cups-client kde-config-flatpak xinput usbutils pciutils mokutil plasma-discover plymouth plymouth-themes mpv cosign curl rsync xss-lock udisks2 gvfs gvfs-backends fwupd python3-xlib btrfs-progs
+    if [[ -n "$browser" ]]; then
+      install -m 644 "$browser" "$ROOT/tmp/one-browser.deb"
+      chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends /tmp/one-browser.deb libglib2.0-bin
+      rm "$ROOT/tmp/one-browser.deb"
+      chroot "$ROOT" update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/one-browser 200
+      mkdir -p "$ROOT/etc/xdg"
+      cat > "$ROOT/etc/xdg/oneos-mimeapps.list" <<'MIME'
+[Default Applications]
+text/html=com.ione.onebrowser.desktop;
+application/xhtml+xml=com.ione.onebrowser.desktop;
+x-scheme-handler/http=com.ione.onebrowser.desktop;
+x-scheme-handler/https=com.ione.onebrowser.desktop;
+MIME
+    fi
     chroot "$ROOT" apt-get clean
 PACKAGES
 fi
@@ -195,6 +219,9 @@ echo '[6/6] Generating hashes and build provenance'
 cp "$TMP/boot-layout.txt" "$OUT/boot-layout.txt"
 cp "$TMP/SHA512SUMS" "$TMP/SHA512SUMS.sign" "$TMP/signature.status" "$OUT/"
 printf 'One OS: %s Beta %s/%s\nBase: %s\nURL: %s\nBuild UTC: %s\nBoot records: inspected (BIOS and UEFI); boot and install not tested by this script.\n' "$ONEOS_VERSION" "$ONEOS_BUILD" "$ONEOS_BUILD_TOTAL" "$ISO_NAME" "$BASE" "$(date -u +%FT%TZ)" > "$OUT/BUILD-REPORT.txt"
+if [[ -n "$browser_deb" ]]; then
+  printf 'One Browser: %s\nOne Browser package SHA-256: %s\n' "$(dpkg-deb -f "$browser_deb" Version)" "$browser_hash" >> "$OUT/BUILD-REPORT.txt"
+fi
 rm -rf -- "$TMP"
 echo "ISO created: $FINAL"
 echo 'IMPORTANT: image still requires actual boot and installation tests before use on physical hardware.'

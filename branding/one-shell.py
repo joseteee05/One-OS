@@ -636,8 +636,9 @@ class Shell:
             ('calendar', 'One Calendar', 'office-calendar', (sys.executable, UI, 'calendar')),
             ('monitor', 'One Monitor', 'utilities-system-monitor', (sys.executable, UI, 'monitor')),
         ]
+        browser_name = 'One Browser' if shutil.which('one-browser') else settings_text('Browser', 'Navegador')
         for key, name, icon, programs in (
-            ('browser', 'Browser', 'internet-web-browser', ('firefox-esr', 'firefox', 'chromium')),
+            ('browser', browser_name, 'internet-web-browser', ('one-browser', 'firefox-esr', 'firefox', 'chromium')),
             ('photos', 'Photos', 'image-x-generic', ('gwenview',)),
             ('music', 'Media player', 'multimedia-player', ('vlc', 'elisa')),
             ('terminal', 'Terminal', 'utilities-terminal', ('konsole', 'x-terminal-emulator')),
@@ -678,7 +679,7 @@ class Shell:
         indicator.setHidden(key in hidden)
 
     def dock_windows(self, key):
-        aliases = {'store': ('discover',), 'browser': ('firefox', 'chromium'), 'photos': ('gwenview',),
+        aliases = {'store': ('discover',), 'browser': ('one-browser', 'onebrowser', 'firefox', 'chromium'), 'photos': ('gwenview',),
                    'music': ('elisa', 'vlc'), 'terminal': ('konsole', 'xterm'), 'trash': ('dolphin',)}
         app = self.tasks.get(key)
         preferred = key.removesuffix('.desktop').lower().split('.')[-1]

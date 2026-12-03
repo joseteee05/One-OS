@@ -11,6 +11,14 @@ on:
         description: Reuse an existing Beta 8 build to rerun migration tests
         type: string
         default: ''
+      browser_url:
+        description: MediaFire file link for the verified One Browser package
+        type: string
+        default: ''
+      iso_recipient:
+        description: Public age recipient key for the encrypted One Browser ISO
+        type: string
+        default: ''
   push:
     branches: [main, one-os-native, 'beta-*']
     paths:
@@ -36,9 +44,13 @@ jobs:
 
       - name: Read One OS version
         id: release
+        env:
+          WITH_BROWSER: ${{ inputs.browser_url != '' }}
         run: |
           source branding/oneos-release
-          echo "artifact=OneOS-$ONEOS_VERSION-${ONEOS_ARTIFACT_TAG:-$ONEOS_CHANNEL$ONEOS_BUILD}-x86_64" >> "$GITHUB_OUTPUT"
+          variant=''
+          if [[ "$WITH_BROWSER" == true ]]; then variant=-OneBrowser; fi
+          echo "artifact=OneOS-$ONEOS_VERSION-${ONEOS_ARTIFACT_TAG:-$ONEOS_CHANNEL$ONEOS_BUILD}$variant-x86_64" >> "$GITHUB_OUTPUT"
 
       - name: Free disk space
         run: |
@@ -47,6 +59,18 @@ jobs:
 
       - name: Install build tools
         run: sudo bash scripts/dependencies.sh
+
+      - name: Prepare the verified One Browser package and recipient
+        if: inputs.browser_url
+        env:
+          ISO_RECIPIENT: ${{ inputs.iso_recipient }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/beta-8 && "$ISO_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]
+          sudo apt-get install -y --no-install-recommends age
+          printf 'verification' | age -r "$ISO_RECIPIENT" >/dev/null
+          browser="$RUNNER_TEMP/one-browser.deb"
+          /usr/bin/python3 scripts/fetch-one-browser.py "$GITHUB_EVENT_PATH" "$browser"
+          printf 'ONEOS_BROWSER_DEB=%s\n' "$browser" >> "$GITHUB_ENV"
 
       - name: Test build scripts
         run: |
@@ -84,7 +108,7 @@ jobs:
           path: icon-gallery/
 
       - name: Build One OS ISO
-        run: sudo env ONEOS_JOBS=4 bash build.sh
+        run: sudo env ONEOS_JOBS=4 ONEOS_BROWSER_DEB="${ONEOS_BROWSER_DEB:-}" bash build.sh
 
       - name: Verify generated ISO hash
         run: cd dist && sha256sum --check SHA256SUMS.txt
@@ -107,6 +131,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload ISO
+        if: ${{ !inputs.browser_url }}
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.release.outputs.artifact }}
@@ -123,12 +148,12 @@ jobs:
           retention-days: 30
 
       - uses: sigstore/cosign-installer@v3
-        if: github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0')
+        if: ${{ !inputs.browser_url && github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0') }}
         with:
           cosign-release: 'v2.5.0'
 
       - name: Sign and check the One OS update package
-        if: github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0')
+        if: ${{ !inputs.browser_url && github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0') }}
         run: |
           packages=(dist/oneos-desktop_*_all.deb)
           test "${#packages[@]}" -eq 1
@@ -141,7 +166,7 @@ jobs:
           sudo install -m 644 "$bundle" "$package.sigstore.json"
 
       - name: Retain the verified update signature
-        if: github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0')
+        if: ${{ !inputs.browser_url && github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0') }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-signed-update
@@ -151,6 +176,7 @@ jobs:
           if-no-files-found: error
 
       - name: Show ISO download instructions
+        if: ${{ !inputs.browser_url }}
         env:
           ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
         run: |
@@ -162,13 +188,19 @@ jobs:
 
       - name: Boot the ISO with BIOS and UEFI
         if: ${{ !cancelled() && steps.live.outcome == 'success' }}
-        run: sudo /usr/bin/python3 tests/install-in-qemu.py "dist/${{ steps.release.outputs.artifact }}.iso" --firmware
+        run: |
+          options=(--firmware)
+          if [[ -n "${ONEOS_BROWSER_DEB:-}" ]]; then options+=(--one-browser); fi
+          sudo /usr/bin/python3 tests/install-in-qemu.py "dist/${{ steps.release.outputs.artifact }}.iso" "${options[@]}"
 
       - name: Install in UEFI and validate the installed system
         if: ${{ !cancelled() && steps.live.outcome == 'success' }}
         env:
           ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
-        run: sudo /usr/bin/python3 tests/install-in-qemu.py "dist/$ONEOS_ARTIFACT.iso" --uefi-install
+        run: |
+          options=(--uefi-install)
+          if [[ -n "${ONEOS_BROWSER_DEB:-}" ]]; then options+=(--one-browser); fi
+          sudo /usr/bin/python3 tests/install-in-qemu.py "dist/$ONEOS_ARTIFACT.iso" "${options[@]}"
 
       - name: Upload firmware and installation evidence
         if: always()
@@ -178,9 +210,32 @@ jobs:
           path: evidence/
           if-no-files-found: ignore
 
+      - name: Encrypt the verified ISO for its recipient
+        if: inputs.browser_url
+        env:
+          ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
+          ISO_RECIPIENT: ${{ inputs.iso_recipient }}
+        run: |
+          encrypted="$RUNNER_TEMP/oneos-iso"
+          mkdir -p "$encrypted"
+          age --encrypt --recipient "$ISO_RECIPIENT" --output "$encrypted/$ONEOS_ARTIFACT.iso.age" "dist/$ONEOS_ARTIFACT.iso"
+          cp dist/{SHA256SUMS.txt,BUILD-REPORT.txt,PACKAGES.tsv} "$encrypted/"
+          cd "$encrypted"
+          sha256sum "$ONEOS_ARTIFACT.iso.age" > ENCRYPTED-SHA256SUMS.txt
+
+      - name: Upload encrypted One Browser ISO
+        if: inputs.browser_url
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.release.outputs.artifact }}-cifrada
+          path: ${{ runner.temp }}/oneos-iso/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
   upgrade:
     if: >-
-      ${{ !cancelled() && github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-8' &&
+      ${{ !cancelled() && !inputs.browser_url && github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-8' &&
       (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.verify_run_id)) }}
     needs: build
     runs-on: ubuntu-24.04
@@ -250,7 +305,7 @@ jobs:
           if-no-files-found: ignore
 
   publish_update:
-    if: github.ref == 'refs/heads/beta-8' && inputs.publish_update && !inputs.verify_run_id
+    if: github.ref == 'refs/heads/beta-8' && inputs.publish_update && !inputs.verify_run_id && !inputs.browser_url
     needs: [build, upgrade]
     runs-on: ubuntu-24.04
     permissions:

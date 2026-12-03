@@ -84,7 +84,7 @@ class Qemu:
     def text(self, value):
         punctuation = {' ': ('spc',), '-': ('minus',), '/': ('slash',), '.': ('dot',),
                        '&': ('shift', '7'), '_': ('shift', 'minus'), '=': ('equal',),
-                       '|': ('shift', 'backslash')}
+                       '|': ('shift', 'backslash'), '>': ('shift', 'dot'), ':': ('shift', 'semicolon')}
         for character in value:
             if character in punctuation:
                 keys = punctuation[character]
@@ -278,7 +278,18 @@ def run_guest_fixture(vm, script):
     vm.key('ret')
 
 
-def boot_installed(directory, disk, update=None, firmware=()):
+def verify_browser(vm, stage):
+    vm.key('meta_l', 'ret')
+    vm.wait_text([r'\bKonsole\b'], timeout=35, stage=stage + '-terminal')
+    vm.text('mkdir -p /tmp/oneos-browser-qa && echo egap noitacifirev resworB enO | rev > /tmp/oneos-browser-qa/index.html '
+            '&& python3 -m http.server 18743 --bind 127.0.0.1 --directory /tmp/oneos-browser-qa '
+            '& sleep 1 && gio launch /usr/share/applications/com.ione.onebrowser.desktop http://127.0.0.1:18743')
+    vm.key('ret')
+    vm.wait_text([r'One Browser verification page'], timeout=90, stage=stage)
+    print(f'PASS: One Browser opened from its desktop launcher and rendered a local page ({stage}).', flush=True)
+
+
+def boot_installed(directory, disk, update=None, firmware=(), browser=False):
     extra = ()
     if update:
         backup = directory / 'backup-disk.qcow2'
@@ -294,6 +305,8 @@ def boot_installed(directory, disk, update=None, firmware=()):
         vm.text(PASSWORD)
         vm.key('ret')
         vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=35, stage='13-desktop-unlocked')
+        if browser:
+            verify_browser(vm, 'installed-one-browser')
         if update:
             open_maintenance_terminal(vm, '14-maintenance')
             vm.text('xset s off && xset -dpms')
@@ -334,7 +347,7 @@ def restore_after_reinstall(iso, directory, backup, media):
         vm.wait_report(report, 'one os recovery after reinstall verified', stage='20-restored-two-accounts')
         vm.command('quit')
     print('PASS: Reinstalled Beta 8 and verified both independent backups from the read-only disk.', flush=True)
-def firmware_boot(iso, directory, disk):
+def firmware_boot(iso, directory, disk, browser=False):
     optical_media = ('-cdrom', str(iso), '-boot', 'order=d,menu=off')
     desktop = r'Welcome to One OS|Explore One OS|One OS Installer'
     for name in ('BIOS', 'UEFI'):
@@ -346,6 +359,8 @@ def firmware_boot(iso, directory, disk):
             if not re.search(desktop, ' '.join(word['text'] for word in first), re.I):
                 vm.key('ret')
                 vm.wait_text([desktop], timeout=180, stage=stage)
+            if browser and name == 'UEFI':
+                verify_browser(vm, 'live-one-browser')
             vm.command('quit')
         print(f'PASS: {name} booted the Live desktop through the ISO bootloader.', flush=True)
 
@@ -357,6 +372,7 @@ if __name__ == '__main__':
     parser.add_argument('--uefi-install', action='store_true')
     parser.add_argument('--update-media', type=Path)
     parser.add_argument('--reinstall-iso', type=Path)
+    parser.add_argument('--one-browser', action='store_true')
     args = parser.parse_args()
     if args.reinstall_iso and not (args.update_media and args.uefi_install):
         parser.error('--reinstall-iso requires --update-media and --uefi-install')
@@ -367,12 +383,12 @@ if __name__ == '__main__':
         disk = directory / 'disposable.qcow2'
         run('qemu-img', 'create', '-f', 'qcow2', str(disk), '40G')
         if args.firmware:
-            firmware_boot(image, directory, disk)
+            firmware_boot(image, directory, disk, browser=args.one_browser)
         else:
             firmware = uefi_options(directory) if args.uefi_install else ()
             update = args.update_media.resolve(strict=True) if args.update_media else None
             install(image, directory, disk, firmware)
-            backup = boot_installed(directory, disk, update, firmware)
+            backup = boot_installed(directory, disk, update, firmware, browser=args.one_browser)
             print('PASS: Installed, booted without ISO and verified One Shell sign-in and screen lock.', flush=True)
             if args.reinstall_iso:
                 EVIDENCE = EVIDENCE / 'after-reinstall'
