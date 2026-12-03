@@ -27,7 +27,7 @@ def run(*command):
 
 
 class Qemu:
-    def __init__(self, directory, disk, *boot):
+    def __init__(self, directory, disk, *boot, network=False):
         self.socket = directory / 'monitor.sock'
         self.socket.unlink(missing_ok=True)
         self.image = directory / 'screen.ppm'
@@ -35,7 +35,8 @@ class Qemu:
         self.process = subprocess.Popen((
             'qemu-system-x86_64', '-accel', acceleration, '-m', '6144', '-smp', '4',
             '-display', 'none', '-vga', 'std', '-device', 'qemu-xhci', '-device', 'usb-tablet',
-            '-drive', f'file={disk},format=qcow2,if=virtio', '-nic', 'none', '-no-reboot',
+            '-drive', f'file={disk},format=qcow2,if=virtio', '-nic',
+            'user,model=virtio-net-pci' if network else 'none', '-no-reboot',
             '-qmp', f'unix:{self.socket},server=on,wait=off', *boot,
         ), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 

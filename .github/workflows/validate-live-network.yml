@@ -1,0 +1,52 @@
+name: Validate Build 05 Live networking
+on:
+  push:
+    branches: [validation/b05-network]
+    paths:
+      - '.github/workflows/validate-live-network.yml'
+      - 'tests/verify-live-network.py'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  live-network:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils tesseract-ocr python3-pil
+      - name: Wait for the revised Build 05 ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..90}; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/47001039178/artifacts"                 --jq '.artifacts[].name' | grep -Fxq OneOS-1.0-B05-x86_64; then
+              exit 0
+            fi
+            state=$(gh run view 47001039178 --json status --jq '.status')
+            if [[ "$state" == completed ]]; then break; fi
+            sleep 15
+          done
+          echo 'No ISO from the revised build was published' >&2
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-1.0-B05-x86_64
+          path: image
+          run-id: 47001039178
+          github-token: ${{ github.token }}
+      - name: Test Firefox with a real network connection
+        run: |
+          (cd image && sha256sum --check SHA256SUMS.txt)
+          sudo /usr/bin/python3 tests/verify-live-network.py image/OneOS-1.0-B05-x86_64.iso
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OneOS-Live-network-evidence
+          path: evidence
+          if-no-files-found: ignore
