@@ -42,7 +42,7 @@ jobs:
         run: bash tests/check.sh
 
       - name: Install desktop and VM test tools
-        run: sudo apt-get install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils xdotool xvfb xauth dbus-x11 libglib2.0-bin breeze-icon-theme shared-mime-info picom feh mesa-utils qemu-system-x86 qemu-utils ovmf tesseract-ocr python3-pil packagekit-tools fonts-inter
+        run: sudo apt-get install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils xdotool xvfb xauth dbus-x11 libglib2.0-bin breeze-icon-theme shared-mime-info picom feh mesa-utils qemu-system-x86 qemu-utils ovmf tesseract-ocr python3-pil packagekit-tools fonts-inter plasma-discover plasma-discover-backend-flatpak
 
       - name: Exercise Launcher, Search and Files
         run: xvfb-run -a /usr/bin/python3 tests/launcher-search.py
@@ -55,12 +55,6 @@ jobs:
           ONEOS_PREFLIGHT_OUT="$PWD/preflight/reference" xvfb-run -a -s '-screen 0 1672x941x24' dbus-run-session -- bash tests/session-preflight.sh
           ONEOS_PREFLIGHT_DARK=1 ONEOS_PREFLIGHT_OUT="$PWD/preflight/compact" xvfb-run -a -s '-screen 0 1280x720x24' dbus-run-session -- bash tests/session-preflight.sh
           ONEOS_PREFLIGHT_LAYOUT=taskbar ONEOS_PREFLIGHT_DARK=1 ONEOS_PREFLIGHT_OUT="$PWD/preflight/taskbar" xvfb-run -a -s '-screen 0 1280x720x24' dbus-run-session -- bash tests/session-preflight.sh
-
-      - name: Exercise the real APT package backend
-        run: |
-          mkdir -p preflight
-          sudo systemctl start packagekit.service
-          sudo env ONEOS_TEST_DISPOSABLE_APT=1 LC_ALL=C.UTF-8 xvfb-run -a /usr/bin/python3 tests/store-transaction.py
 
       - name: Upload real desktop preflight
         if: always()
@@ -115,7 +109,7 @@ jobs:
           {
             printf '## Descargar One OS\n\n'
             printf 'Inicia sesión en GitHub y abre **Artifacts → %s** al pie de esta página.\n\n' "$ONEOS_ARTIFACT"
-            printf 'El ZIP incluye `%s.iso` y `SHA256SUMS.txt`. La compilación verificó la suma y abrió Bienvenida, Ajustes y Calamares en el modo Live de QEMU.\n' "$ONEOS_ARTIFACT"
+            printf 'El ZIP incluye `%s.iso` y `SHA256SUMS.txt`. La compilación verificó la suma y abrió Bienvenida, Ajustes y el instalador en el modo Live de QEMU.\n' "$ONEOS_ARTIFACT"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Boot the ISO with BIOS and UEFI
@@ -134,8 +128,8 @@ jobs:
           path: evidence/
           if-no-files-found: ignore
 
-      - name: Publish the public Build 05 download
-        if: success() && github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-5'
+      - name: Publish the public Build 06 download
+        if: success() && github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-6'
         env:
           GH_TOKEN: ${{ github.token }}
           ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
@@ -143,7 +137,7 @@ jobs:
         run: |
           test -n "$TAG"
           if gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -Fxq false; then
-            echo 'Build 05 already has a published release.'
+            echo 'Build 06 already has a published release.'
             exit 0
           fi
           parts_dir="$RUNNER_TEMP/oneos-release"
@@ -153,16 +147,16 @@ jobs:
           test "${#parts[@]}" -eq 3
           cat "${parts[@]}" | sha256sum | awk '{print $1}' | diff - <(cut -d' ' -f1 dist/SHA256SUMS.txt)
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title 'One OS Native 1.0 Build 05' \
-              --notes-file docs/BUILD-05-DOWNLOAD.md --draft --prerelease
+            gh release create "$TAG" --target "$GITHUB_SHA" --title 'One OS Native 1.0 Build 06' \
+              --notes-file docs/BUILD-06-DOWNLOAD.md --draft --prerelease
           fi
           display="$RUNNER_TEMP/oneos-gallery"
           mkdir -p "$display/preflight" "$display/qemu"
           find preflight -name '*.png' -exec cp --parents '{}' "$display" \;
           cp evidence/*.png "$display/qemu/"
           /usr/bin/python3 -c "from PIL import Image; Image.open('dist/live-desktop.ppm').save('$display/qemu/iso-live-calamares.png')"
-          (cd "$display" && zip -q -r "$RUNNER_TEMP/OneOS-B05-Capturas.zip" .)
-          (cd branding && zip -q -r "$RUNNER_TEMP/OneOS-B05-Iconos.zip" icons)
+          (cd "$display" && zip -q -r "$RUNNER_TEMP/OneOS-B06-Capturas.zip" .)
+          (cd branding && zip -q -r "$RUNNER_TEMP/OneOS-B06-Iconos.zip" icons)
           gh release upload "$TAG" "${parts[@]}" dist/SHA256SUMS.txt dist/BUILD-REPORT.txt dist/PACKAGES.tsv dist/APT-SOURCES.txt \
-            "$RUNNER_TEMP/OneOS-B05-Capturas.zip" "$RUNNER_TEMP/OneOS-B05-Iconos.zip" --clobber
+            "$RUNNER_TEMP/OneOS-B06-Capturas.zip" "$RUNNER_TEMP/OneOS-B06-Iconos.zip" --clobber
           gh release edit "$TAG" --draft=false

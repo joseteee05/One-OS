@@ -5,7 +5,8 @@ import re
 
 from PyQt6 import QtCore as C, QtWidgets as W
 
-from silver_glass import label, read_command, run_command, settings_text
+from silver_glass import label, run_command, settings_text
+from one_radios import WIFI_DEVICES, wifi_present
 
 
 @dataclass(frozen=True)
@@ -117,28 +118,46 @@ class NetworkPanel(W.QWidget):
             return
         self.set_busy(True)
         self.status.setText(message or settings_text('Detecting networks…', 'Detectando redes…'))
-        read_command(self, ('nmcli', '--escape', 'no', '--get-values', 'NAME', 'connection', 'show', '--active'),
-                     self.show_connections)
-        read_command(self, ('nmcli', 'radio', 'wifi'),
-                     lambda result: self.scan(result, rescan, message))
+        run_command(self, ('nmcli', '--terse', '--escape', 'no', '--fields', 'TYPE,NAME',
+                           'connection', 'show', '--active'), self.show_connections, timeout=5000)
+        run_command(self, WIFI_DEVICES, lambda text, success: self.detect_adapter(text, success, rescan, message),
+                    timeout=5000)
 
-    def show_connections(self, text):
-        if text:
-            prefix = settings_text('Connected to', 'Conectado a')
-            self.connections.setText(prefix + ' ' + ', '.join(text.splitlines()))
+    def show_connections(self, output, success):
+        connections = [name for row in output.splitlines()
+                       for kind, separator, name in (row.partition(':'),) if separator and kind in ('wifi', '802-11-wireless')]
+        if connections and success:
+            prefix = settings_text('Connected to Wi-Fi', 'Conectado por Wi-Fi a')
+            self.connections.setText(prefix + ' ' + ', '.join(connections))
         else:
-            self.connections.setText(settings_text('No active network connections.', 'Sin conexiones de red activas.'))
+            self.connections.clear()
+
+    def detect_adapter(self, output, success, rescan, message):
+        if not success or not wifi_present(output):
+            self.radio_button.hide()
+            status = (settings_text('No Wi-Fi adapter detected.', 'No se detectó un adaptador Wi-Fi.') if success else
+                      settings_text('NetworkManager is unavailable.', 'NetworkManager no está disponible.'))
+            self.show_scan('', message or status)
+            return
+        run_command(self, ('nmcli', 'radio', 'wifi'),
+                    lambda radio, ok: self.scan(radio if ok else '', rescan, message), timeout=5000)
 
     def scan(self, radio, rescan, message):
         self.radio_button.setVisible(radio == 'disabled')
         if radio != 'enabled':
             status = (settings_text('Wi-Fi is disabled.', 'El Wi-Fi está desactivado.') if radio == 'disabled' else
-                      settings_text('NetworkManager is unavailable.', 'NetworkManager no está disponible.'))
+                      settings_text('Could not read the Wi-Fi radio state.', 'No se pudo leer el estado del Wi-Fi.'))
             self.show_scan('', message or status)
             return
         command = ('nmcli', '--terse', '--escape', 'yes', '--fields', 'IN-USE,SSID,BSSID,SIGNAL,SECURITY',
                    'device', 'wifi', 'list', '--rescan', 'yes' if rescan else 'auto')
-        read_command(self, command, lambda text: self.show_scan(text, message), timeout=16000)
+
+        def result(text, success):
+            error = settings_text('Wi-Fi scan failed. Check whether the adapter is blocked.',
+                                  'Falló la búsqueda. Comprueba si el adaptador está bloqueado.')
+            self.show_scan(text if success else '', message or ('' if success else error))
+
+        run_command(self, command, result, timeout=20000)
 
     def show_scan(self, text, message):
         previous = self.current_network()

@@ -11,6 +11,7 @@ export XDG_RUNTIME_DIR="$HOME/.runtime"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 mkdir "$HOME/.themes"
 ln -s "$ONEOS_ASSET_DIR/SilverGlass" "$HOME/.themes/SilverGlass"
+ln -s "$ONEOS_ASSET_DIR/SilverGlassDark" "$HOME/.themes/SilverGlassDark"
 mkdir -p "$XDG_CONFIG_HOME/iOne"
 mkdir "$HOME"/{Desktop,Documents,Downloads,Music,Pictures,Videos}
 printf 'One OS graphical session fixture\n' > "$HOME/Documents/Readme.txt"
@@ -111,7 +112,7 @@ wait_for_window() {
 
 if [[ "${ONEOS_PREFLIGHT_LAYOUT:-classic}" == classic ]]; then
  dock_id=$(xdotool search --onlyvisible --name '^One Shell Dock$' | head -n 1)
- for entry in '2:One Store' '1:One Files' '0:One Launcher' '3:One Settings'; do
+ for entry in '1:One Files' '0:One Launcher' '3:One Settings'; do
   index=${entry%%:*}
   name=${entry#*:}
   xdotool mousemove --window "$dock_id" "$((39 + 63 * index))" 34
@@ -119,7 +120,20 @@ if [[ "${ONEOS_PREFLIGHT_LAYOUT:-classic}" == classic ]]; then
   xdotool click 1
   wait_for_window "$name"
  done
- wmctrl -c 'One Store'
+ if command -v plasma-discover >/dev/null; then
+  xdotool mousemove --window "$dock_id" "$((39 + 63 * 2))" 34 click 1
+  discover=''
+  for attempt in $(seq 1 60); do
+   discover=$(wmctrl -lx | awk 'tolower($3) ~ /discover/ { print $1; exit }')
+   [[ -z "$discover" ]] || break
+   sleep .2
+  done
+  [[ -n "$discover" ]] || { echo 'FAIL: software center did not open KDE Discover'; exit 1; }
+  wmctrl -ia "$discover"
+  sleep .5
+  capture "$OUT/store-discover.png"
+  wmctrl -ic "$discover"
+ fi
 else
  bar=$(xdotool search --onlyvisible --name '^One Shell Taskbar$' | head -n 1)
  read -r frame_x frame_y < <(xwininfo -id "$bar" | awk '/Absolute upper-left X:/{x=$4}/Absolute upper-left Y:/{print x,$4}')
@@ -147,22 +161,28 @@ wmctrl -lG > "$OUT/app-geometry.txt"
 capture "$OUT/workspace.png"
 welcome_id=$(xdotool search --onlyvisible --name '^Welcome to One OS$' | head -n 1)
 xdotool windowactivate --sync "$welcome_id"
-welcome_width=$(xwininfo -id "$welcome_id" | awk '/Width:/ { print $2 }')
-xdotool mousemove --window "$welcome_id" "$((welcome_width - 60))" 22 click 1
+# Openbox decorates both native and external applications. Verify actual titlebar input.
+top=$(xprop -id "$welcome_id" _NET_FRAME_EXTENTS | awk -F '[, ]+' '{ print $(NF-1) }')
+[[ "$top" -gt 8 ]]
+wmctrl -ir "$welcome_id" -b add,maximized_vert,maximized_horz
 sleep .3
 xprop -id "$welcome_id" _NET_WM_STATE | awk '/_NET_WM_STATE_MAXIMIZED_VERT/ { found = 1 } END { exit !found }'
-xdotool windowactivate --sync "$welcome_id"
-xdotool key alt+F4
+wmctrl -ir "$welcome_id" -b remove,maximized_vert,maximized_horz
+sleep .3
+read -r client_x client_y client_w < <(xwininfo -id "$welcome_id" | awk '
+ /Absolute upper-left X:/ { x=$4 } /Absolute upper-left Y:/ { y=$4 } /Width:/ { print x,y,$2 }')
+xdotool mousemove "$((client_x + client_w - 13))" "$((client_y - top / 2))" click 1
 for attempt in $(seq 1 25); do
  if ! xwininfo -id "$welcome_id" >/dev/null 2>&1; then break; fi
  sleep .1
 done
 if xwininfo -id "$welcome_id" >/dev/null 2>&1; then
- echo 'FAIL: Alt+F4 did not close the native window' >&2
+ capture "$OUT/close-failure.png"
+ echo 'FAIL: the right-hand titlebar button did not close the native window' >&2
  exit 1
 fi
 echo 'PASS: One Shell rendered in X11 and opened Settings, Welcome, Files and Launcher.'
 
 if [[ "${ONEOS_PREFLIGHT_DARK:-0}" != 1 ]]; then
- /usr/bin/python3 tests/capture-build-05.py "$OUT/views"
+ /usr/bin/python3 tests/capture-build-06.py "$OUT/views"
 fi

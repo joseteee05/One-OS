@@ -196,6 +196,13 @@ def boot_installed(directory, disk):
         vm.text(PASSWORD)
         vm.key('ret')
         vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=180, stage='10-installed-desktop')
+        vm.key('meta_l', 'l')
+        vm.wait_text([r'Session locked'], timeout=40, stage='11-session-locked')
+        vm.key('spc')
+        vm.wait_text([r'Password'], timeout=15, stage='12-lock-authentication')
+        vm.text(PASSWORD)
+        vm.key('ret')
+        vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=35, stage='13-desktop-unlocked')
         vm.command('quit')
 
 
@@ -234,4 +241,4 @@ if __name__ == '__main__':
         else:
             install(image, directory, disk)
             boot_installed(directory, disk)
-            print('PASS: Installed with Calamares, booted without ISO and signed in to One Shell.', flush=True)
+            print('PASS: Installed, booted without ISO and verified One Shell sign-in and screen lock.', flush=True)

@@ -11,22 +11,22 @@ OUTPUT = Path(__file__).resolve().parents[1] / 'branding' / 'icons'
 
 # The colors distinguish app families when the icons are displayed at dock scale.
 PALETTES = {
-    'violet': ('#a692fe', '#6b4ccd', '#42317f'),
-    'blue': ('#83d1ff', '#337fdb', '#2555a0'),
-    'ocean': ('#6ee9dc', '#178e9e', '#215870'),
-    'graphite': ('#9dafc8', '#4c5871', '#292d42'),
-    'rose': ('#ffd0d5', '#df637d', '#903950'),
-    'red': ('#ffb597', '#de574b', '#ad332e'),
-    'amber': ('#ffe58b', '#ed9d32', '#a85521'),
-    'green': ('#c0eb96', '#5aab69', '#307157'),
-    'plum': ('#e1a8f4', '#a65ab7', '#63377d'),
-    'slate': ('#d4dae8', '#788395', '#444d64'),
+    'violet': ('#b186ff', '#7055f0', '#4932b4'),
+    'blue': ('#65d6ff', '#159af8', '#1459cc'),
+    'ocean': ('#51eed4', '#10b8bd', '#087f97'),
+    'graphite': ('#8a96ad', '#464b63', '#182137'),
+    'rose': ('#ffa9d0', '#f34f8e', '#c91e67'),
+    'red': ('#ffac80', '#fa5248', '#bb233c'),
+    'amber': ('#ffe68b', '#ffa02b', '#d46914'),
+    'green': ('#c4f686', '#69da51', '#279851'),
+    'plum': ('#f4a8ff', '#bc53ef', '#7332c2'),
+    'slate': ('#f1f3f8', '#b6bfd2', '#6b7896'),
 }
 
 # Several closely related surfaces use the same glyph with a different color.
 ICONS = {
     'launcher': ('violet', 'grid'), 'files': ('blue', 'folder'),
-    'store': ('plum', 'bag'), 'settings': ('graphite', 'dial'),
+    'store': ('blue', 'bag'), 'settings': ('slate', 'dial'),
     'notes': ('amber', 'note'), 'calendar': ('red', 'calendar'),
     'calculator': ('graphite', 'calculator'), 'monitor': ('ocean', 'wave'),
     'tasks': ('green', 'checklist'), 'clock': ('graphite', 'clock'),
@@ -39,7 +39,7 @@ ICONS = {
     'camera': ('graphite', 'camera'), 'documents': ('blue', 'paper'),
     'archive': ('amber', 'archive'), 'disks': ('slate', 'disk'),
     'preview': ('blue', 'glass'), 'passwords': ('amber', 'key'),
-    'gaming': ('violet', 'gamepad'), 'network': ('ocean', 'wifi'),
+    'gaming': ('violet', 'gamepad'), 'network': ('blue', 'wifi'),
     'sound': ('rose', 'speaker'), 'windows': ('violet', 'windows'),
     'users': ('plum', 'user'), 'bluetooth': ('blue', 'bluetooth'),
     'appearance': ('plum', 'swatches'), 'desktop': ('slate', 'screen'),
@@ -285,7 +285,32 @@ def interpolate(start, end, amount):
     return tuple(round(a + (b - a) * amount) for a, b in zip(start, end))
 
 
+
+def folder():
+    canvas = Image.new('RGBA', (SIZE, SIZE))
+    cast = Image.new('RGBA', canvas.size)
+    box(ImageDraw.Draw(cast), (14, 43, 117, 109), '#17569392', 12)
+    canvas.alpha_composite(cast.filter(ImageFilter.GaussianBlur(10)))
+    draw = ImageDraw.Draw(canvas)
+    box(draw, (13, 36, 115, 102), '#147cd6', 11)
+    box(draw, (13, 25, 60, 53), '#147cd6', 10)
+    stroke(draw, [(22, 30), (52, 30)], '#79d6ff', 2)
+    mask = Image.new('L', canvas.size)
+    box(ImageDraw.Draw(mask), (13, 44, 115, 103), 255, 11)
+    front = Image.new('RGBA', canvas.size)
+    fill = ImageDraw.Draw(front)
+    for y in range(SIZE):
+        advance = max(0, min(1, (y / SCALE - 44) / 59))
+        fill.line((0, y, SIZE, y), fill=interpolate((111, 218, 255), (31, 135, 231), advance))
+    front.putalpha(mask)
+    canvas.alpha_composite(front)
+    draw = ImageDraw.Draw(canvas)
+    stroke(draw, [(22, 47), (106, 47)], '#a4e7ff', 1)
+    return canvas.resize((256, 256), Image.Resampling.LANCZOS)
+
 def icon(family, mark):
+    if mark == 'folder':
+        return folder()
     top, middle, deep = map(ImageColor.getrgb, PALETTES[family])
     canvas = Image.new('RGBA', (SIZE, SIZE))
     shadow = Image.new('RGBA', canvas.size)
@@ -307,7 +332,10 @@ def icon(family, mark):
     arc(glaze, (14, 13, 114, 108), 196, 299, (255, 255, 255, 92), 1)
     canvas.alpha_composite(glass)
     mark_layer = Image.new('RGBA', canvas.size)
-    glyph(ImageDraw.Draw(mark_layer), mark, '#fff7f0', (*deep, 255), '#e4efff')
+    body, detail, highlight = '#fffaff', (*deep, 255), '#e4efff'
+    if family == 'slate':
+        body, detail, highlight = '#384866', '#dfe9ff', '#7283a2'
+    glyph(ImageDraw.Draw(mark_layer), mark, body, detail, highlight)
     cast = Image.new('RGBA', canvas.size, (*deep, 0))
     cast.putalpha(mark_layer.getchannel('A').point(lambda value: value * 3 // 10).filter(ImageFilter.GaussianBlur(6)))
     canvas.alpha_composite(cast, (0, 5))

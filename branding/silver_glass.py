@@ -11,6 +11,25 @@ def settings_text(english, spanish):
     return spanish if QtCore.QLocale().language() == QtCore.QLocale.Language.Spanish else english
 
 
+def watch_palette(app):
+    """Apply shared appearance settings to windows that are already open."""
+    settings = appearance()
+    previous = None
+
+    def refresh():
+        nonlocal previous
+        settings.sync()
+        palette = (dark_appearance(settings), settings.value('appearance/accent', '#6879df', type=str))
+        if palette != previous:
+            apply_palette(app, *palette)
+            previous = palette
+
+    timer = QtCore.QTimer(app)
+    timer.timeout.connect(refresh)
+    refresh()
+    timer.start(1200)
+
+
 def build_label():
     bundled = Path(__file__).with_name('oneos-release')
     source = bundled if bundled.is_file() else Path('/etc/oneos-release')
@@ -135,13 +154,10 @@ def apply_palette(app, dark, accent='#6879df'):
     palette.setColor(QtGui.QPalette.ColorRole.Highlight, QtGui.QColor(selection))
     app.setPalette(palette)
     gradient = f'qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {highlight},stop:1 {lowlight})'
-    glass_fill = 'rgba(30, 27, 38, 247)' if dark else 'rgba(247, 244, 252, 246)'
     app.setStyleSheet(f"""
         QWidget {{ font-family: "Inter", "Noto Sans", sans-serif; font-size: 13px; color: {ink}; }}
         QMainWindow, QDialog {{ background: {gradient}; }}
         QFrame#windowSurface {{ background: {gradient}; border: 1px solid {edge}; border-radius: 17px; }}
-        QMainWindow#glassApp[translucentGlass="true"] {{ background: transparent; }}
-        QFrame#windowSurface[translucentGlass="true"] {{ background: {glass_fill}; }}
 
         QFrame#card {{ background: {pane}; border: 1px solid {edge}; border-radius: 15px; }}
         QFrame#sidebar {{ background: {lowlight}; border: 1px solid {edge}; border-radius: 16px; }}
@@ -294,45 +310,6 @@ CORE_ICONS = {
 def one_icon(name, fallback=None):
     filename = asset('icons/' + CORE_ICONS.get(name, name) + '.png')
     return QtGui.QIcon(str(filename)) if filename.is_file() else QtGui.QIcon.fromTheme(fallback or name)
-
-
-class GlassTitleBar(QtWidgets.QWidget):
-    def __init__(self, window, title):
-        super().__init__(window)
-        self.window = window
-        row = QtWidgets.QHBoxLayout(self)
-        row.setContentsMargins(2, 0, 2, 0)
-        row.setSpacing(6)
-        text = label(title, 'widgetTitle')
-        text.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        row.addWidget(text, 1)
-        for glyph, name, role, action in (
-            ('−', 'Minimize', 'minimizeWindow', window.showMinimized),
-            ('□', 'Maximize or restore', 'maximizeWindow', self.toggle_maximized),
-            ('×', 'Close', 'closeWindow', window.close),
-        ):
-            button = QtWidgets.QToolButton(objectName=role, text=glyph)
-            button.setFixedSize(25, 23)
-            button.setAccessibleName(name)
-            button.setToolTip(name)
-            button.clicked.connect(action)
-            row.addWidget(button)
-
-    def toggle_maximized(self):
-        if self.window.isMaximized():
-            self.window.showNormal()
-        else:
-            self.window.showMaximized()
-
-    def mousePressEvent(self, event):
-        if event.button() == QtCore.Qt.MouseButton.LeftButton:
-            self.window.windowHandle().startSystemMove()
-        super().mousePressEvent(event)
-
-    def mouseDoubleClickEvent(self, event):
-        if event.button() == QtCore.Qt.MouseButton.LeftButton:
-            self.toggle_maximized()
-        super().mouseDoubleClickEvent(event)
 
 
 class GlassArtwork(QtWidgets.QWidget):

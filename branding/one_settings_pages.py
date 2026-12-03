@@ -9,6 +9,7 @@ import tempfile
 
 from PyQt6 import QtCore as C, QtWidgets as W
 
+from one_radios import BluetoothPanel
 from silver_glass import build_label, label, run_command, settings_text as tr
 
 
@@ -333,7 +334,7 @@ class SystemPages:
 
     def bluetooth(self, layout):
         panel = self.card(layout, tr('Bluetooth adapter', 'Adaptador Bluetooth'))
-        system_output(panel, 'BlueZ', ('bluetoothctl', 'show'), tr('No Bluetooth adapter detected.', 'No se detectó un adaptador Bluetooth.'))
+        panel.addWidget(BluetoothPanel())
         self.button(layout, tr('Pair and manage devices…', 'Emparejar y gestionar dispositivos…'), 'blueman-manager')
 
     def internet(self, layout):
@@ -373,7 +374,7 @@ class SystemPages:
         else:
             value = tr('Enabled by the kernel.', 'Activado en el kernel.') if enabled == 'Y' else enabled
         self.text(panel, value)
-        self.button(layout, tr('Lock screen', 'Bloquear pantalla'), 'xsecurelock')
+        self.button(layout, tr('Lock screen', 'Bloquear pantalla'), 'one-lock')
 
     def pointer(self, layout):
         self.button(layout, tr('Mouse settings…', 'Configurar el ratón…'), 'systemsettings', 'kcm_mouse')

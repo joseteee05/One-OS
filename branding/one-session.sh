@@ -20,6 +20,10 @@ else
   shell=/usr/local/bin/one-shell
   compositor=/usr/share/oneos/picom.conf
 fi
+if [[ -n "${XDG_RUNTIME_DIR:-}" ]] && cp "$wmconfig" "$XDG_RUNTIME_DIR/oneos-openbox.xml"; then
+  wmconfig="$XDG_RUNTIME_DIR/oneos-openbox.xml"
+  export ONEOS_WM_CONFIG="$wmconfig"
+fi
 openbox --config-file "$wmconfig" &
 wm=$!
 auth_pid=''
@@ -47,7 +51,7 @@ if [[ -n "${XDG_RUNTIME_DIR:-}" ]] && command -v picom >/dev/null; then
   if [[ -n "$renderer" && ! "${renderer,,}" =~ $software ]] &&
      picom --daemon --config "$compositor" --backend glx --write-pid-path "$compositor_pid_file"; then
     export ONEOS_COMPOSITOR=glx
-  elif picom --daemon --config "$compositor" --backend xrender --write-pid-path "$compositor_pid_file"; then
+  elif picom --daemon --config "$compositor" --backend xrender --no-use-damage --write-pid-path "$compositor_pid_file"; then
     export ONEOS_COMPOSITOR=xrender
   fi
   if [[ -n "${ONEOS_COMPOSITOR:-}" && -r "$compositor_pid_file" ]]; then

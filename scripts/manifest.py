@@ -2,8 +2,10 @@
 """Replace checksums for changed files, preserving original manifest entries."""
 import hashlib,re,sys
 from pathlib import Path
-manifest, squash, grub = map(Path,sys.argv[1:])
+manifest, squash, grub = map(Path,sys.argv[1:4])
 changes={'live/filesystem.squashfs':squash,'boot/grub/grub.cfg':grub}
+for name, path in zip(sys.argv[4::2], sys.argv[5::2], strict=True):
+ changes[name.lstrip('/')]=Path(path)
 def md5(p):
  h=hashlib.md5(usedforsecurity=False)
  with p.open('rb') as f:

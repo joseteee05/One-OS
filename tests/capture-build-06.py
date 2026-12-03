@@ -34,17 +34,6 @@ for index, section in enumerate(settings.sections, 1):
     capture(f'settings-{index:02}-{section.lower().replace(" ", "-")}', settings)
 settings.close()
 
-store = ui.StoreWindow()
-capture('store-explore', store, 1000)
-store.store.category.setCurrentIndex(2)
-capture('store-category-design', store, 800)
-store.store.view.setCurrentIndex(store.store.view.findData('search'))
-store.store.query.setText('firefox')
-capture('store-search-firefox', store, 1200)
-store.store.view.setCurrentIndex(store.store.view.findData('library'))
-capture('store-installed-library', store, 850)
-store.close()
-
 for key, window in (
     ('files', ui.Files()), ('launcher', ui.Launcher()), ('search', ui.Search()),
     ('control-center', ui.Controls()), ('welcome', ui.Welcome()), ('about', ui.About()),

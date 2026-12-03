@@ -30,6 +30,11 @@ def kernel_arguments():
         return []
 
 
+def store_command():
+    application = shutil.which("plasma-discover")
+    return (application,) if application else ()
+
+
 def installer_command():
     if 'boot=live' not in kernel_arguments() or not shutil.which('calamares-install-debian'):
         return ()

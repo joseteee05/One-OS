@@ -1,0 +1,70 @@
+Window.SetBackgroundTopColor(0.06, 0.06, 0.12);
+Window.SetBackgroundBottomColor(0.13, 0.10, 0.24);
+logo = Sprite(Image("wordmark.png"));
+message = Sprite();
+entry = Sprite();
+dots[0] = Sprite(Image("dot.png"));
+dots[1] = Sprite(Image("dot.png"));
+dots[2] = Sprite(Image("dot.png"));
+frame = 0;
+prompt = 0;
+
+fun render() {
+    center = Window.GetWidth() / 2;
+    middle = Window.GetHeight() / 2;
+    logo.SetX(center - 144);
+    logo.SetY(middle - 118);
+    if (!global.prompt) {
+        for (i = 0; i < 3; i = i + 1) {
+            dots[i].SetX(center - 23 + i * 18);
+            dots[i].SetY(middle + 108);
+            dots[i].SetOpacity(0.63 + 0.32 * Math.Cos(global.frame / 14 - i * 1.6));
+        }
+    }
+    global.frame = global.frame + 1;
+}
+
+fun show_message(text, dy, sprite) {
+    art = Image.Text(text, 0.91, 0.90, 1);
+    sprite.SetImage(art);
+    sprite.SetX((Window.GetWidth() - art.GetWidth()) / 2);
+    sprite.SetY(Window.GetHeight() / 2 + dy);
+    sprite.SetOpacity(1);
+}
+
+fun normal() {
+    global.prompt = 0;
+    message.SetOpacity(0);
+    entry.SetOpacity(0);
+}
+
+fun show_password(text, bullets) {
+    global.prompt = 1;
+    for (i = 0; i < 3; i = i + 1) dots[i].SetOpacity(0);
+    show_message(text, 110, message);
+    stars = "";
+    for (i = 0; i < bullets; i = i + 1) stars = stars + "*";
+    show_message(stars, 142, entry);
+}
+
+fun show_question(text, answer) {
+    global.prompt = 1;
+    for (i = 0; i < 3; i = i + 1) dots[i].SetOpacity(0);
+    show_message(text, 110, message);
+    show_message(answer, 142, entry);
+}
+
+fun display_message(text) {
+    if (!global.prompt) show_message(text, 146, message);
+}
+
+fun hide_message(text) {
+    if (!global.prompt) message.SetOpacity(0);
+}
+
+Plymouth.SetRefreshFunction(render);
+Plymouth.SetDisplayNormalFunction(normal);
+Plymouth.SetDisplayPasswordFunction(show_password);
+Plymouth.SetDisplayQuestionFunction(show_question);
+Plymouth.SetDisplayMessageFunction(display_message);
+Plymouth.SetHideMessageFunction(hide_message);

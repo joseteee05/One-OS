@@ -15,7 +15,7 @@ def copy(src,name):
 release=p('/usr/lib/os-release')
 if not release.is_file(): raise SystemExit('No os-release found')
 text=release.read_text()
-for key,value in {'PRETTY_NAME':f'{version_label} (Debian 13)', 'NAME':'One OS', 'LOGO':'oneos'}.items():
+for key,value in {'PRETTY_NAME':version_label, 'NAME':'One OS', 'LOGO':'oneos'}.items():
  line=f'{key}="{value}"'
  if re.search(rf'^{key}=.*$',text,re.M): text=re.sub(rf'^{key}=.*$',line,text,flags=re.M)
  else: text+='\n'+line+'\n'
@@ -69,12 +69,19 @@ installer = p('/etc/calamares/branding/debian/branding.desc')
 if installer.is_file():
  raw=installer.read_text()
  overrides={'windowSize':'970px,620px','productLogo':'"oneos-icon.png"','productIcon':'"oneos-icon.png"',
-            'SidebarBackground':'"#e4e9f4"','SidebarText':'"#27304a"',
-            'SidebarTextCurrent':'"#182440"','SidebarBackgroundCurrent':'"#ccd7f5"'}
+            'productWelcome':'"oneos-welcome.png"', 'welcomeStyleCalamares':'false',
+            'bootloaderEntryName':'"One OS"', 'productUrl':'https://github.com/joseteee05/One-OS',
+            'supportUrl':'https://github.com/joseteee05/One-OS/issues',
+            'knownIssuesUrl':'https://github.com/joseteee05/One-OS/issues',
+            'releaseNotesUrl':'https://github.com/joseteee05/One-OS/releases',
+            'donateUrl':'""', 'SidebarBackground':'"#ede8f8"','SidebarText':'"#302745"',
+            'SidebarTextCurrent':'"#251640"','SidebarBackgroundCurrent':'"#dbcef4"'}
  for key,value in overrides.items():
   raw=re.sub(rf'(?m)^([ \t]*{key}:)[^\n]*$',lambda m:f'{m[1]} {value}',raw)
  installer.write_text(raw)
  shutil.copyfile(brand/'icons/welcome.png',installer.with_name('oneos-icon.png'))
+ for name in ('show.qml', 'oneos-welcome.png'):
+  shutil.copyfile(brand/'installer'/name, installer.with_name(name))
  stylesheet=installer.with_name('stylesheet.qss')
  previous=stylesheet.read_text() if stylesheet.is_file() else ''
  silver=(brand/'calamares-silver.qss').read_text()
@@ -93,10 +100,21 @@ if display_manager.is_file() and not re.search(r'^defaultDesktopEnvironment:', d
 # Do not change GRUB paths, live label, kernel options or any signed boot binaries.
 raw=grub.read_text()
 raw=re.sub(r'(?m)^(\s*menuentry\s+[\'\"])([^\'\"\n]*)([\'\"])',lambda m:m[1]+m[2].replace('Debian GNU/Linux','One OS').replace('Debian Live','One OS').replace('Debian','One OS')+m[3],raw)
+def live_splash(match):
+ line=match[0]
+ if 'boot=live' not in line:
+  return line
+ flags=' '.join(flag for flag in ('quiet','splash') if flag not in line.split())
+ if not flags:
+  return line
+ # GRUB's trailing separator belongs after kernel arguments.
+ before, separator, after=line.partition(' ---')
+ return before+' '+flags+separator+after
+raw=re.sub(r'(?m)^[ \t]*linux(?:efi)?[ \t]+/live/[^\n]*',live_splash,raw)
 grub.write_text(raw)
 # Install the native Qt suite only when the image contains its required runtime.
 copy(brand/'one-ui.py','/usr/local/bin/one-ui')
-for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_system.py','one_store.py','one_settings_pages.py','one_productivity.py'):
+for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py'):
  copy(brand/module,'/usr/local/bin/'+module)
 p('/usr/local/bin/one-ui').chmod(0o755)
 for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','one-settings'),('about','About One OS','oneos'),('dashboard','One Dashboard','oneos'),('store','One Store','system-software-install'),('notes','One Notes','accessories-text-editor'),('calculator','One Calculator','accessories-calculator'),('monitor','One Monitor','utilities-system-monitor'),('calendar','One Calendar','office-calendar'),('tasks','One Tasks','view-task'),('clock','One Clock','clock'),('help','One Help','help-contents')]:
@@ -105,6 +123,7 @@ for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One
   'about': 'Name[es]=Acerca de One OS\n',
   'controls': 'Name[es]=Centro de control\n',
   'welcome': 'Name[es]=Bienvenida a One OS\n',
+  'store': 'GenericName=Software Center (KDE Discover)\nGenericName[es]=Centro de software (KDE Discover)\n',
  }.get(mode, '')
  categories = {'settings': 'Settings;System;', 'store': 'System;PackageManager;', 'monitor': 'System;Monitor;', 'calendar': 'Office;Calendar;'}.get(mode, 'Utility;')
  put(f'/usr/share/applications/one-ui-{mode}.desktop',
@@ -115,13 +134,24 @@ for name in ('INSTALL.md', 'CHANGELOG.md', 'docs/GETTING-STARTED.md'):
  copy(document, '/usr/share/doc/oneos-native/' + document.name)
 copy(brand/'one-settings.svg','/usr/share/icons/hicolor/scalable/apps/one-settings.svg')
 copy(brand/'one-settings.svg','/usr/share/oneos/one-settings.svg')
-copy(brand/'SilverGlass/openbox-3/themerc','/usr/share/themes/SilverGlass/openbox-3/themerc')
+for theme in ('SilverGlass', 'SilverGlassDark'):
+ copy(brand/theme/'openbox-3/themerc', f'/usr/share/themes/{theme}/openbox-3/themerc')
 copy(brand/'picom.conf','/usr/share/oneos/picom.conf')
 # Independent One Shell X11 session, selected by default in SDDM.
 for filename,target in [('one-shell.py','/usr/local/bin/one-shell'),('one-session.sh','/usr/local/bin/one-session'),('openbox.xml','/usr/share/oneos/openbox.xml')]:
  copy(brand/filename,target)
  if target.startswith('/usr/local/bin/'):p(target).chmod(0o755)
 put('/usr/share/xsessions/oneos.desktop','[Desktop Entry]\nName=One OS (Silver Glass)\nComment=One Shell native desktop\nExec=/usr/local/bin/one-session\nTryExec=/usr/local/bin/one-session\nType=Application\nDesktopNames=OneOS\n')
+copy(brand/'one-lock.sh','/usr/local/bin/one-lock')
+p('/usr/local/bin/one-lock').chmod(0o755)
+for name in ('lock.png', 'lock-es.png'):
+ copy(brand/name, '/usr/share/oneos/' + name)
+for path in sorted((brand/'plymouth').iterdir()):
+ if path.is_file():
+  copy(path, '/usr/share/plymouth/themes/oneos/' + path.name)
+put('/etc/plymouth/plymouthd.conf','[Daemon]\nTheme=oneos\nShowDelay=0\n')
+put('/etc/default/grub.d/60-oneos-splash.cfg',
+    'case " $GRUB_CMDLINE_LINUX_DEFAULT " in\n  *" splash "*) ;;\n  *) GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT splash" ;;\nesac\n')
 # Do not auto-login installed systems. Override only the default session selection.
 for filename in ('Main.qml','metadata.desktop'):
  copy(brand/'sddm'/filename,'/usr/share/sddm/themes/oneos-silver-glass/'+filename)

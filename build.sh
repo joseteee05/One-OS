@@ -7,7 +7,7 @@ source "$HERE/branding/oneos-release"
 ARTIFACT="OneOS-$ONEOS_VERSION-${ONEOS_ARTIFACT_TAG:-$ONEOS_CHANNEL$ONEOS_BUILD}-x86_64"
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || { echo 'Use Linux x86-64.' >&2; exit 1; }
 [[ $EUID == 0 ]] || { echo 'Run: sudo ./build.sh (SquashFS ownership preservation needs root).' >&2; exit 1; }
-for c in curl gpgv xorriso unsquashfs mksquashfs python3 sha512sum sha256sum; do command -v "$c" >/dev/null || { echo "Missing $c; run sudo ./scripts/dependencies.sh" >&2; exit 1; }; done
+for c in curl gpgv xorriso unsquashfs mksquashfs python3 sha512sum sha256sum lsinitramfs; do command -v "$c" >/dev/null || { echo "Missing $c; run sudo ./scripts/dependencies.sh" >&2; exit 1; }; done
 WORK=${ONEOS_WORK:-"$HERE/.work"}; OUT="$HERE/dist"
 mkdir -p "$WORK" "$OUT"
 WORK=$(realpath "$WORK"); OUT=$(realpath "$OUT")
@@ -46,7 +46,7 @@ echo '[3/6] Applying One OS branding and desktop configuration'
 python3 "$HERE/scripts/customize.py" "$TMP/rootfs" "$HERE/branding" "$TMP/grub.cfg"
 # Install Qt in the extracted Debian root with temporary, signed network sources.
 # Keep the original Live APT configuration and resolver unchanged in the output.
-if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; from gi.repository import Gio" && command -v openbox && command -v wmctrl && command -v xrandr && command -v wpctl && command -v pactl && command -v pkcon && command -v brightnessctl && command -v powerprofilesctl && command -v blueman-manager && command -v lpstat && command -v xinput && command -v lsusb && command -v lspci && command -v mokutil && command -v picom && command -v feh && command -v glxinfo && command -v flatpak && command -v xsecurelock && command -v nmcli && command -v setxkbmap && dpkg-query -W kde-config-flatpak fonts-inter qt6-svg-plugins polkit-kde-agent-1 plasma-discover-backend-flatpak >/dev/null 2>&1' ; then
+if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; from gi.repository import Gio" && command -v openbox && command -v wmctrl && command -v xrandr && command -v wpctl && command -v pactl && command -v pkcon && command -v brightnessctl && command -v powerprofilesctl && command -v blueman-manager && command -v lpstat && command -v xinput && command -v lsusb && command -v lspci && command -v mokutil && command -v picom && command -v feh && command -v glxinfo && command -v flatpak && command -v xsecurelock && command -v mpv && command -v plymouth-set-default-theme && command -v plasma-discover && command -v nmcli && command -v setxkbmap && dpkg-query -W plymouth-themes kde-config-flatpak fonts-inter qt6-svg-plugins polkit-kde-agent-1 plasma-discover-backend-flatpak >/dev/null 2>&1' ; then
   (
     ROOT="$TMP/rootfs"
     RESOLVER="$TMP/resolv.conf.upstream"
@@ -75,7 +75,7 @@ if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; f
     printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie main' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian-security trixie-security main' > "$ROOT/etc/apt/oneos-build.list"
     apt_opts=(-o Dir::Etc::sourcelist=/etc/apt/oneos-build.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 -o APT::Update::Error-Mode=any)
     chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" update
-    chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg qt6-svg-plugins openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils wireplumber network-manager network-manager-gnome breeze-icon-theme picom feh mesa-utils flatpak plasma-discover-backend-flatpak polkit-kde-agent-1 xsecurelock fonts-inter pulseaudio-utils packagekit-tools brightnessctl power-profiles-daemon blueman cups-client kde-config-flatpak xinput usbutils pciutils mokutil
+    chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg qt6-svg-plugins openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils wireplumber network-manager network-manager-gnome breeze-icon-theme picom feh mesa-utils flatpak plasma-discover-backend-flatpak polkit-kde-agent-1 xsecurelock fonts-inter pulseaudio-utils packagekit-tools brightnessctl power-profiles-daemon bluez blueman xdotool cups-client kde-config-flatpak xinput usbutils pciutils mokutil plasma-discover plymouth plymouth-themes mpv
     chroot "$ROOT" apt-get clean
   )
 fi
@@ -83,7 +83,7 @@ chroot "$TMP/rootfs" /bin/sh -c 'command -v calamares-install-debian && command 
 chroot "$TMP/rootfs" /usr/bin/python3 -c 'from PyQt6 import QtWidgets; from gi.repository import Gio'
 chroot "$TMP/rootfs" /usr/bin/python3 -m py_compile /usr/local/bin/one-ui
 # Smoke test the actual Qt windows offscreen, not just Python syntax.
-for mode in welcome files launcher search controls settings about dashboard store notes calculator monitor calendar tasks clock help; do
+for mode in welcome files launcher search controls settings about dashboard notes calculator monitor calendar tasks clock help; do
   chroot "$TMP/rootfs" /usr/bin/env QT_QPA_PLATFORM=offscreen ONEOS_SMOKE_TEST=1 /usr/bin/python3 /usr/local/bin/one-ui "$mode"
 done
 chroot "$TMP/rootfs" /usr/bin/python3 -m py_compile /usr/local/bin/one-shell
@@ -107,18 +107,61 @@ UNIT
 install -m 755 "$HERE/branding/ci-probe.sh" "$TMP/rootfs/usr/local/sbin/oneos-ci-probe"
 mkdir -p "$TMP/rootfs/etc/systemd/system/graphical.target.wants"
 ln -sf ../oneos-ci-probe.service "$TMP/rootfs/etc/systemd/system/graphical.target.wants/oneos-ci-probe.service"
+# Generate Plymouth into the same signed-kernel path the upstream Live medium uses.
+LIVE_INITRD=$(xorriso -indev "$ISO" -find /live -type f -exec echo 2>/dev/null | sed -n "s|^'/live/\(initrd[^']*\)'$|\1|p")
+[[ $(printf '%s\n' "$LIVE_INITRD" | wc -l) == 1 && -n "$LIVE_INITRD" ]]
+KERNEL_VERSION=${LIVE_INITRD#initrd.img-}
+[[ -d "$TMP/rootfs/lib/modules/$KERNEL_VERSION" ]] || {
+  echo "No module tree for $LIVE_INITRD" >&2
+  exit 1
+}
+chroot "$TMP/rootfs" plymouth-set-default-theme oneos
+(
+  mounted=()
+  unmount_boot_paths() {
+    for ((i=${#mounted[@]} - 1; i >= 0; i--)); do umount "${mounted[i]}"; done
+  }
+  trap unmount_boot_paths EXIT
+  for source in /dev /proc /sys; do
+    target="$TMP/rootfs$source"
+    mkdir -p "$target"
+    mount --bind "$source" "$target"
+    mounted+=("$target")
+  done
+  mkdir -p "$TMP/rootfs/tmp"
+  chroot "$TMP/rootfs" mkinitramfs -o /tmp/oneos-live-initrd "$KERNEL_VERSION"
+)
+mv "$TMP/rootfs/tmp/oneos-live-initrd" "$TMP/live-initrd"
+install -D -m 644 "$TMP/live-initrd" "$TMP/rootfs/boot/initrd.img-$KERNEL_VERSION"
+lsinitramfs "$TMP/live-initrd" > "$TMP/live-initrd.paths"
+grep -q 'themes/oneos/oneos.script$' "$TMP/live-initrd.paths"
+grep -q 'scripts/live$' "$TMP/live-initrd.paths"
+media_maps=(-map "$TMP/live-initrd" "/live/$LIVE_INITRD")
+manifest_maps=("/live/$LIVE_INITRD" "$TMP/live-initrd")
+if xorriso -indev "$ISO" -osirrox on -extract /isolinux "$TMP/isolinux" >/dev/null 2>&1; then
+  while IFS= read -r -d '' cfg; do
+    sed -E -i '/^[[:space:]]*menu (title|label)[[:space:]]/I s/Debian( GNU\/Linux)?( Live)?( [0-9.]+)?/One OS/g; /^[[:space:]]*append .*boot=live/ { /[[:space:]]splash([[:space:]]|$)/! s/$/ splash/; }' "$cfg"
+    iso_path="/isolinux/${cfg##*/}"
+    media_maps+=(-map "$cfg" "$iso_path")
+    manifest_maps+=("$iso_path" "$cfg")
+  done < <(find "$TMP/isolinux" -maxdepth 1 -name '*.cfg' -type f -print0)
+  if [[ -f "$TMP/isolinux/splash.png" ]]; then
+    media_maps+=(-map "$HERE/branding/installer/boot-menu.png" /isolinux/splash.png)
+    manifest_maps+=(/isolinux/splash.png "$HERE/branding/installer/boot-menu.png")
+  fi
+fi
 # Compress preserving xattrs, permissions and filesystem owners.
 mksquashfs "$TMP/rootfs" "$TMP/filesystem.squashfs" -comp xz -noappend -processors "${ONEOS_JOBS:-2}"
 rm -rf -- "$TMP/rootfs"
 # Update only modified entries in Debian's media-integrity manifest.
-python3 "$HERE/scripts/manifest.py" "$TMP/md5sum.txt" "$TMP/filesystem.squashfs" "$TMP/grub.cfg"
+python3 "$HERE/scripts/manifest.py" "$TMP/md5sum.txt" "$TMP/filesystem.squashfs" "$TMP/grub.cfg" "${manifest_maps[@]}"
 echo '[4/6] Repacking the official hybrid boot layout'
 FINAL="$OUT/$ARTIFACT.iso"; PART="$OUT/.$ARTIFACT.iso.partial"
 [[ ! -e $PART ]] || { echo "Remove old partial output: $PART" >&2; exit 1; }
 xorriso -abort_on FAILURE -indev "$ISO" -outdev "$PART" \
  -map "$TMP/filesystem.squashfs" /live/filesystem.squashfs \
  -map "$TMP/grub.cfg" /boot/grub/grub.cfg \
- -map "$TMP/md5sum.txt" /md5sum.txt \
+ -map "$TMP/md5sum.txt" /md5sum.txt "${media_maps[@]}" \
  -boot_image any replay -commit -end
 echo '[5/6] Inspecting boot records and ISO filesystem'
 xorriso -indev "$PART" -report_el_torito plain -report_system_area plain > "$TMP/boot-layout.txt" 2>&1

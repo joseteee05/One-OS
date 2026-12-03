@@ -1,5 +1,13 @@
 # Cambios
 
+## One OS Native 1.0 Build 06
+
+- One Shell y las aplicaciones nativas usan marcos Openbox con cierre, maximizado y minimizado a la derecha, en tema claro y oscuro.
+- Picom usa repintado completo en XRender para reducir los restos gráficos en el dock, los paneles y al solapar ventanas.
+- El dock abre KDE Discover y su backend Flatpak. Se renuevan los 56 iconos del sistema.
+- Ajustes y el Centro de control comparten los estados de radio. Bluetooth permite conectar y desconectar dispositivos emparejados.
+- Se añade un bloqueo con imagen de fondo y autenticación de XSecureLock, un arranque animado Plymouth y una identidad visual propia para el instalador.
+
 ## One OS Native 1.0 Build 05
 
 - Silver Glass 2.0 incorpora un escritorio despejado, una barra superior con la ventana activa, un dock flotante y 56 iconos originales.

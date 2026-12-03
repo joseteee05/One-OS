@@ -128,7 +128,7 @@ class Wallpaper:
                     self.image = G.QPixmap.fromImage(scaled.copy(x, y, geometry.width(), geometry.height()))
                     self.set_root_background()
                     break
-        if not opaque and not has_compositor() and self.soft.isNull() and not self.image.isNull():
+        if not opaque and os.environ.get('ONEOS_COMPOSITOR') != 'glx' and self.soft.isNull() and not self.image.isNull():
             self.soft = self.image.scaled(max(1, geometry.width() // 24), max(1, geometry.height() // 24),
                                           Qt.AspectRatioMode.IgnoreAspectRatio,
                                           Qt.TransformationMode.SmoothTransformation)
@@ -161,7 +161,7 @@ class GlassSurface(W.QWidget):
         self.radius = radius
         self.dark = False
         self.reduce_transparency = False
-        self.composited = has_compositor() and self.isWindow()
+        self.composited = os.environ.get('ONEOS_COMPOSITOR') == 'glx' and self.isWindow()
         if self.composited:
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
@@ -172,7 +172,7 @@ class GlassSurface(W.QWidget):
         return outline
 
     def resizeEvent(self, event):
-        if self.isWindow():
+        if self.isWindow() and not self.composited:
             self.setMask(G.QRegion(self.outline().toFillPolygon().toPolygon()))
         super().resizeEvent(event)
 
@@ -486,8 +486,8 @@ class Shell:
             self.popup_item(menu, settings_text('Install One OS', 'Instalar One OS'),
                             lambda: launch_installer(self.top))
         menu.addSeparator()
-        if shutil.which('xsecurelock'):
-            self.popup_item(menu, settings_text('Lock screen', 'Bloquear pantalla'), lambda: start('xsecurelock'))
+        if shutil.which('one-lock'):
+            self.popup_item(menu, settings_text('Lock screen', 'Bloquear pantalla'), lambda: start('one-lock'))
         self.popup_item(menu, settings_text('Suspend', 'Suspender'), lambda: start('systemctl', 'suspend'))
         self.popup_item(menu, settings_text('Log out', 'Cerrar sesión'), self.app.quit)
         self.popup_item(menu, settings_text('Restart…', 'Reiniciar…'),
@@ -692,6 +692,19 @@ class Shell:
             self.apply_layout()
         if previous is None or previous[:2] != preferences[:2]:
             apply_palette(self.app, dark, accent)
+        if previous is None or previous[0] != dark:
+            config = os.environ.get('ONEOS_WM_CONFIG')
+            if config:
+                try:
+                    old, new = ('SilverGlass', 'SilverGlassDark') if dark else ('SilverGlassDark', 'SilverGlass')
+                    path = Path(config)
+                    contents = path.read_text()
+                    updated = contents.replace(f'<name>{old}</name>', f'<name>{new}</name>', 1)
+                    if updated != contents:
+                        path.write_text(updated)
+                        start('openbox', '--reconfigure')
+                except OSError as error:
+                    print(f'Could not apply the window theme: {error}', file=sys.stderr)
         for glass in self.glass:
             glass.dark = dark
             glass.reduce_transparency = opaque

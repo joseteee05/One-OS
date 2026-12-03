@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=One OS
+Description=One OS orbital boot animation
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/oneos
+ScriptFile=/usr/share/plymouth/themes/oneos/oneos.script

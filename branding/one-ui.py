@@ -8,11 +8,11 @@ from one_display import DisplayPanel
 from one_network import NetworkPanel
 from one_productivity import Calculator, Calendar, Clock, Help, Monitor, Notes, Tasks
 from one_settings_pages import SECTIONS, SystemPages, audio_devices, brightness_panel, pending_button, system_output
-from one_store import Store
-from one_system import KeyboardPanel, installer_command, launch_installer
-from silver_glass import (GlassArtwork, GlassTitleBar, appearance, appearance_mode, apply_palette,
-                          asset, build_label, dark_appearance, has_compositor, label, one_icon, read_command,
-                          reduced_effect, run_command, settings_text, tile_icon)
+from one_radios import RadioToggle
+from one_system import KeyboardPanel, installer_command, launch_installer, store_command
+from silver_glass import (GlassArtwork, appearance, appearance_mode, apply_palette,
+                          asset, build_label, dark_appearance, label, one_icon, read_command,
+                          run_command, settings_text, tile_icon, watch_palette)
 P=pathlib.Path
 home=P.home()
 def run(*args):
@@ -24,73 +24,19 @@ def openfile(path): return G.QDesktopServices.openUrl(C.QUrl.fromLocalFile(str(p
 def kcm(name): run('systemsettings',name)
 app=W.QApplication(sys.argv)
 app.setApplicationName('One UI')
-dark = dark_appearance(appearance())
-apply_palette(app, dark, appearance().value('appearance/accent', '#6879df'))
+watch_palette(app)
 class Window(W.QMainWindow):
  def __init__(self, title, size=(960, 650), glass=False, heading=True):
   super().__init__()
-  self.glass = False
   self.setWindowTitle(title)
   frame = W.QFrame(objectName='windowSurface') if glass else W.QWidget()
   self.setCentralWidget(frame)
   self.outer = W.QVBoxLayout(frame)
   self.outer.setContentsMargins(16, 11, 16, 13)
   self.outer.setSpacing(9)
-  if glass:
-   self.setWindowFlag(C.Qt.WindowType.FramelessWindowHint)
-   self.setObjectName('glassApp')
-   self.outer.addWidget(GlassTitleBar(self, title))
-   self.grip = W.QSizeGrip(self)
-   self.grip.setFixedSize(14, 14)
-   self.grip.raise_()
   if heading:
-   at = 1 if glass else 0
-   self.outer.insertWidget(at, label(title, 'heading'))
-  self.glass = glass
-  self.composition = appearance()
-  self.composited = glass and has_compositor() and app.platformName() == 'xcb'
-  if self.composited:
-   self.setAttribute(C.Qt.WidgetAttribute.WA_TranslucentBackground)
-   self.refresh_glass()
-   self.glass_timer = C.QTimer(self)
-   self.glass_timer.timeout.connect(self.refresh_glass)
-   self.glass_timer.start(2500)
-   if not reduced_effect(self.composition, 'reduce_motion'):
-    self.fade = C.QPropertyAnimation(self, b'windowOpacity', self)
-    self.fade.setDuration(145)
-    self.fade.setStartValue(0.25)
-    self.fade.setEndValue(1.0)
-    self.fade.start()
+   self.outer.addWidget(label(title, 'heading'))
   self.resize(*size)
-
- def refresh_glass(self):
-  self.composition.sync()
-  enabled = not reduced_effect(self.composition, 'reduce_transparency')
-  if self.property('translucentGlass') != enabled:
-   for widget in (self, self.centralWidget()):
-    widget.setProperty('translucentGlass', enabled)
-    widget.style().unpolish(widget)
-    widget.style().polish(widget)
-    widget.update()
-
- def resizeEvent(self, event):
-  super().resizeEvent(event)
-  if self.glass:
-   self.adjust_outline()
-   self.grip.move(self.width() - 18, self.height() - 18)
-
- def changeEvent(self, event):
-  super().changeEvent(event)
-  if getattr(self, 'glass', False) and event.type() == C.QEvent.Type.WindowStateChange:
-   self.adjust_outline()
-
- def adjust_outline(self):
-  if self.isMaximized() or self.isFullScreen():
-   self.clearMask()
-  else:
-   outline = G.QPainterPath()
-   outline.addRoundedRect(C.QRectF(self.rect()), 17, 17)
-   self.setMask(G.QRegion(outline.toFillPolygon().toPolygon()))
 
  def button(self,layout,text,fn):
   b=W.QPushButton(text);b.clicked.connect(fn);layout.addWidget(b);return b
@@ -599,7 +545,7 @@ class Launcher(Window):
    identity = entry.get_id() or name
    if identity not in self.icons:
     icon = application_icon(entry)
-    self.icons[identity] = icon if identity.startswith('one-ui-') else tile_icon(icon, 48, dark)
+    self.icons[identity] = icon if identity.startswith('one-ui-') else tile_icon(icon, 48, dark_appearance(appearance()))
    item = W.QListWidgetItem(self.icons[identity], name, self.grid)
    item.setToolTip(name)
   if self.visible_entries:
@@ -846,10 +792,8 @@ class Controls(Window):
   super().__init__(title, (520, 555), glass=True, heading=False)
   self.settings = appearance()
   connectivity = self.card(self.outer, settings_text('Connectivity', 'Conectividad'))
-  self.device_toggle(connectivity, 'Wi-Fi', ('nmcli', 'radio', 'wifi'), r'^(enabled|disabled)$', 'enabled',
-                     ('nmcli', 'radio', 'wifi'))
-  self.device_toggle(connectivity, 'Bluetooth', ('bluetoothctl', 'show'), r'Powered:\s+(yes|no)', 'yes',
-                     ('bluetoothctl', 'power'))
+  connectivity.addWidget(RadioToggle('wifi'))
+  connectivity.addWidget(RadioToggle('bluetooth'))
   appearance_card = self.card(self.outer, settings_text('Appearance', 'Apariencia'))
   self.toggle_row(appearance_card, settings_text('Dark mode', 'Modo oscuro'),
                   dark_appearance(self.settings)).toggled.connect(self.set_dark)
@@ -878,26 +822,6 @@ class Controls(Window):
   row.addWidget(toggle)
   parent.addLayout(row)
   return toggle
-
- def device_toggle(self, parent, title, query, pattern, on_value, command):
-  toggle = self.toggle_row(parent, title)
-  toggle.setEnabled(False)
-  toggle.setText(settings_text('Checking…', 'Comprobando…'))
-
-  def update(result):
-   match = re.search(pattern, result)
-   with C.QSignalBlocker(toggle):
-    toggle.setChecked(bool(match and match[1] == on_value))
-   toggle.setEnabled(bool(match))
-   toggle.setText('' if match else settings_text('Unavailable', 'No disponible'))
-
-  def change(checked):
-   toggle.setEnabled(False)
-   read_command(toggle, (*command, 'on' if checked else 'off'),
-                lambda _: read_command(toggle, query, update))
-
-  toggle.toggled.connect(change)
-  read_command(toggle, query, update)
 
  def set_dark(self, checked):
   self.settings.setValue('appearance/mode', 'dark' if checked else 'light')
@@ -1340,21 +1264,6 @@ class Welcome(Window):
    preferences.sync()
    self.first_run = False
 
-class StoreWindow(Window):
- def __init__(self):
-  super().__init__('One Store', (958, 652), glass=True, heading=False)
-  self.store = Store()
-  self.outer.addWidget(self.store, 1)
-
- def closeEvent(self, event):
-  if self.store.process is not None:
-   W.QMessageBox.information(self, 'One Store',
-                             settings_text('Wait for the package service to finish.', 'Espera a que termine el servicio de paquetes.'))
-   event.ignore()
-   return
-  super().closeEvent(event)
-
-
 class ProductivityWindow(Window):
  def __init__(self, title, panel, size):
   super().__init__(title, size, glass=True, heading=False)
@@ -1378,8 +1287,14 @@ class Dashboard(Window):
  def tick(self):self.clock.setText(datetime.datetime.now().strftime('%H:%M\n%A, %d %B'))
 if __name__ == '__main__':
  mode = sys.argv[1] if len(sys.argv) > 1 else 'dashboard'
+ if mode == 'store':
+  command = store_command()
+  if not command:
+   W.QMessageBox.warning(None, 'One Store', settings_text('KDE Discover is unavailable.', 'KDE Discover no está disponible.'))
+   sys.exit(1)
+  os.execvp(command[0], (*command, *sys.argv[2:]))
  windows = {'files': Files, 'launcher': Launcher, 'search': Search, 'controls': Controls,
-            'settings': Settings, 'about': About, 'dashboard': Dashboard, 'welcome': Welcome, 'store': StoreWindow,
+            'settings': Settings, 'about': About, 'dashboard': Dashboard, 'welcome': Welcome,
             'notes': lambda: ProductivityWindow('One Notes', Notes(), (720, 505)),
             'calculator': lambda: ProductivityWindow('One Calculator', Calculator(calculation), (380, 390)),
             'monitor': lambda: ProductivityWindow('One Monitor', Monitor(), (730, 560)),

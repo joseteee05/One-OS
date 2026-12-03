@@ -1,21 +1,19 @@
-# One OS Native 1.0 Build 05 · iOne
+# One OS Native 1.0 Build 06 · iOne
 
-Quinta de las ocho compilaciones beta de One OS 1.0. **One Shell** es un escritorio Qt 6 y Openbox sobre Debian 13. La imagen incluye Calamares y ofrece la sesión KDE de Debian como opción de recuperación.
+Sexta de las ocho compilaciones beta de One OS 1.0. **One Shell** es un escritorio Qt 6 y Openbox sobre Debian 13 con una sesión KDE de recuperación.
 
 ## Descargar y probar
 
-La publicación de la [Build 05, revisión 2](https://github.com/joseteee05/One-OS/releases/tag/v1.0-b05-r2) ofrece la ISO en tres partes con suma SHA-256. Consulta cómo unirlas en Windows, Linux o macOS en la [guía de descarga](docs/BUILD-05-DOWNLOAD.md).
-
-En [GitHub Actions](https://github.com/joseteee05/One-OS/actions/runs/47007345303#artifacts) también está el ZIP con la ISO completa. Inicia sesión y abre **Artifacts → OneOS-1.0-B05-x86_64** en la compilación. La [guía de instalación](INSTALL.md) explica cómo probar la imagen en una máquina virtual con un disco descartable.
+La [publicación de Build 06](https://github.com/joseteee05/One-OS/releases/tag/v1.0-b06) ofrece la ISO en tres partes con suma SHA-256. La [guía de descarga](docs/BUILD-06-DOWNLOAD.md) explica cómo unirlas en Windows, Linux y macOS. La [guía de instalación](INSTALL.md) explica cómo probar la imagen en una máquina virtual con un disco descartable.
 
 ## Qué cambia
 
-- **Silver Glass 2.0.** Barra superior, dock flotante, 56 iconos propios y fondos claro y oscuro. Los widgets y la barra inferior se pueden activar en Ajustes.
-- **Ajustes.** Pantalla de inicio y 27 secciones con buscador. La app reúne Wi-Fi, sonido, pantallas, Bluetooth, energía, privacidad y otras opciones del equipo.
-- **One Store.** Catálogo Debian y Flatpak, fichas, biblioteca y actividad. La fuente Flathub se puede habilitar desde la tienda.
-- **Aplicaciones locales.** One Notes, Calendar, Calculator, Monitor, Tasks, Clock y Help. One Files, Bienvenida y el Centro de control siguen disponibles desde el escritorio.
+- **Escritorio.** 56 iconos propios con más color y relieve. La composición XRender redibuja las zonas que podían conservar elementos de otras ventanas. Los marcos siguen el tema y muestran los controles a la derecha.
+- **Wi-Fi y Bluetooth.** Los controles distinguen entre radio apagada, adaptador ausente y servicio sin respuesta. Bluetooth permite conectar y desconectar dispositivos emparejados.
+- **Tienda.** El acceso del dock abre KDE Discover, con soporte de Flatpak.
+- **Arranque y bloqueo.** Animación Plymouth, nueva pantalla de bloqueo y marca One OS en los menús de arranque y el instalador.
 
-Consulta el [informe de la Build 05](docs/BUILD-05.md), la [matriz de funciones](docs/BUILD-05-STATUS.md) y el [historial de cambios](CHANGELOG.md).
+[Build 06](docs/BUILD-06.md) · [Historial de cambios](CHANGELOG.md) · [Build 05, revisión 2](https://github.com/joseteee05/One-OS/releases/tag/v1.0-b05-r2)
 
 ## Compilar en Linux x86-64
 
@@ -29,4 +27,4 @@ cd dist
 sha256sum --check SHA256SUMS.txt
 ```
 
-La ISO se genera en `dist/OneOS-1.0-B05-x86_64.iso`. `ONEOS_WORK` permite usar otro volumen y `ONEOS_JOBS` controla los hilos de compresión. El constructor verifica la firma de Debian y la suma de la imagen base antes de extraerla. [Escritorio](ONE-SHELL.md) · [Licencias](LICENSES.md)
+La ISO se genera en `dist/OneOS-1.0-B06-x86_64.iso`. `ONEOS_WORK` permite usar otro volumen y `ONEOS_JOBS` controla los hilos de compresión. El constructor verifica la firma de Debian y la suma de la imagen base antes de extraerla. [Escritorio](ONE-SHELL.md) · [Licencias](LICENSES.md)
