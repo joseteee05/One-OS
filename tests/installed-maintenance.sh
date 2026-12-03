@@ -9,8 +9,17 @@ home_dir=$(getent passwd "$account" | cut -d: -f6)
 [[ -d "$home_dir" && "$account" == oneosqa ]]
 updates=/mnt/oneos-qa
 backup=/mnt/oneos-qa-backup
-disk=/dev/disk/by-id/virtio-ONEOS_QA_BACKUP
-[[ -b "$disk" && "$(readlink -f "$disk")" == /dev/vdb ]]
+udevadm settle --timeout=10
+lsblk --output NAME,TYPE,SIZE,FSTYPE,SERIAL,MOUNTPOINTS
+disk=$(readlink -e /dev/disk/by-id/virtio-ONEOS_QA_BACKUP || true)
+if [[ -z "$disk" ]]; then
+  mapfile -t disks < <(lsblk -dnpo PATH,TYPE,SERIAL | awk '$2 == "disk" && $3 == "ONEOS_QA_BACKUP" { print $1 }')
+  [[ ${#disks[@]} -eq 1 ]]
+  disk=${disks[0]}
+fi
+# Only allow the empty 1 GiB fixture, independently of PCI enumeration order.
+[[ -b "$disk" && "$(lsblk -bdno SIZE "$disk")" == 1073741824 ]]
+[[ "$(lsblk -nro TYPE "$disk")" == disk && -z "$(lsblk -nro FSTYPE,MOUNTPOINTS "$disk" | tr -d '[:space:]')" ]]
 mountpoint -q "$updates"
 before=$(dpkg-query -W -f='${Version}' oneos-desktop)
 next=$(dpkg-deb -f "$updates/update.deb" Version)
