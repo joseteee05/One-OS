@@ -1,0 +1,85 @@
+name: Verify and publish Build 05 revision 2
+on:
+  push:
+    branches: [validation/b05-r2]
+    paths:
+      - '.github/workflows/validate-b05-r2.yml'
+      - 'tests/install-in-qemu.py'
+
+permissions:
+  actions: read
+  contents: write
+
+env:
+  ARTIFACT: OneOS-1.0-B05-x86_64
+  BUILD_RUN: 47007345303
+  TAG: v1.0-b05-r2
+
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install QEMU and verification tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso tesseract-ocr python3-pil
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: image
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify SHA-256
+        id: integrity
+        run: cd image && sha256sum --check SHA256SUMS.txt
+      - name: Boot the physical ISO layout in QEMU with BIOS and UEFI
+        run: sudo /usr/bin/python3 tests/install-in-qemu.py "image/$ARTIFACT.iso" --firmware
+      - name: Install on an empty disk and sign in to One Shell
+        if: ${{ !cancelled() && steps.integrity.outcome == 'success' }}
+        run: sudo /usr/bin/python3 tests/install-in-qemu.py "image/$ARTIFACT.iso"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OneOS-B05-r2-QEMU
+          path: evidence
+          if-no-files-found: ignore
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-desktop-preflight
+          path: preflight
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-boot-diagnostics
+          path: live
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Publish exactly the image that passed the tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p gallery/qemu
+          find preflight -name '*.png' -exec cp --parents '{}' gallery \;
+          cp evidence/*.png gallery/qemu/
+          /usr/bin/python3 -c "from PIL import Image; Image.open('live/live-desktop.ppm').save('gallery/qemu/iso-live-calamares.png')"
+          printf '%s\n' 'Capturas de la revisión 2 de Build 05 en GitHub Actions.' \
+            'Las carpetas incluyen el escritorio X11 y el arranque, instalador y acceso desde disco probados en QEMU.' > gallery/LEEME.txt
+          (cd gallery && zip -q -r ../OneOS-B05-Capturas.zip .)
+          (cd branding && zip -q -r ../OneOS-B05-Iconos.zip icons)
+          cd image
+          split -b 1500M -d -a 2 "$ARTIFACT.iso" "$ARTIFACT.iso.part"
+          test "$(find . -maxdepth 1 -name "$ARTIFACT.iso.part*" | wc -l)" -eq 3
+          cat "$ARTIFACT.iso.part"{00,01,02} | sha256sum | awk '{print $1}' | diff - <(cut -d' ' -f1 SHA256SUMS.txt)
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target 7a53a0fbec09b3c9667469a3ddb2b99d2fee7b37 \
+              --title 'One OS Native 1.0 Build 05 · Revisión 2' --notes-file ../docs/BUILD-05-DOWNLOAD.md --draft --prerelease
+          fi
+          if [[ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" == true ]]; then
+            gh release upload "$TAG" "$ARTIFACT.iso.part"{00,01,02} SHA256SUMS.txt BUILD-REPORT.txt PACKAGES.tsv \
+              APT-SOURCES.txt ../OneOS-B05-Capturas.zip ../OneOS-B05-Iconos.zip --clobber
+            gh release edit "$TAG" --draft=false
+          fi
+          gh release view "$TAG" --json isDraft,url,assets
