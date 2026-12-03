@@ -35,7 +35,10 @@ with tempfile.TemporaryDirectory(prefix='oneos-network-') as scratch:
             mapped = {':': ('shift', 'semicolon'), '/': ('slash',), '.': ('dot',)}
             guest.key(*mapped.get(character, (character,)))
         guest.key('ret')
-        guest.wait_text([r'The Universal Operating System', r'Why Debian', r'Download Debian'],
+        guest.wait_text([r'Debian is a complete Free Operating System', r'Debian is a Community of People'],
                         timeout=100, stage='network-debian-online')
+        address = [' '.join(word['text'] for word in line) for line in guest.screen_text()]
+        if not any('debian.org' in line.lower() for line in address):
+            raise RuntimeError(f'Firefox address bar did not show debian.org: {address}')
         guest.command('quit')
 print('PASS: GitHub QEMU booted One OS Live, opened Firefox from One Search and reached debian.org over NAT.')
