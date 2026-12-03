@@ -11,6 +11,7 @@
 | Código y aislamiento | Pruebas locales de portapapeles voluntario y exclusión de marcas secretas, texto UTF-8 con saltos CRLF, conflictos al renombrar, integridad de copias e inventario, versión estable y separación de firmantes | [Pruebas](../tests) |
 | ISO de prueba `45602bc` | SHA-256, modo Live en BIOS/UEFI, instalación UEFI, inicio desde disco y bloqueo de sesión comprobados en QEMU | [Compilación](https://github.com/joseteee05/One-OS/actions/runs/47170861679/job/144483509076) · [ISO y SHA-256](https://github.com/joseteee05/One-OS/actions/runs/47170861679/artifacts/15759539161) |
 | Paquete firmado `45602bc` | Certificado del flujo oficial de Beta 8 y emisor OIDC verificados por Cosign | [Paquete y firma](https://github.com/joseteee05/One-OS/actions/runs/47170861679/artifacts/15759539186) |
+| One Store con Flathub | La prueba local usó Flatpak de Debian 13 y un bus D-Bus aislado. Encontró e instaló GNOME Calculator, comprobó que estaba al día y lo desinstaló | [Prueba de transacción](../tests/store-transaction.py) |
 
 La prueba de migración de `45602bc` incluye una reinstalación desde la ISO en un disco virtual distinto, la restauración de copias de dos cuentas y transacciones de One Store con PackageKit y Flatpak. La comprobación de Flatpak se relanzó usando la misma ISO tras corregir dónde añadía el catálogo el entorno de pruebas. [Verificación en curso](https://github.com/joseteee05/One-OS/actions/runs/47179837844/job/144515722784)
 
@@ -23,4 +24,4 @@ La prueba de migración de `45602bc` incluye una reinstalación desde la ISO en 
 - La traducción al catalán cubre los controles principales y la pantalla de bloqueo. Queda por completar la traducción de todas las aplicaciones y del asistente.
 - Las funciones avanzadas de la tienda, parte del catálogo de aplicaciones originales y los servicios que requieren infraestructura siguen abiertos en la auditoría.
 
-[Roadmap](../ROADMAP.md) · [Matriz de requisitos](BUILD-08-REQUIREMENTS.md) · [Auditoría de partida](BUILD-08-AUDIT.md) · [Instalación](../INSTALL.md)
+[Roadmap](../ROADMAP.md) · [Matriz de requisitos](BUILD-08-REQUIREMENTS.md) · [Verificaciones de seguridad](BUILD-08-SECURITY.md) · [Auditoría de partida](BUILD-08-AUDIT.md) · [Instalación](../INSTALL.md)

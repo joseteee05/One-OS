@@ -11,7 +11,7 @@ La candidata de prueba corresponde al código `45602bc`. La evidencia de QEMU va
 | 5. One Shell | Barra, dock, lanzador, búsqueda, accesos a aplicaciones y navegación con teclado. | Vistas previas, escritorio múltiple y pruebas físicas con varios monitores. |
 | 6. Ventanas | Marcos Openbox, controles a la derecha, mitades, tercios, esquinas y siempre encima. | Casos con decoraciones propias y aplicaciones de terceros. |
 | 7. Ajustes | Controles conectados a los servicios del equipo, inicio automático y diagnóstico. | Completar opciones avanzadas y validar cambios de dispositivos reales. |
-| 8. One Store | Interfaz Qt con catálogo, biblioteca, historial, APT/PackageKit, Flatpak y acceso a Discover. | Evidencia de todas las transacciones en el sistema instalado, catálogo editorial, permisos y formatos adicionales. |
+| 8. One Store | Interfaz Qt con catálogo, biblioteca, historial, APT/PackageKit, Flatpak y acceso a Discover. Instalación, consulta de actualización y desinstalación de una aplicación de Flathub verificadas en local. | Evidencia de todas las transacciones en el sistema instalado, catálogo editorial, permisos y formatos adicionales. |
 | 9. Aplicaciones | Editor de texto nuevo y aplicaciones Qt previas de notas, tareas, calendario, reloj, calculadora, monitor y ayuda. | Parte del catálogo nativo del encargo, formatos y compatibilidad. |
 | 10. Archivos | Pestañas, historial, favoritos, búsqueda, destinos en unidades externas y renombrado múltiple con conflictos comprobados. | Etiquetas y más operaciones sobre ubicaciones remotas. |
 | 11. Centro de control | Estado de radios, sonido, entrada de micrófono, apariencia y concentración. | Comprobación con dispositivos físicos y controles adicionales. |

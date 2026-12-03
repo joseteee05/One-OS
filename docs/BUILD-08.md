@@ -24,7 +24,7 @@ La galería renderiza los SVG con Qt y conserva originales editables. La opción
 | Componente | Evidencia o dependencia |
 |---|---|
 | One Browser original | La edición con el navegador requiere su repositorio, el ZIP del proyecto o un paquete Linux verificable del propietario. |
-| One Store | Catálogo y controles Qt conectados a APT/PackageKit y Flatpak. La instalación/desinstalación de APT se comprueba en un disco virtual. Flatpak y sus permisos necesitan validación en One OS instalado. |
+| One Store | Catálogo y controles Qt conectados a APT/PackageKit y Flatpak. La prueba local de Flathub instaló y desinstaló GNOME Calculator. La verificación en One OS instalado se registra por separado. [Resultados](BUILD-08-VALIDATION.md) |
 | Portapapeles | Historial en memoria, desactivado inicialmente. Omite las marcas estándar de contenidos secretos y los recortes de archivos. |
 | Gráficos | Essential reduce animaciones y desactiva el compositor al iniciar sesión. Ultra usa transparencias más intensas cuando el compositor GLX está disponible. |
 | Secure Boot, multiboot, suspensión y GPU | Requieren pruebas específicas en hardware físico. |
