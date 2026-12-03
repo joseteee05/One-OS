@@ -2,6 +2,7 @@
 """Apply narrowly scoped branding to an extracted official KDE live root."""
 from pathlib import Path
 import sys,shutil,re,json,os
+from one_icons import app_art, install_themes
 os.umask(0o022)
 root,brand,grub=map(Path,sys.argv[1:4])
 native_root=Path(sys.argv[4]) if len(sys.argv) > 4 else root
@@ -25,17 +26,13 @@ release.write_text(text)
 if not p('/etc/os-release').is_symlink(): put('/etc/os-release',text)
 # Preserve actual upstream app implementations, making independent branded launchers.
 apps=p('/usr/share/applications')
-for alias,name,candidates in [
- ('one-files','One Files',['org.kde.dolphin.desktop']),
- ('one-browser','One Browser',['firefox-esr.desktop','firefox.desktop','chromium.desktop'])]:
- src=next((apps/x for x in candidates if (apps/x).is_file()),None)
- if src is None:
-  print('WARNING: launcher not found:',alias); continue
+src=apps/'org.kde.dolphin.desktop'
+if src.is_file():
  # Remove localized Name overrides and replace primary Name, leave Exec and MIME untouched.
  raw=src.read_text(); head,sep,tail=raw.partition('\n[Desktop Action ')
  head=re.sub(r'^Name\[[^\]]+\]=.*\n','',head,flags=re.M)
- head=re.sub(r'^Name=.*$',f'Name={name}',head,count=1,flags=re.M)
- (apps/(alias+'.desktop')).write_text(head+(sep+tail if sep else ''))
+ head=re.sub(r'^Name=.*$','Name=One Files',head,count=1,flags=re.M)
+ (apps/'one-files.desktop').write_text(head+(sep+tail if sep else ''))
 # Change display strings only, preserving Calamares module behavior and Debian package attribution.
 for b in list(p('/etc/calamares/branding').glob('*/branding.desc'))+list(p('/usr/share/calamares/branding').glob('*/branding.desc')):
  raw=b.read_text(); raw=re.sub(r'^(\s*)(productName|shortProductName|versionedName|shortVersionedName):.*$',lambda m:m[1]+m[2]+': "'+(version_label if 'ersioned' in m[2] else 'One OS')+'"',raw,flags=re.M); b.write_text(raw)
@@ -43,7 +40,7 @@ for b in list(p('/etc/calamares/branding').glob('*/branding.desc'))+list(p('/usr
 installer = p('/etc/calamares/branding/debian/branding.desc')
 if installer.is_file():
  raw=installer.read_text()
- overrides={'windowSize':'970px,620px','productLogo':'"oneos-icon.png"','productIcon':'"oneos-icon.png"',
+ overrides={'windowSize':'970px,620px','productLogo':'"oneos-icon.svg"','productIcon':'"oneos-icon.svg"',
             'productWelcome':'"oneos-welcome.png"', 'welcomeStyleCalamares':'false',
             'bootloaderEntryName':'"One OS"', 'productUrl':'https://github.com/joseteee05/One-OS',
             'supportUrl':'https://github.com/joseteee05/One-OS/issues',
@@ -54,7 +51,7 @@ if installer.is_file():
  for key,value in overrides.items():
   raw=re.sub(rf'(?m)^([ \t]*{key}:)[^\n]*$',lambda m:f'{m[1]} {value}',raw)
  installer.write_text(raw)
- shutil.copyfile(brand/'icons/welcome.png',installer.with_name('oneos-icon.png'))
+ installer.with_name('oneos-icon.svg').write_text(app_art('orbit','iris','Standard'))
  for name in ('show.qml', 'oneos-welcome.png'):
   shutil.copyfile(brand/'installer'/name, installer.with_name(name))
  stylesheet=installer.with_name('stylesheet.qss')
@@ -91,15 +88,22 @@ put('/etc/plymouth/plymouthd.conf','[Daemon]\nTheme=oneos\nShowDelay=0\n')
 # Package this deterministic layer separately from the Live media and upstream files.
 root=native_root
 put('/etc/oneos-release', release_source.read_text() + 'ONEOS_BASE=debian-13\n')
+# Keep old MIME associations functional without presenting the fallback as One Browser.
+put('/usr/share/applications/one-browser.desktop',
+    '[Desktop Entry]\nType=Application\nName=Web Browser\nName[es]=Navegador web\n'
+    'NoDisplay=true\nExec=x-www-browser %u\n'
+    'MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;\n')
 copy(brand/'oneos.svg','/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg')
 put('/usr/share/wallpapers/OneOS/metadata.json',json.dumps({'KPlugin':{'Id':'OneOS','Name':'One OS | Silver Flow','Authors':[{'Name':'iOne'}],'License':'MIT'}},indent=2))
 copy(brand/'oneos-icon.svg','/usr/share/icons/hicolor/scalable/apps/oneos.svg')
 copy(brand/'oneos-icon.svg','/usr/share/oneos/oneos-icon.svg')
 for asset in ('silver-orbit.svg','silver-folder.svg','oneos-dark.svg'):
  copy(brand/asset,'/usr/share/oneos/'+asset)
-for icon in sorted((brand/'icons').glob('*.png')):
- copy(icon, '/usr/share/oneos/icons/' + icon.name)
- copy(icon, '/usr/share/icons/hicolor/256x256/apps/oneos-' + icon.name)
+install_themes(p('/usr/share/icons'))
+for icon in sorted(p('/usr/share/icons/OneIconsStandard/scalable/apps').glob('*.svg')):
+ link = p('/usr/share/icons/hicolor/scalable/apps') / icon.name
+ if not link.is_symlink():
+  link.symlink_to('../../../OneIconsStandard/scalable/apps/' + icon.name)
 # Keep existing session launchers working while pointing them to the native apps.
 for mode in ('store', 'notes', 'calendar'):
  put(f'/usr/share/applications/one-{mode}.desktop',
@@ -122,7 +126,7 @@ copy(brand/'one-ui.py','/usr/lib/oneos/one-ui')
 p('/usr/lib/oneos/one-ui').chmod(0o755)
 p('/usr/bin').mkdir(parents=True, exist_ok=True)
 if not p('/usr/bin/one-ui').is_symlink(): p('/usr/bin/one-ui').symlink_to('../lib/oneos/one-ui')
-for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py'):
+for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py','one_store.py'):
  copy(brand/module,'/usr/lib/oneos/'+module)
 for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','one-settings'),('about','About One OS','oneos'),('dashboard','One Dashboard','oneos'),('store','One Store','system-software-install'),('notes','One Notes','accessories-text-editor'),('calculator','One Calculator','accessories-calculator'),('monitor','One Monitor','utilities-system-monitor'),('calendar','One Calendar','office-calendar'),('tasks','One Tasks','view-task'),('clock','One Clock','clock'),('help','One Help','help-contents')]:
  metadata = {
@@ -130,7 +134,7 @@ for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One
   'about': 'Name[es]=Acerca de One OS\n',
   'controls': 'Name[es]=Centro de control\n',
   'welcome': 'Name[es]=Bienvenida a One OS\n',
-  'store': 'GenericName=Software Center (KDE Discover)\nGenericName[es]=Centro de software (KDE Discover)\n',
+  'store': 'GenericName=Software Center\nGenericName[es]=Centro de software\n',
  }.get(mode, '')
  categories = {'settings': 'Settings;System;', 'store': 'System;PackageManager;', 'monitor': 'System;Monitor;', 'calendar': 'Office;Calendar;'}.get(mode, 'Utility;')
  put(f'/usr/share/applications/one-ui-{mode}.desktop',
@@ -175,7 +179,7 @@ put('/etc/default/grub.d/60-oneos-splash.cfg',
 for filename in ('Main.qml','metadata.desktop'):
  copy(brand/'sddm'/filename,'/usr/share/sddm/themes/oneos-silver-glass/'+filename)
 copy(brand/'oneos.svg','/usr/share/sddm/themes/oneos-silver-glass/wallpaper.svg')
-copy(brand/'icons/welcome.png','/usr/share/sddm/themes/oneos-silver-glass/orbit.png')
+put('/usr/share/sddm/themes/oneos-silver-glass/orbit.svg', app_art('orbit','iris','Standard'))
 put('/etc/sddm.conf.d/99-oneos-session.conf','[General]\nInputMethod=\n\n[Autologin]\nSession=oneos.desktop\n[Users]\nRememberLastSession=true\n[Theme]\nCurrent=oneos-silver-glass\n')
 # Force the One OS session only after Live configuration has generated its login.
 # Installed systems keep normal password authentication and the KDE recovery choice.

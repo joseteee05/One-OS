@@ -13,7 +13,7 @@ from one_notifications import Notifications
 from one_display import connected_outputs
 from one_windows import SnapPreview, place_window, set_workspace_names, target_area
 from one_system import apply_saved_keyboard, installer_command, kernel_arguments, launch_installer
-from silver_glass import (one_icon, appearance, apply_palette, asset, dark_appearance, label,
+from silver_glass import (one_icon, appearance, apply_palette, asset, dark_appearance, graphics_profile, icon_variant, label,
                           has_compositor, read_command, run_command, settings_text, wallpaper_path)
 
 Qt = C.Qt
@@ -163,6 +163,7 @@ class GlassSurface(W.QWidget):
         self.radius = radius
         self.dark = False
         self.reduce_transparency = False
+        self.profile = 'silver'
         self.composited = os.environ.get('ONEOS_COMPOSITOR') == 'glx' and self.isWindow()
         if self.composited:
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -193,10 +194,13 @@ class GlassSurface(W.QWidget):
                 painter.setRenderHint(G.QPainter.RenderHint.SmoothPixmapTransform)
                 painter.drawPixmap(C.QRectF(self.rect()), soft, source)
         tint = G.QLinearGradient(0, 0, 0, self.height())
-        tint.setColorAt(0, G.QColor(33, 29, 42, 226) if self.dark else G.QColor(251, 248, 254, 221))
-        tint.setColorAt(1, G.QColor(27, 24, 35, 236) if self.dark else G.QColor(229, 223, 240, 211))
+        ultra = self.profile == 'ultra' and self.composited
+        tint.setColorAt(0, G.QColor(45, 45, 58, 158 if ultra else 226) if self.dark
+                        else G.QColor(251, 251, 255, 156 if ultra else 221))
+        tint.setColorAt(1, G.QColor(26, 26, 35, 219 if ultra else 236) if self.dark
+                        else G.QColor(221, 225, 238, 195 if ultra else 225))
         if self.reduce_transparency:
-            painter.fillRect(self.rect(), G.QColor('#292432' if self.dark else '#ece8f2'))
+            painter.fillRect(self.rect(), G.QColor('#292b33' if self.dark else '#eceef3'))
         else:
             painter.fillRect(self.rect(), tint)
         painter.setPen(G.QColor('#686075' if self.dark else '#f8faff'))
@@ -744,7 +748,9 @@ class Shell:
         wallpaper = self.settings.value('appearance/wallpaper', '', type=str)
         opaque = self.settings.value('appearance/reduce_transparency', False, type=bool)
         still = self.settings.value('appearance/reduce_motion', False, type=bool)
-        lightweight = self.settings.value('appearance/lightweight', False, type=bool)
+        profile = graphics_profile(self.settings)
+        variant = icon_variant(self.settings)
+        lightweight = profile == 'essential'
         opaque = opaque or lightweight
         still = still or lightweight
         alignment = self.settings.value('dock/alignment', 'center', type=str)
@@ -755,7 +761,7 @@ class Shell:
         hover_enabled = self.settings.value('dock/hover_motion', True, type=bool)
         scale = self.settings.value('appearance/text_scale', 100, type=int)
         dock_max = self.settings.value('dock/hide_maximized', False, type=bool)
-        preferences = dark, accent, wallpaper, opaque, still, alignment, auto_hide, widgets_enabled, hover_enabled, classic, scale, dock_max
+        preferences = dark, accent, wallpaper, opaque, still, alignment, auto_hide, widgets_enabled, hover_enabled, classic, scale, dock_max, profile, variant
         if preferences == self.preferences:
             return
         previous = self.preferences
@@ -775,8 +781,10 @@ class Shell:
             self.place_bar(self.screen.geometry())
             self.position_dock(self.screen.geometry())
             self.apply_layout()
-        if previous is None or previous[:2] != preferences[:2] or previous[10] != scale:
-            apply_palette(self.app, dark, accent, scale)
+        if previous is None or previous[:2] != preferences[:2] or previous[10] != scale or previous[13] != variant:
+            apply_palette(self.app, dark, accent, scale, variant)
+            for key, icon_button, _ in self.dock_entries:
+                icon_button.setIcon(one_icon(key, 'application-x-executable'))
         if previous is None or previous[0] != dark:
             config = os.environ.get('ONEOS_WM_CONFIG')
             if config:
@@ -793,6 +801,7 @@ class Shell:
         for glass in self.glass:
             glass.dark = dark
             glass.reduce_transparency = opaque
+            glass.profile = profile
             glass.update()
         for _, button, _ in self.dock_entries:
             button.reduce_motion = still or not hover_enabled

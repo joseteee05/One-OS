@@ -21,22 +21,23 @@ with tempfile.TemporaryDirectory() as td:
  grub=p/'grub.cfg'; grub.write_text('menuentry "Debian Live" {\n linux /live/vmlinuz boot=live\n}\n')
  subprocess.run(['python3','scripts/customize.py',str(root),'branding',str(grub)],check=True)
  assert 'ID=debian' in (root/'usr/lib/os-release').read_text()
- assert 'One OS 1.0 Beta 7' in (root/'usr/lib/os-release').read_text()
- assert 'ONEOS_BUILD=7\nONEOS_BUILD_TOTAL=8\nONEOS_ARTIFACT_TAG=B07\nONEOS_RELEASE_TAG=v1.0-b07\nONEOS_BASE=debian-13\n' in (root/'etc/oneos-release').read_text()
+ assert 'One OS 1.0 Beta 8' in (root/'usr/lib/os-release').read_text()
+ assert (root/'etc/oneos-release').read_text() == (pathlib.Path('branding/oneos-release').read_text() + 'ONEOS_BASE=debian-13\n')
  settings = (app.parent/'one-ui-settings.desktop').read_text()
  assert 'Name[es]=Ajustes\n' in settings and 'Exec=/usr/bin/one-ui settings\n' in settings
  assert 'Keywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n' in settings
  assert 'Categories=Settings;System;\n' in settings
  assert (root/'usr/share/icons/hicolor/scalable/apps/one-settings.svg').is_file()
- assert (root/'usr/share/icons/hicolor/256x256/apps/oneos-settings.png').is_file()
+ assert (root/'usr/share/icons/hicolor/scalable/apps/oneos-settings.svg').is_file()
  assert 'Icon=oneos-settings\n' in settings
- assert (root/'usr/share/sddm/themes/oneos-silver-glass/orbit.png').is_file()
+ assert (root/'usr/share/sddm/themes/oneos-silver-glass/orbit.svg').is_file()
  assert 'Name=One Files' in (app.parent/'one-files.desktop').read_text()
  assert 'Exec=dolphin %U' in (app.parent/'one-files.desktop').read_text()
  assert layout.read_text()=='// original'
  assert not layout.with_suffix('.js.upstream').exists()
  assert (root/'usr/share/oneos/layout.js').is_file()
- assert 'productLogo: "oneos-icon.png"' in installer.read_text()
+ assert 'productLogo: "oneos-icon.svg"' in installer.read_text()
+ assert installer.with_name('oneos-icon.svg').is_file()
  assert 'welcomeStyleCalamares: false' in installer.read_text()
  assert installer.with_name('oneos-welcome.png').is_file()
  assert (root/'usr/share/oneos/lock.png').is_file()

@@ -115,7 +115,7 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: 132
                 Layout.preferredHeight: screen.height < 670 ? 70 : 103
-                source: "orbit.png"
+                source: "orbit.svg"
                 fillMode: Image.PreserveAspectFit
             }
             Text {

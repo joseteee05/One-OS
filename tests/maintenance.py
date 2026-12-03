@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'branding'))
 from one_boot import one_system
 from one_recovery import create_backup, restore, verify_backup
-from one_updates import ASSET, copy_regular, is_newer
+from one_updates import ASSET, accepts_upgrade, copy_regular, is_newer, select_release
 
 root = {'path': '/dev/vda1', 'type': 'part', 'fstype': 'ext4', 'parttype': ''}
 efi = {'path': '/dev/vda2', 'type': 'part', 'fstype': 'vfat', 'parttype': 'efi'}
@@ -19,6 +19,31 @@ assert ASSET.fullmatch('oneos-desktop_beta8.1_all.deb')
 assert not ASSET.fullmatch('other_1.0~beta8.1_all.deb')
 assert is_newer('1.0~beta8.1', '1.0~beta7.12')
 assert not is_newer('1.0~beta7.1', '1.0~beta7.2')
+assert accepts_upgrade('oneos-desktop', '1.0~beta8.0', '1.0~beta7.1', 'beta')
+assert accepts_upgrade('oneos-desktop', '1.0', '1.0~beta8.0', 'stable')
+assert not accepts_upgrade('oneos-desktop', '1.0', '1.0~beta8.0', 'beta')
+assert not accepts_upgrade('oneos-desktop', '1.0~beta8.0', '1.0~beta7.1', 'stable')
+assert not accepts_upgrade('oneos-desktop', '1.0~beta8.0', '1.0', 'beta')
+assert not accepts_upgrade('other-desktop', '1.0', '1.0~beta8.0', 'stable')
+
+
+def release(tag, name, *, prerelease=False, draft=False, signature=True):
+    assets = [{'name': name, 'state': 'uploaded'}]
+    if signature:
+        assets.append({'name': name + '.sigstore.json', 'state': 'uploaded'})
+    return {'tag_name': tag, 'draft': draft, 'prerelease': prerelease, 'assets': assets}
+
+
+beta_asset = 'oneos-desktop_beta8.0_all.deb'
+stable_asset = 'oneos-desktop_1.0_all.deb'
+catalog = [release('v1.0-b09', beta_asset), release('v1.0-b08', beta_asset, prerelease=True),
+           release('v1.0', stable_asset, draft=True), release('v1.0', stable_asset, prerelease=True),
+           release('v1.0', stable_asset, signature=False)]
+assert select_release(catalog, '1.0~beta7.0', 'beta') == ('v1.0-b08', beta_asset, '1.0~beta8.0')
+assert select_release(catalog, '1.0~beta8.0', 'stable') is None
+catalog.append(release('v1.0', stable_asset))
+assert select_release(catalog, '1.0~beta8.0', 'stable') == ('v1.0', stable_asset, '1.0')
+assert select_release(catalog, '1.0', 'beta') is None
 
 with tempfile.TemporaryDirectory() as folder:
     base = Path(folder)

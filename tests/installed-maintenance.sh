@@ -7,6 +7,9 @@ trap 'status=$?; printf "MAINTENANCE FAILED at line %s (status %s)\n" "$LINENO" 
 account=${SUDO_USER:?}
 home_dir=$(getent passwd "$account" | cut -d: -f6)
 [[ -d "$home_dir" && "$account" == oneosqa ]]
+second_account=oneosqa-alt
+useradd --create-home --shell /bin/bash "$second_account"
+second_home=$(getent passwd "$second_account" | cut -d: -f6)
 updates=/mnt/oneos-qa
 backup=/mnt/oneos-qa-backup
 udevadm settle --timeout=10
@@ -26,11 +29,15 @@ next=$(dpkg-deb -f "$updates/update.deb" Version)
 dpkg --compare-versions "$next" gt "$before"
 
 runuser -u "$account" -- mkdir -p "$home_dir/Documents" "$home_dir/.config/iOne"
+runuser -u "$second_account" -- mkdir -p "$second_home/Documents"
 printf 'One OS personal file fixture\n' > "$home_dir/Documents/keep-me.txt"
 printf '[desktop]\nwidgets=false\n' > "$home_dir/.config/iOne/QA.conf"
 chown "$account" "$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf"
-original=$(sha256sum "$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf")
-uid_before=$(id -u "$account")
+printf 'Second account fixture\n' > "$second_home/Documents/second.txt"
+chown "$second_account" "$second_home/Documents/second.txt"
+files=("$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf" "$second_home/Documents/second.txt")
+original=$(sha256sum "${files[@]}")
+accounts_before=$(getent passwd "$account" "$second_account")
 cp "$updates/update.deb" /tmp/oneos-update-corrupted.deb
 printf 'modified\n' >> /tmp/oneos-update-corrupted.deb
 if /usr/lib/oneos/maintain install /tmp/oneos-update-corrupted.deb "$updates/update.deb.sigstore.json"; then
@@ -40,8 +47,8 @@ fi
 test "$(dpkg-query -W -f='${Version}' oneos-desktop)" = "$before"
 /usr/lib/oneos/maintain install "$updates/update.deb" "$updates/update.deb.sigstore.json"
 [[ "$(dpkg-query -W -f='${Version}' oneos-desktop)" == "$next" ]]
-[[ "$(id -u "$account")" == "$uid_before" ]]
-[[ "$(sha256sum "$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf")" == "$original" ]]
+[[ "$(getent passwd "$account" "$second_account")" == "$accounts_before" ]]
+[[ "$(sha256sum "${files[@]}")" == "$original" ]]
 
 mkdir -p "$backup"
 mkfs.ext4 -F -L ONEOS_QA_BACKUP "$disk" >/dev/null

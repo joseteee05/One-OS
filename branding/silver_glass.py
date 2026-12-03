@@ -2,8 +2,9 @@
 import os
 import re
 from pathlib import Path
+from functools import lru_cache
 
-from PyQt6 import QtCore, QtGui, QtWidgets, sip
+from PyQt6 import QtCore, QtGui, QtSvg, QtWidgets, sip
 
 WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'
 
@@ -21,7 +22,7 @@ def watch_palette(app):
         nonlocal previous
         settings.sync()
         palette = (dark_appearance(settings), settings.value('appearance/accent', '#6879df', type=str),
-                   settings.value('appearance/text_scale', 100, type=int))
+                   settings.value('appearance/text_scale', 100, type=int), icon_variant(settings))
         if palette != previous:
             apply_palette(app, *palette)
             previous = palette
@@ -108,8 +109,22 @@ def has_compositor():
 
 
 def reduced_effect(settings, preference):
-    return (settings.value('appearance/lightweight', False, type=bool)
+    return (graphics_profile(settings) == 'essential'
             or settings.value('appearance/' + preference, False, type=bool))
+
+
+def graphics_profile(settings):
+    profile = settings.value('appearance/graphics_profile', '', type=str)
+    if profile in ('essential', 'silver', 'ultra'):
+        return profile
+    return 'essential' if settings.value('appearance/lightweight', False, type=bool) else 'silver'
+
+
+def icon_variant(settings):
+    variant = settings.value('appearance/icons', '', type=str)
+    if variant in ('Standard', 'Dark', 'Clear', 'Tinted', 'Monochrome'):
+        return variant
+    return 'Dark' if dark_appearance(settings) else 'Standard'
 
 
 def appearance_mode(settings):
@@ -130,21 +145,24 @@ def wallpaper_path(settings, dark, *, custom=True):
     return str(Path(__file__).with_name('oneos.svg')) if Path(__file__).with_name('oneos.svg').is_file() else WALLPAPER
 
 
-def apply_palette(app, dark, accent='#6879df', scale=100):
+def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
 
     if not QtGui.QColor(accent).isValid():
         accent = '#6879df'
-    ink = '#f5f3f8' if dark else '#24212a'
-    secondary = '#c4bfcc' if dark else '#5f596b'
-    surface = '#25232c' if dark else '#eae8ef'
-    highlight = '#3e3849' if dark else '#fcfbff'
-    lowlight = '#25232d' if dark else '#e3dfea'
-    edge = '#4d465b' if dark else '#ffffff'
-    selection = '#504061' if dark else '#e6def2'
-    pane = '#211e29' if dark else '#f7f5fa'
+    ink = '#f3f3f6' if dark else '#23242a'
+    secondary = '#c3c4cf' if dark else '#555966'
+    surface = '#25262c' if dark else '#e9ebef'
+    highlight = '#3c3e48' if dark else '#fdfdff'
+    lowlight = '#282a33' if dark else '#e3e6ee'
+    edge = '#4e515e' if dark else '#ffffff'
+    selection = '#494558' if dark else '#e3e1ee'
+    pane = '#22242c' if dark else '#f6f7fa'
     if app.style().objectName() != 'fusion':
         app.setStyle('Fusion')
-    QtGui.QIcon.setThemeName('breeze-dark' if dark else 'breeze')
+    root = os.environ.get('ONEOS_ICON_DIR')
+    if root and root not in QtGui.QIcon.themeSearchPaths():
+        QtGui.QIcon.setThemeSearchPaths([root, *QtGui.QIcon.themeSearchPaths()])
+    QtGui.QIcon.setThemeName('OneIcons' + (variant or ('Dark' if dark else 'Standard')))
     QtGui.QIcon.setFallbackThemeName('hicolor')
     palette = app.palette()
     palette.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor(surface))
@@ -321,8 +339,33 @@ CORE_ICONS = {
 
 
 def one_icon(name, fallback=None):
-    filename = asset('icons/' + CORE_ICONS.get(name, name) + '.png')
-    return QtGui.QIcon(str(filename)) if filename.is_file() else QtGui.QIcon.fromTheme(fallback or name)
+    name = CORE_ICONS.get(name, name)
+    filename = asset('icons/' + name + '.png')
+    legacy = QtGui.QIcon(str(filename)) if filename.is_file() else QtGui.QIcon.fromTheme(fallback or name)
+    settings = appearance()
+    if icon_variant(settings) == 'Tinted' and re.fullmatch(r'[a-z-]+', name):
+        accent = settings.value('appearance/accent', '#6879df', type=str)
+        if QtGui.QColor(accent).isValid():
+            path = Path(os.environ.get('ONEOS_ICON_DIR', '/usr/share/icons')) / 'OneIconsTinted/scalable/apps' / f'oneos-{name}.svg'
+            if path.is_file():
+                return tinted_icon(path, accent)
+    return QtGui.QIcon.fromTheme('oneos-' + name, legacy)
+
+
+@lru_cache(maxsize=128)
+def tinted_icon(path, accent):
+    color = QtGui.QColor(accent)
+    shades = (color.lighter(178).name(), color.name(), color.darker(205).name())
+    svg = path.read_text(encoding='utf-8')
+    for default, shade in zip(('#f0eafa', '#b28ed9', '#3e275d'), shades):
+        svg = svg.replace(default, shade)
+    renderer = QtSvg.QSvgRenderer(QtCore.QByteArray(svg.encode()))
+    pixmap = QtGui.QPixmap(256, 256)
+    pixmap.fill(QtCore.Qt.GlobalColor.transparent)
+    painter = QtGui.QPainter(pixmap)
+    renderer.render(painter)
+    painter.end()
+    return QtGui.QIcon(pixmap)
 
 
 class GlassArtwork(QtWidgets.QWidget):

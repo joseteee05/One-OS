@@ -2,6 +2,11 @@ name: Build One OS ISO
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_update:
+        description: Publish the verified Beta 8 package and signature in GitHub Releases
+        type: boolean
+        default: false
   push:
     branches: [main, one-os-native, 'beta-*']
     paths:
@@ -56,7 +61,10 @@ jobs:
         run: |
           ONEOS_PREFLIGHT_OUT="$PWD/preflight/reference" xvfb-run -a -s '-screen 0 1672x941x24' dbus-run-session -- bash tests/session-preflight.sh
           ONEOS_PREFLIGHT_DARK=1 ONEOS_PREFLIGHT_OUT="$PWD/preflight/compact" xvfb-run -a -s '-screen 0 1280x720x24' dbus-run-session -- bash tests/session-preflight.sh
+          ONEOS_PREFLIGHT_DARK=1 ONEOS_PREFLIGHT_OUT="$PWD/preflight/dark-gallery" ONEOS_PREFLIGHT_GALLERY=1 ONEOS_PREFLIGHT_PROFILE=ultra xvfb-run -a -s '-screen 0 1672x941x24' dbus-run-session -- bash tests/session-preflight.sh
           ONEOS_PREFLIGHT_LAYOUT=taskbar ONEOS_PREFLIGHT_DARK=1 ONEOS_PREFLIGHT_OUT="$PWD/preflight/taskbar" xvfb-run -a -s '-screen 0 1280x720x24' dbus-run-session -- bash tests/session-preflight.sh
+      - name: Render and validate the One Icons sources
+        run: /usr/bin/python3 scripts/render-one-icons.py icon-gallery
 
       - name: Upload real desktop preflight
         if: always()
@@ -65,6 +73,10 @@ jobs:
           name: OneOS-desktop-preflight
           path: preflight/
           if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-B08-One-Icons
+          path: icon-gallery/
 
       - name: Build One OS ISO
         run: sudo env ONEOS_JOBS=4 bash build.sh
@@ -106,12 +118,12 @@ jobs:
           retention-days: 30
 
       - uses: sigstore/cosign-installer@v3
-        if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-7'
+        if: github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0')
         with:
           cosign-release: 'v2.5.0'
 
-      - name: Sign and check the Build 07 update package
-        if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-7'
+      - name: Sign and check the One OS update package
+        if: github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0')
         run: |
           packages=(dist/oneos-desktop_*_all.deb)
           test "${#packages[@]}" -eq 1
@@ -124,11 +136,13 @@ jobs:
           sudo install -m 644 "$bundle" "$package.sigstore.json"
 
       - name: Retain the verified update signature
-        if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-7'
+        if: github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0')
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-update-signature
-          path: dist/oneos-desktop_*_all.deb.sigstore.json
+          name: OneOS-signed-update
+          path: |
+            dist/oneos-desktop_*_all.deb
+            dist/oneos-desktop_*_all.deb.sigstore.json
           if-no-files-found: error
 
       - name: Show ISO download instructions
@@ -149,19 +163,7 @@ jobs:
         if: ${{ !cancelled() && steps.live.outcome == 'success' }}
         env:
           ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
-        run: |
-          package=(dist/oneos-desktop_*_all.deb)
-          if [[ -f "${package[0]}.sigstore.json" ]]; then
-            media="$RUNNER_TEMP/oneos-maintenance"
-            mkdir -p "$media"
-            cp "${package[0]}" "$media/update.deb"
-            cp "${package[0]}.sigstore.json" "$media/update.deb.sigstore.json"
-            cp tests/installed-maintenance.sh "$media/"
-            xorriso -as mkisofs -r -J -o "$RUNNER_TEMP/oneos-maintenance.iso" "$media"
-            sudo /usr/bin/python3 tests/install-in-qemu.py "dist/$ONEOS_ARTIFACT.iso" --uefi-install --update-media "$RUNNER_TEMP/oneos-maintenance.iso"
-          else
-            sudo /usr/bin/python3 tests/install-in-qemu.py "dist/$ONEOS_ARTIFACT.iso"
-          fi
+        run: sudo /usr/bin/python3 tests/install-in-qemu.py "dist/$ONEOS_ARTIFACT.iso" --uefi-install
 
       - name: Upload firmware and installation evidence
         if: always()
@@ -170,3 +172,72 @@ jobs:
           name: OneOS-firmware-and-installation
           path: evidence/
           if-no-files-found: ignore
+
+  upgrade:
+    if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-8'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install migration test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso tesseract-ocr python3-pil
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-1.0-B07-x86_64
+          path: beta7
+          run-id: 47126737943
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-signed-update
+          path: update
+      - name: Install Beta 7 and apply the signed Beta 8 update without reinstalling
+        run: |
+          (cd beta7 && sha256sum --check SHA256SUMS.txt)
+          media="$RUNNER_TEMP/oneos-maintenance"
+          mkdir -p "$media"
+          cp update/oneos-desktop_beta8.0_all.deb "$media/update.deb"
+          cp update/oneos-desktop_beta8.0_all.deb.sigstore.json "$media/update.deb.sigstore.json"
+          cp tests/installed-maintenance.sh "$media/"
+          xorriso -as mkisofs -r -J -o "$RUNNER_TEMP/oneos-maintenance.iso" "$media"
+          sudo /usr/bin/python3 tests/install-in-qemu.py beta7/OneOS-1.0-B07-x86_64.iso --uefi-install --update-media "$RUNNER_TEMP/oneos-maintenance.iso"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OneOS-B07-to-B08-migration
+          path: evidence/
+          if-no-files-found: ignore
+
+  publish_update:
+    if: github.ref == 'refs/heads/beta-8' && inputs.publish_update
+    needs: [build, upgrade]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-signed-update
+          path: update
+      - name: Publish only the validated update files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=v1.0-b08
+          if gh release view "$tag" --json isDraft --jq '.isDraft' | grep -Fxq false; then
+            exit 0
+          fi
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title 'One OS Native 1.0 Beta 8' \
+              --notes 'Signed in-place update for One OS Beta 7. The ISO is distributed through GitHub Actions.' --draft --prerelease
+          fi
+          gh release upload "$tag" update/oneos-desktop_beta8.0_all.deb \
+            update/oneos-desktop_beta8.0_all.deb.sigstore.json --clobber
+          gh release edit "$tag" --draft=false

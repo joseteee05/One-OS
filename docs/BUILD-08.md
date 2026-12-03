@@ -1,0 +1,30 @@
+# One OS Native 1.0 Beta 8
+
+Imágenes de desarrollo x86‑64 y resultados de pruebas en [GitHub Actions](https://github.com/joseteee05/One-OS/actions/workflows/build.yml?query=branch%3Abeta-8). La ISO y su archivo `SHA256SUMS.txt` se entregan juntos. El paquete `oneos-desktop_beta8.0_all.deb` y su firma se pueden distribuir aparte una vez validada la migración.
+
+## Actualización
+
+La Build 07 puede comprobar una actualización firmada desde **Ajustes → Actualizaciones**, o instalar un archivo local si dispone de su firma. El paquete de Beta 8 mantiene las dependencias de escritorio de Beta 7 para respetar el comportamiento de su actualizador. El canal Estable de Beta 8 reserva la versión 1.0 para la firma del flujo oficial en la etiqueta `v1.0`.
+
+## Iconos
+
+El programa `scripts/one_icons.py` contiene las formas SVG originales y crea los temas instalables. [Licencia](../LICENSE)
+
+```sh
+python3 scripts/one_icons.py /tmp/one-icons
+/usr/bin/python3 scripts/render-one-icons.py /tmp/one-icons-gallery --png 16 32 64 256
+```
+
+La galería renderiza los SVG con Qt y conserva originales editables. La opción de PNG admite tamaños hasta 1024 px. En **Ajustes → Apariencia** se selecciona el perfil gráfico y la variante de iconos.
+
+## Validación física
+
+Prueba los pasos primero en modo Live y repítelos después de la instalación. Anota el modelo, la conexión utilizada y qué ocurre.
+
+1. Conecta el Wi-Fi, abre una web y confirma la reconexión después de suspender y reanudar.
+2. Empareja un periférico Bluetooth y prueba la salida y el micrófono si es un auricular.
+3. Prueba las teclas de brillo y sonido, el panel táctil, la cámara, la salida de vídeo y un dispositivo USB.
+4. Comprueba el cierre de tapa con corriente y con batería. Guarda el trabajo antes de cada prueba.
+5. Si un dispositivo falla, guarda el informe de **Ajustes → Dispositivos**. Comprueba el modelo de hardware, la versión y los pasos que reproducen el problema.
+
+[Instalación](../INSTALL.md) · [Recuperación](../RECOVERY.md) · [Auditoría de partida](BUILD-08-AUDIT.md)

@@ -9,6 +9,8 @@ export HOME=$(mktemp -d)
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_RUNTIME_DIR="$HOME/.runtime"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
+export ONEOS_ICON_DIR="$XDG_RUNTIME_DIR/icons"
+python3 scripts/one_icons.py "$ONEOS_ICON_DIR"
 mkdir "$HOME/.themes"
 ln -s "$ONEOS_ASSET_DIR/SilverGlass" "$HOME/.themes/SilverGlass"
 ln -s "$ONEOS_ASSET_DIR/SilverGlassDark" "$HOME/.themes/SilverGlassDark"
@@ -19,6 +21,7 @@ printf 'One OS graphical session fixture\n' > "$HOME/Documents/Readme.txt"
  printf '[General]\ndark=%s\n' "$([[ "${ONEOS_PREFLIGHT_DARK:-0}" == 1 ]] && echo true || echo false)"
  printf '[files]\nrecent=%s/Documents/Readme.txt\n' "$HOME"
  printf '[desktop]\nlayout=%s\nwidgets=%s\n' "${ONEOS_PREFLIGHT_LAYOUT:-classic}" "${ONEOS_PREFLIGHT_WIDGETS:-false}"
+ printf '[appearance]\ngraphics_profile=%s\nicons=%s\n' "${ONEOS_PREFLIGHT_PROFILE:-silver}" "${ONEOS_PREFLIGHT_ICONS:-}"
 } > "$XDG_CONFIG_HOME/iOne/One OS.conf"
 pid=''
 cleanup(){ if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; cp "$HOME/.local/state/oneos/session.log" "$OUT/session.log" 2>/dev/null || true; rm -rf "$HOME"; }
@@ -129,20 +132,12 @@ if [[ "${ONEOS_PREFLIGHT_LAYOUT:-classic}" == classic ]]; then
   xdotool click 1
   wait_for_window "$name"
  done
- if command -v plasma-discover >/dev/null; then
-  xdotool mousemove --window "$dock_id" "$((39 + 63 * 2))" 34 click 1
-  discover=''
-  for attempt in $(seq 1 60); do
-   discover=$(wmctrl -lx | awk 'tolower($3) ~ /discover/ { print $1; exit }')
-   [[ -z "$discover" ]] || break
-   sleep .2
-  done
-  [[ -n "$discover" ]] || { echo 'FAIL: software center did not open KDE Discover'; exit 1; }
-  wmctrl -ia "$discover"
-  sleep .5
-  capture "$OUT/store-discover.png"
-  wmctrl -ic "$discover"
- fi
+ xdotool mousemove --window "$dock_id" "$((39 + 63 * 2))" 34 click 1
+ wait_for_window 'One Store'
+ wmctrl -a 'One Store'
+ sleep .5
+ capture "$OUT/one-store.png"
+ wmctrl -c 'One Store'
 else
  bar=$(xdotool search --onlyvisible --name '^One Shell Taskbar$' | head -n 1)
  read -r frame_x frame_y < <(xwininfo -id "$bar" | awk '/Absolute upper-left X:/{x=$4}/Absolute upper-left Y:/{print x,$4}')
@@ -192,6 +187,6 @@ if xwininfo -id "$welcome_id" >/dev/null 2>&1; then
 fi
 echo 'PASS: One Shell rendered in X11 and opened Settings, Welcome, Files and Launcher.'
 
-if [[ "${ONEOS_PREFLIGHT_DARK:-0}" != 1 ]]; then
+if [[ "${ONEOS_PREFLIGHT_DARK:-0}" != 1 || "${ONEOS_PREFLIGHT_GALLERY:-0}" == 1 ]]; then
  /usr/bin/python3 tests/capture-build-06.py "$OUT/views"
 fi

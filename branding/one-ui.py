@@ -12,9 +12,9 @@ from one_network import NetworkPanel
 from one_productivity import Calculator, Calendar, Clock, Help, Monitor, Notes, Tasks
 from one_settings_pages import SECTIONS, SystemPages, audio_devices, brightness_panel, pending_button, system_output
 from one_radios import RadioToggle
-from one_system import KeyboardPanel, installer_command, launch_installer, store_command
+from one_system import KeyboardPanel, installer_command, launch_installer
 from silver_glass import (GlassArtwork, appearance, appearance_mode, apply_palette,
-                          asset, build_label, dark_appearance, label, one_icon, read_command,
+                          asset, build_label, dark_appearance, graphics_profile, icon_variant, label, one_icon, read_command,
                           run_command, settings_text, tile_icon, watch_palette)
 P=pathlib.Path
 home=P.home()
@@ -51,12 +51,26 @@ class DirectoryFilter(C.QSortFilterProxyModel):
   self.setSourceModel(model)
   self.setFilterCaseSensitivity(C.Qt.CaseSensitivity.CaseInsensitive)
   self.directory = C.QPersistentModelIndex()
-  self.folder_icon = one_icon('files', 'folder')
+  self.mime = C.QMimeDatabase()
+  locations = C.QStandardPaths.StandardLocation
+  self.standard_folders = {
+   C.QStandardPaths.writableLocation(location): icon for location, icon in (
+    (locations.DesktopLocation, 'folder-desktop'), (locations.DocumentsLocation, 'folder-documents'),
+    (locations.DownloadLocation, 'folder-download'), (locations.PicturesLocation, 'folder-pictures'),
+    (locations.MusicLocation, 'folder-music'), (locations.MoviesLocation, 'folder-videos'),
+   )
+  }
 
  def data(self, index, role=C.Qt.ItemDataRole.DisplayRole):
-  if role == C.Qt.ItemDataRole.DecorationRole and index.column() == 0:
-   if self.sourceModel().isDir(self.mapToSource(index)):
-    return self.folder_icon
+  if role == C.Qt.ItemDataRole.DecorationRole and index.isValid() and index.column() == 0:
+   source = self.mapToSource(index)
+   path = self.sourceModel().filePath(source)
+   if self.sourceModel().isDir(source):
+    return G.QIcon.fromTheme(self.standard_folders.get(path, 'folder'), one_icon('files', 'folder'))
+   kind = self.mime.mimeTypeForFile(path, C.QMimeDatabase.MatchMode.MatchExtension)
+   icon = G.QIcon.fromTheme(kind.iconName())
+   if not icon.isNull():
+    return icon
   return super().data(index, role)
 
  def filterAcceptsRow(self, row, parent):
@@ -1032,7 +1046,7 @@ class Controls(Window):
   appearance_card = self.card(self.outer, settings_text('Appearance', 'Apariencia'))
   self.toggle_row(appearance_card, settings_text('Dark mode', 'Modo oscuro'),
                   dark_appearance(self.settings)).toggled.connect(self.set_dark)
-  lightweight = self.settings.value('appearance/lightweight', False, type=bool)
+  lightweight = graphics_profile(self.settings) == 'essential'
   self.toggle_row(appearance_card, settings_text('Lightweight mode', 'Modo ligero'),
                   lightweight).toggled.connect(self.set_lightweight)
   quiet = self.settings.value('notifications/quiet', False, type=bool)
@@ -1061,10 +1075,11 @@ class Controls(Window):
  def set_dark(self, checked):
   self.settings.setValue('appearance/mode', 'dark' if checked else 'light')
   self.settings.sync()
-  apply_palette(app, checked, self.settings.value('appearance/accent', '#6879df'))
+  apply_palette(app, checked, self.settings.value('appearance/accent', '#6879df'),
+                self.settings.value('appearance/text_scale', 100, type=int), icon_variant(self.settings))
 
  def set_lightweight(self, checked):
-  self.settings.setValue('appearance/lightweight', checked)
+  self.settings.setValue('appearance/graphics_profile', 'essential' if checked else 'silver')
   self.settings.sync()
 
  def set_quiet(self, checked):
@@ -1234,6 +1249,15 @@ class Settings(Window):
    row.addWidget(button)
   row.addStretch()
   modes.addLayout(row)
+  forms = W.QFormLayout()
+  icon_choices = W.QComboBox()
+  icon_choices.addItem(settings_text('Match appearance', 'Según la apariencia'), '')
+  for style in ('Standard', 'Dark', 'Clear', 'Tinted', 'Monochrome'):
+   icon_choices.addItem(f'One Icons {style}', style)
+  icon_choices.setCurrentIndex(max(0, icon_choices.findData(self.settings.value('appearance/icons', ''))))
+  icon_choices.currentIndexChanged.connect(lambda: self.save('icons', icon_choices.currentData()))
+  forms.addRow(settings_text('Icon style', 'Estilo de iconos'), icon_choices)
+  modes.addLayout(forms)
 
   destinations = self.card(main, settings_text('Personalize your workspace', 'Personaliza tu espacio de trabajo'))
   self.button(destinations, self.section_title('Wallpaper'), lambda: self.select_section('Wallpaper'))
@@ -1247,8 +1271,22 @@ class Settings(Window):
   device.addWidget(artwork)
   device.addWidget(label(f'{platform.machine()} · Linux {platform.release().split("-")[0]}', 'sub'))
   quick = self.card(side, settings_text('Performance', 'Rendimiento'))
-  self.add_preference(quick, settings_text('Lightweight mode', 'Modo ligero'), 'lightweight')
-  info = label(settings_text('Solid panels and fewer animations.', 'Paneles opacos y menos animaciones.'), 'sub')
+  profiles = W.QComboBox()
+  descriptions = {
+   'essential': settings_text('Opaque panels and reduced animation.', 'Paneles opacos y menos animación.'),
+   'silver': settings_text('Adaptive translucent panels and dock animation.', 'Paneles translúcidos y animación del dock.'),
+   'ultra': settings_text('Stronger glass reflections with compatible graphics.', 'Reflejos más marcados con gráficos compatibles.')
+  }
+  for key, title in (('essential', 'Essential'), ('silver', 'Silver Glass'), ('ultra', 'Ultra Glass')):
+   profiles.addItem(title, key)
+  profiles.setCurrentIndex(profiles.findData(graphics_profile(self.settings)))
+  quick.addWidget(profiles)
+  info = label(descriptions[profiles.currentData()], 'sub')
+  def select_profile():
+   value = profiles.currentData()
+   self.save('graphics_profile', value)
+   info.setText(descriptions[value])
+  profiles.currentIndexChanged.connect(select_profile)
   info.setWordWrap(True)
   quick.addWidget(info)
   side.addStretch()
@@ -1411,9 +1449,10 @@ class Settings(Window):
  def save(self, key, value):
   self.settings.setValue('appearance/' + key, value)
   self.settings.sync()
-  if key in ('mode', 'accent'):
+  if key in ('mode', 'accent', 'icons'):
    apply_palette(app, dark_appearance(self.settings),
-                 self.settings.value('appearance/accent', self.accents[0]))
+                 self.settings.value('appearance/accent', self.accents[0]),
+                 self.settings.value('appearance/text_scale', 100, type=int), icon_variant(self.settings))
    if hasattr(self, 'wallpaper_label'):
     self.update_wallpaper_label()
   elif key == 'wallpaper':
@@ -1541,16 +1580,24 @@ class Dashboard(Window):
   v=self.card(self.outer,'Quick access')
   for label,mode in [('One Files','files'),('One Search','search'),('Control Center','controls'),('About One OS','about')]:self.button(v,label,lambda mode=mode:run('one-ui',mode))
  def tick(self):self.clock.setText(datetime.datetime.now().strftime('%H:%M\n%A, %d %B'))
+class StoreWindow(Window):
+ def __init__(self):
+  super().__init__('One Store', (970, 655), glass=True, heading=False)
+  from one_store import Store
+  self.store = Store()
+  self.outer.addWidget(self.store, 1)
+
+ def closeEvent(self, event):
+  if self.store.process is not None:
+   event.ignore()
+   return
+  super().closeEvent(event)
+
+
 if __name__ == '__main__':
  mode = sys.argv[1] if len(sys.argv) > 1 else 'dashboard'
- if mode == 'store':
-  command = store_command()
-  if not command:
-   W.QMessageBox.warning(None, 'One Store', settings_text('KDE Discover is unavailable.', 'KDE Discover no está disponible.'))
-   sys.exit(1)
-  os.execvp(command[0], (*command, *sys.argv[2:]))
  windows = {'files': Files, 'launcher': Launcher, 'search': Search, 'controls': Controls,
-            'settings': Settings, 'about': About, 'dashboard': Dashboard, 'welcome': Welcome,
+            'settings': Settings, 'about': About, 'dashboard': Dashboard, 'welcome': Welcome, 'store': StoreWindow,
             'notes': lambda: ProductivityWindow('One Notes', Notes(), (720, 505)),
             'calculator': lambda: ProductivityWindow('One Calculator', Calculator(calculation), (380, 390)),
             'monitor': lambda: ProductivityWindow('One Monitor', Monitor(), (730, 560)),

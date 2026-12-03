@@ -1,4 +1,4 @@
-"""Client and privileged installer for the One OS beta channel."""
+"""Client and privileged installer for authenticated One OS updates."""
 import argparse
 import datetime
 import fcntl
@@ -17,6 +17,9 @@ PACKAGES = 'oneos-desktop'
 ASSET = re.compile(r'oneos-desktop_(beta[1-9][0-9]*\.[0-9]+)_all\.deb\Z')
 VERSION = re.compile(r'1\.0~beta[1-9][0-9]*\.[0-9]+\Z')
 IDENTITY = r'^https://github\.com/joseteee05/One-OS/\.github/workflows/build\.yml@refs/heads/beta-[1-9][0-9]*$'
+STABLE_IDENTITY = 'https://github.com/joseteee05/One-OS/.github/workflows/build.yml@refs/tags/v1.0'
+STABLE_VERSION = '1.0'
+STABLE_ASSET = 'oneos-desktop_1.0_all.deb'
 STATE = Path('/var/lib/oneos/updates')
 MAX_PACKAGE = 128 * 1024 * 1024
 MAX_BUNDLE = 1024 * 1024
@@ -61,10 +64,22 @@ def copy_regular(source, destination, limit):
 
 
 def verify(package, bundle):
-    run('/usr/bin/cosign', 'verify-blob', '--bundle', str(bundle),
-        '--certificate-identity-regexp', IDENTITY,
-        '--certificate-oidc-issuer', 'https://token.actions.githubusercontent.com',
-        str(package), timeout=180)
+    arguments = ('/usr/bin/cosign', 'verify-blob', '--bundle', str(bundle),
+                 '--certificate-oidc-issuer', 'https://token.actions.githubusercontent.com')
+    try:
+        run(*arguments, '--certificate-identity-regexp', IDENTITY, str(package), timeout=180)
+        return 'beta'
+    except subprocess.CalledProcessError:
+        run(*arguments, '--certificate-identity', STABLE_IDENTITY, str(package), timeout=180)
+        return 'stable'
+
+
+def accepts_upgrade(name, version, current, signer):
+    if name != PACKAGES or not is_newer(version, current):
+        return False
+    if signer == 'beta':
+        return version != STABLE_VERSION and VERSION.fullmatch(version) is not None
+    return signer == 'stable' and version == STABLE_VERSION
 
 
 def read_history():
@@ -140,11 +155,11 @@ def install(source, signature):
             bundle = Path(folder) / 'release.sigstore.json'
             copy_regular(source, package, MAX_PACKAGE)
             copy_regular(signature, bundle, MAX_BUNDLE)
-            verify(package, bundle)
+            signer = verify(package, bundle)
             name = run('/usr/bin/dpkg-deb', '-f', package, 'Package', capture=True).stdout.strip()
             version = run('/usr/bin/dpkg-deb', '-f', package, 'Version', capture=True).stdout.strip()
-            if name != PACKAGES or not VERSION.fullmatch(version) or not is_newer(version, current):
-                raise ValueError('This package does not upgrade the installed One OS beta')
+            if not accepts_upgrade(name, version, current, signer):
+                raise ValueError('This signed package does not upgrade this One OS installation')
             configuration = [str(path) for path in (
                 Path('/etc/default/oneos-boot'), Path('/etc/default/grub.d/60-oneos-splash.cfg'),
                 Path('/etc/sddm.conf.d/99-oneos-session.conf')) if path.is_file()]
@@ -186,29 +201,44 @@ def repair():
         record(before, installed_version(), 'repaired')
 
 
-def releases():
+def release_version(tag, name):
+    if tag == 'v1.0' and name == STABLE_ASSET:
+        return STABLE_VERSION, 'stable'
+    match = ASSET.fullmatch(name)
+    if match:
+        build = int(match[1].removeprefix('beta').split('.', 1)[0])
+        if tag == f'v1.0-b{build:02d}':
+            return f'1.0~{match[1]}', 'beta'
+    return None
+
+
+def select_release(entries, current, channel):
+    selected = None
+    for entry in entries:
+        tag = entry.get('tag_name', '')
+        if entry.get('draft') or (channel == 'stable' and entry.get('prerelease')):
+            continue
+        assets = {asset['name'] for asset in entry.get('assets', ()) if asset.get('state') == 'uploaded'}
+        for name in assets:
+            release = release_version(tag, name)
+            if not release or release[1] != channel or name + '.sigstore.json' not in assets:
+                continue
+            version = release[0]
+            if is_newer(version, selected[2] if selected else current):
+                selected = (tag, name, version)
+    return selected
+
+
+def releases(channel='beta'):
     request = subprocess.run(('curl', '-fsSL', '--proto', '=https', '--proto-redir', '=https',
                               '--max-time', '25', '--max-filesize', '4194304',
                               f'https://api.github.com/repos/{REPOSITORY}/releases?per_page=20'),
                              check=True, capture_output=True, text=True)
-    current = installed_version()
-    candidates = []
-    for entry in json.loads(request.stdout):
-        tag = entry.get('tag_name', '')
-        if entry.get('draft') or not re.fullmatch(r'v1\.0-b[0-9]+', tag):
-            continue
-        assets = {asset['name'] for asset in entry.get('assets', ()) if asset.get('state') == 'uploaded'}
-        for name in assets:
-            match = ASSET.fullmatch(name)
-            if match and name + '.sigstore.json' in assets:
-                version = '1.0~' + match[1]
-                if is_newer(version, current):
-                    candidates.append((tag, name, version))
-    return max(candidates, key=lambda row: tuple(map(int, row[2].split('beta')[-1].split('.'))), default=None)
+    return select_release(json.loads(request.stdout), installed_version(), channel)
 
 
 def download(tag, name):
-    if not re.fullmatch(r'v1\.0-b[0-9]+', tag) or not ASSET.fullmatch(name):
+    if not release_version(tag, name):
         raise ValueError('Unknown One OS release')
     cache = Path.home() / '.cache/oneos/updates' / tag
     cache.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -232,7 +262,8 @@ def main():
     update.add_argument('package')
     update.add_argument('bundle')
     commands.add_parser('repair')
-    commands.add_parser('check')
+    check = commands.add_parser('check')
+    check.add_argument('--channel', choices=('beta', 'stable'), default='beta')
     fetch = commands.add_parser('download')
     fetch.add_argument('tag')
     fetch.add_argument('name')
@@ -243,7 +274,7 @@ def main():
         elif args.operation == 'repair':
             repair()
         elif args.operation == 'check':
-            print(json.dumps(releases()))
+            print(json.dumps(releases(args.channel)))
         else:
             print(json.dumps([str(path) for path in download(args.tag, args.name)]))
     except (OSError, subprocess.SubprocessError, ValueError) as error:

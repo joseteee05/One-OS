@@ -46,15 +46,25 @@ class UpdatePanel(W.QWidget):
         self.progress.setRange(0, 0)
         self.progress.hide()
         layout.addWidget(self.progress)
-        self.check_button = action(layout, tr('Check the One OS beta channel', 'Comprobar el canal beta de One OS'),
+        self.settings = appearance()
+        self.channel = W.QComboBox()
+        self.channel.addItem('Beta', 'beta')
+        self.channel.addItem(tr('Stable', 'Estable'), 'stable')
+        default = 'stable' if installed_version() == '1.0' else 'beta'
+        self.channel.setCurrentIndex(max(0, self.channel.findData(self.settings.value('updates/channel', default))))
+        channel_row = W.QFormLayout()
+        channel_row.addRow(tr('Update channel', 'Canal de actualización'), self.channel)
+        layout.addLayout(channel_row)
+        self.check_button = action(layout, tr('Check for One OS updates', 'Comprobar actualizaciones de One OS'),
                                    self.check, primary=True)
         self.install_button = action(layout, tr('Download and install', 'Descargar e instalar'), self.download, primary=True)
         self.install_button.hide()
         self.local_button = action(layout, tr('Install a signed update file…', 'Instalar una actualización firmada…'), self.local)
         self.repair_button = action(layout, tr('Repair interrupted packages…', 'Reparar paquetes interrumpidos…'), self.repair)
         self.history_button = action(layout, tr('Update history', 'Historial de actualizaciones'), self.history)
-        self.buttons = (self.check_button, self.install_button, self.local_button, self.repair_button)
+        self.buttons = (self.channel, self.check_button, self.install_button, self.local_button, self.repair_button)
         self.candidate = None
+        self.channel.currentIndexChanged.connect(self.change_channel)
         try:
             if is_live():
                 self.disable_live()
@@ -70,6 +80,14 @@ class UpdatePanel(W.QWidget):
         version = installed_version()
         self.package_version.setText(f'{build_label()} · {version}' if version else build_label())
 
+    def change_channel(self):
+        self.settings.setValue('updates/channel', self.channel.currentData())
+        self.settings.sync()
+        self.candidate = None
+        self.install_button.hide()
+        self.status.setText(tr('Check for updates in the selected channel.',
+                               'Comprueba si hay actualizaciones en el canal seleccionado.'))
+
     def busy(self, active, text):
         self.progress.setVisible(active)
         self.status.setText(text)
@@ -78,7 +96,7 @@ class UpdatePanel(W.QWidget):
 
     def check(self):
         self.install_button.hide()
-        self.busy(True, tr('Checking the beta channel…', 'Comprobando el canal beta…'))
+        self.busy(True, tr('Checking for updates…', 'Comprobando actualizaciones…'))
 
         def done(output, ok):
             self.candidate = json.loads(output) if ok else None
@@ -88,11 +106,12 @@ class UpdatePanel(W.QWidget):
             elif ok:
                 summary = tr('Your system is up to date.', 'Tu sistema está al día.')
             else:
-                summary = tr('Could not reach the beta channel. Check your connection and retry.',
-                             'No se pudo consultar el canal beta. Comprueba tu conexión e inténtalo de nuevo.')
+                summary = tr('Could not reach the update channel. Check your connection and retry.',
+                             'No se pudo consultar el canal. Comprueba tu conexión e inténtalo de nuevo.')
             self.busy(False, summary)
 
-        run_command(self, (sys.executable, str(MODULES / 'one_updates.py'), 'check'), done, timeout=30000)
+        run_command(self, (sys.executable, str(MODULES / 'one_updates.py'), 'check', '--channel', self.channel.currentData()),
+                    done, timeout=30000)
 
     def download(self):
         if not self.candidate:

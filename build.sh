@@ -81,14 +81,13 @@ python3 "$HERE/scripts/package-oneos.py" "$TMP/native" "$TMP/oneos-desktop.deb"
 install -D -m 644 "$TMP/oneos-desktop.deb" "$TMP/rootfs/tmp/oneos-desktop.deb"
 chroot "$TMP/rootfs" dpkg -i /tmp/oneos-desktop.deb
 rm "$TMP/rootfs/tmp/oneos-desktop.deb"
-python3 "$HERE/scripts/package-oneos.py" "$TMP/native" "$TMP/oneos-update.deb" --revision 1
-update_version=$(dpkg-deb -f "$TMP/oneos-update.deb" Version)
-install -m 644 "$TMP/oneos-update.deb" "$OUT/oneos-desktop_${update_version#*~}_all.deb"
+update_version=$(dpkg-deb -f "$TMP/oneos-desktop.deb" Version)
+install -m 644 "$TMP/oneos-desktop.deb" "$OUT/oneos-desktop_${update_version#*~}_all.deb"
 chroot "$TMP/rootfs" /bin/sh -c 'command -v calamares-install-debian && command -v pkexec && test -x /usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1'
 chroot "$TMP/rootfs" /usr/bin/python3 -c 'from PyQt6 import QtWidgets; from gi.repository import Gio'
 chroot "$TMP/rootfs" /usr/bin/python3 -m py_compile /usr/bin/one-ui
 # Smoke test the actual Qt windows offscreen, not just Python syntax.
-for mode in welcome files launcher search controls settings about dashboard notes calculator monitor calendar tasks clock help; do
+for mode in welcome files launcher search controls settings about dashboard store notes calculator monitor calendar tasks clock help; do
   chroot "$TMP/rootfs" /usr/bin/env QT_QPA_PLATFORM=offscreen ONEOS_SMOKE_TEST=1 /usr/bin/python3 /usr/bin/one-ui "$mode"
 done
 chroot "$TMP/rootfs" /usr/bin/python3 -m py_compile /usr/lib/oneos/one-shell

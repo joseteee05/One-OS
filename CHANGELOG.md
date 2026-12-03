@@ -1,5 +1,13 @@
 # Cambios
 
+## One OS Native 1.0 Beta 8, en desarrollo
+
+- One Icons reúne iconos SVG para aplicaciones, carpetas, formatos, estados y dispositivos. Ajustes ofrece cinco variantes.
+- Silver Glass añade los perfiles Essential, Silver Glass y Ultra Glass y una paleta plateada.
+- One Store usa una interfaz Qt y los servicios PackageKit y Flatpak. KDE Discover está disponible desde la propia tienda.
+- GitHub Actions prepara el paquete firmado 8.0 y prueba la migración partiendo de la imagen verificada de Beta 7.
+- Ajustes distingue los canales Beta y Estable. La futura versión estable exige la firma de su etiqueta de lanzamiento.
+
 ## One OS Native 1.0 Build 07
 
 - Se integra el actualizador del canal beta de One OS con verificación de firma, historial y opciones de recuperación.
