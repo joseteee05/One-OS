@@ -10,10 +10,10 @@ En [GitHub Actions](https://github.com/joseteee05/One-OS/actions/workflows/build
 
 ## Qué cambia
 
-- **Silver Glass 2.0.** Paletas clara y oscura, paneles flotantes, nuevos ajustes de efectos y una caché más pequeña para el fondo.
+- **Silver Glass 2.0.** Barra superior, dock flotante, 56 iconos propios y fondos claro y oscuro. Los widgets y la barra inferior se pueden activar en Ajustes.
 - **Ajustes.** Pantalla de inicio y 27 secciones con buscador. La app reúne Wi-Fi, sonido, pantallas, Bluetooth, energía, privacidad y otras opciones del equipo.
 - **One Store.** Catálogo Debian y Flatpak, fichas, biblioteca y actividad. La fuente Flathub se puede habilitar desde la tienda.
-- **Aplicaciones locales.** One Notes, Calendar, Calculator y Monitor. One Files, Bienvenida y el Centro de control siguen disponibles desde el escritorio.
+- **Aplicaciones locales.** One Notes, Calendar, Calculator, Monitor, Tasks, Clock y Help. One Files, Bienvenida y el Centro de control siguen disponibles desde el escritorio.
 
 Consulta el [informe de la Build 05](docs/BUILD-05.md), la [matriz de funciones](docs/BUILD-05-STATUS.md) y el [historial de cambios](CHANGELOG.md).
 

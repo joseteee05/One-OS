@@ -1,4 +1,5 @@
 """Native local notes, calculation, calendar and resource monitoring."""
+import json
 from pathlib import Path
 import shutil
 
@@ -289,3 +290,225 @@ class Monitor(W.QWidget):
                     self.table.setItem(row, column, W.QTableWidgetItem(value))
         self.status.setText(tr('Processes sampled every 2 seconds', 'Procesos consultados cada 2 segundos') if success
                             else tr('Process data unavailable', 'Datos de procesos no disponibles'))
+
+
+class Tasks(W.QWidget):
+    def __init__(self):
+        super().__init__()
+        self.settings = appearance()
+        try:
+            saved = json.loads(self.settings.value('tasks/local', '[]', type=str))
+        except ValueError:
+            saved = []
+        self.entries = [item for item in saved if isinstance(item, dict) and isinstance(item.get('title'), str)
+                        and isinstance(item.get('done'), bool)] if isinstance(saved, list) else []
+        rows = W.QVBoxLayout(self)
+        rows.setContentsMargins(0, 0, 0, 0)
+        feature(rows, 'One Tasks')
+        actions = W.QHBoxLayout()
+        self.entry = W.QLineEdit(placeholderText=tr('New task', 'Nueva tarea'), maxLength=200)
+        self.entry.returnPressed.connect(self.add)
+        actions.addWidget(self.entry, 1)
+        add = toolbar_button(actions, tr('Add', 'Añadir'), self.add)
+        add.setObjectName('primary')
+        rows.addLayout(actions)
+        self.list = W.QListWidget()
+        self.list.setAccessibleName(tr('Tasks', 'Tareas'))
+        rows.addWidget(self.list, 1)
+        footer = W.QHBoxLayout()
+        self.status = label(role='sub')
+        footer.addWidget(self.status, 1)
+        self.remove_button = toolbar_button(footer, tr('Remove selected', 'Eliminar seleccionada'), self.remove)
+        rows.addLayout(footer)
+        self.list.itemChanged.connect(self.checked)
+        self.list.currentRowChanged.connect(lambda index: self.remove_button.setEnabled(index >= 0))
+        self.render()
+
+    def save(self):
+        self.settings.setValue('tasks/local', json.dumps(self.entries, ensure_ascii=False))
+        self.settings.sync()
+        self.update_status()
+
+    def render(self):
+        with C.QSignalBlocker(self.list):
+            self.list.clear()
+            for row in self.entries:
+                item = W.QListWidgetItem(row['title'], self.list)
+                item.setFlags(item.flags() | C.Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(C.Qt.CheckState.Checked if row['done'] else C.Qt.CheckState.Unchecked)
+        self.remove_button.setEnabled(False)
+        self.update_status()
+
+    def update_status(self):
+        pending = sum(not row['done'] for row in self.entries)
+        self.status.setText(tr(f'{pending} pending · {len(self.entries)} total',
+                               f'{pending} pendientes · {len(self.entries)} en total'))
+
+    def checked(self, item):
+        row = self.list.row(item)
+        if 0 <= row < len(self.entries):
+            self.entries[row]['done'] = item.checkState() == C.Qt.CheckState.Checked
+            self.save()
+
+    def add(self):
+        title = self.entry.text().strip()
+        if title:
+            self.entries.append({'title': title, 'done': False})
+            self.save()
+            self.entry.clear()
+            self.render()
+            self.list.setCurrentRow(self.list.count() - 1)
+
+    def remove(self):
+        row = self.list.currentRow()
+        if 0 <= row < len(self.entries):
+            self.entries.pop(row)
+            self.save()
+            self.render()
+
+
+class Clock(W.QWidget):
+    def __init__(self):
+        super().__init__()
+        body = W.QVBoxLayout(self)
+        body.setContentsMargins(0, 0, 0, 0)
+        feature(body, 'One Clock')
+        tabs = W.QTabWidget()
+        body.addWidget(tabs, 1)
+
+        world = W.QWidget()
+        locations = W.QVBoxLayout(world)
+        self.clocks = []
+        for city, zone in ((tr('Local time', 'Hora local'), C.QTimeZone.systemTimeZone()),
+                           ('Madrid', C.QTimeZone(b'Europe/Madrid')),
+                           ('London', C.QTimeZone(b'Europe/London')),
+                           ('New York', C.QTimeZone(b'America/New_York')),
+                           ('Tokyo', C.QTimeZone(b'Asia/Tokyo'))):
+            row = W.QHBoxLayout()
+            row.addWidget(label(city), 1)
+            current = label(role='metric')
+            row.addWidget(current)
+            locations.addLayout(row)
+            self.clocks.append((zone, current))
+        locations.addStretch()
+        tabs.addTab(world, tr('World clock', 'Reloj mundial'))
+
+        self.elapsed = C.QElapsedTimer()
+        self.saved_ms = 0
+        stopwatch = W.QWidget()
+        stopwatch_layout = W.QVBoxLayout(stopwatch)
+        self.stopwatch_display = label(role='heroTitle')
+        self.stopwatch_display.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
+        stopwatch_layout.addWidget(self.stopwatch_display, 1)
+        actions = W.QHBoxLayout()
+        self.start_stopwatch = toolbar_button(actions, tr('Start', 'Iniciar'), self.toggle_stopwatch)
+        toolbar_button(actions, tr('Reset', 'Reiniciar'), self.reset_stopwatch)
+        stopwatch_layout.addLayout(actions)
+        tabs.addTab(stopwatch, tr('Stopwatch', 'Cronómetro'))
+
+        self.countdown = C.QElapsedTimer()
+        self.duration_ms = 0
+        countdown = W.QWidget()
+        countdown_layout = W.QVBoxLayout(countdown)
+        self.interval = W.QTimeEdit(C.QTime(0, 5, 0))
+        self.interval.setDisplayFormat('HH:mm:ss')
+        self.interval.setAccessibleName(tr('Timer duration', 'Duración del temporizador'))
+        countdown_layout.addWidget(self.interval)
+        self.countdown_display = label(role='heroTitle')
+        self.countdown_display.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
+        countdown_layout.addWidget(self.countdown_display, 1)
+        self.countdown_status = label(role='sub')
+        countdown_layout.addWidget(self.countdown_status)
+        controls = W.QHBoxLayout()
+        toolbar_button(controls, tr('Start', 'Iniciar'), self.start_countdown)
+        toolbar_button(controls, tr('Cancel', 'Cancelar'), self.cancel_countdown)
+        countdown_layout.addLayout(controls)
+        tabs.addTab(countdown, tr('Timer', 'Temporizador'))
+
+        self.timer = C.QTimer(self, interval=100)
+        self.timer.timeout.connect(self.update_clocks)
+        self.timer.start()
+        self.update_clocks()
+
+    @staticmethod
+    def formatted(milliseconds):
+        hours, rest = divmod(milliseconds // 1000, 3600)
+        minutes, seconds = divmod(rest, 60)
+        return f'{hours:02}:{minutes:02}:{seconds:02}'
+
+    def toggle_stopwatch(self):
+        if self.elapsed.isValid():
+            self.saved_ms += self.elapsed.elapsed()
+            self.elapsed.invalidate()
+            self.start_stopwatch.setText(tr('Resume', 'Reanudar'))
+        else:
+            self.elapsed.start()
+            self.start_stopwatch.setText(tr('Pause', 'Pausar'))
+        self.update_clocks()
+
+    def reset_stopwatch(self):
+        self.saved_ms = 0
+        if self.elapsed.isValid():
+            self.elapsed.restart()
+        else:
+            self.start_stopwatch.setText(tr('Start', 'Iniciar'))
+        self.update_clocks()
+
+    def start_countdown(self):
+        self.duration_ms = self.interval.time().msecsSinceStartOfDay()
+        if self.duration_ms:
+            self.countdown_status.clear()
+            self.countdown.start()
+            self.update_clocks()
+
+    def cancel_countdown(self):
+        self.countdown.invalidate()
+        self.countdown_status.clear()
+        self.update_clocks()
+
+    def update_clocks(self):
+        now = C.QDateTime.currentDateTimeUtc()
+        for zone, current in self.clocks:
+            local = now.toTimeZone(zone).toString('HH:mm')
+            if current.text() != local:
+                current.setText(local)
+        elapsed = self.saved_ms + (self.elapsed.elapsed() if self.elapsed.isValid() else 0)
+        self.stopwatch_display.setText(self.formatted(elapsed))
+        remaining = 0
+        if self.countdown.isValid():
+            remaining = self.duration_ms - self.countdown.elapsed()
+            if remaining <= 0:
+                self.countdown.invalidate()
+                self.countdown_status.setText(tr('Timer finished', 'Temporizador terminado'))
+                W.QApplication.beep()
+        self.countdown_display.setText(self.formatted(max(0, remaining + 999)))
+
+
+class Help(W.QWidget):
+    def __init__(self):
+        super().__init__()
+        body = W.QVBoxLayout(self)
+        body.setContentsMargins(0, 0, 0, 0)
+        feature(body, 'One Help')
+        topics = W.QComboBox()
+        topics.addItem(tr('Getting started', 'Primeros pasos'), 'GETTING-STARTED.md')
+        topics.addItem(tr('Install One OS', 'Instalar One OS'), 'INSTALL.md')
+        topics.addItem(tr('Build 05 changes', 'Cambios de la Build 05'), 'CHANGELOG.md')
+        body.addWidget(topics)
+        self.reader = W.QTextBrowser(openExternalLinks=True)
+        self.reader.document().setDocumentMargin(16)
+        body.addWidget(self.reader, 1)
+        topics.currentIndexChanged.connect(lambda: self.show_document(topics.currentData()))
+        self.show_document(topics.currentData())
+
+    def show_document(self, document):
+        local = Path(__file__).resolve().parent.parent
+        if document == 'GETTING-STARTED.md':
+            local = local / 'docs'
+        filename = local / document
+        if not filename.is_file():
+            filename = Path('/usr/share/doc/oneos-native') / document
+        try:
+            self.reader.setMarkdown(filename.read_text())
+        except OSError:
+            self.reader.setPlainText(tr('This document is unavailable.', 'El documento no está disponible.'))

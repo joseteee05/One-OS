@@ -13,12 +13,12 @@ Item {
         leftPadding: 16
         rightPadding: 16
         font.pixelSize: 15
-        color: "#23302a"
-        placeholderTextColor: "#56655b"
+        color: "#282330"
+        placeholderTextColor: "#5f576b"
         background: Rectangle {
             radius: 17
-            color: "#eef3ee"
-            border.color: parent.activeFocus ? "#5e7b68" : "#fbfdf8"
+            color: "#f4f1f8"
+            border.color: parent.activeFocus ? "#7a6596" : "#fbfdf8"
         }
     }
 
@@ -50,7 +50,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "#b3c3b8"
+        color: "#c2b9cf"
         Image {
             anchors.fill: parent
             source: "wallpaper.svg"
@@ -60,8 +60,8 @@ Item {
         Rectangle {
             anchors.fill: parent
             gradient: Gradient {
-                GradientStop { position: 0; color: "#27dfe9de" }
-                GradientStop { position: 1; color: "#507c9485" }
+                GradientStop { position: 0; color: "#27e7dff1" }
+                GradientStop { position: 1; color: "#508676a0" }
             }
         }
     }
@@ -69,7 +69,7 @@ Item {
     Text {
         anchors { left: parent.left; top: parent.top; margins: 28 }
         text: "One OS  ·  iOne"
-        color: "#202f28"
+        color: "#272132"
         font.pixelSize: 22
         font.weight: Font.DemiBold
     }
@@ -81,7 +81,7 @@ Item {
         Text {
             text: screen.now.toLocaleDateString(Qt.locale(), Locale.LongFormat)
             font.pixelSize: 19
-            color: "#394840"
+            color: "#453b53"
         }
         Text {
             text: Qt.formatTime(screen.now, "HH:mm")
@@ -101,7 +101,7 @@ Item {
         border.color: "#f8fcf7"
         gradient: Gradient {
             GradientStop { position: 0; color: "#eaf6faf5" }
-            GradientStop { position: 1; color: "#ecdde8df" }
+            GradientStop { position: 1; color: "#ece8e0ee" }
         }
 
         ColumnLayout {
@@ -112,20 +112,20 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: 132
                 Layout.preferredHeight: 103
-                source: "orbit.svg"
+                source: "orbit.png"
                 fillMode: Image.PreserveAspectFit
             }
             Text {
                 Layout.alignment: Qt.AlignHCenter
                 text: "One OS"
-                color: "#1b2922"
+                color: "#292133"
                 font.pixelSize: 38
                 font.weight: Font.DemiBold
             }
             Text {
                 Layout.alignment: Qt.AlignHCenter
                 text: qsTr("Sign in to your local account")
-                color: "#46594d"
+                color: "#5a4d66"
                 font.pixelSize: 15
             }
             GlassField {
@@ -161,7 +161,7 @@ Item {
                 onClicked: screen.authenticate()
                 background: Rectangle {
                     radius: 13
-                    color: parent.down ? "#3e5b4b" : "#526f5b"
+                    color: parent.down ? "#4c3d60" : "#66517e"
                     opacity: parent.enabled ? 1 : 0.48
                 }
                 contentItem: Text {
@@ -185,8 +185,8 @@ Item {
                 Layout.preferredHeight: 38
                 background: Rectangle {
                     radius: 13
-                    color: "#edf2ed"
-                    border.color: parent.activeFocus ? "#5e7b68" : "#fbfdf8"
+                    color: "#f4f0f8"
+                    border.color: parent.activeFocus ? "#7a6596" : "#fbfdf8"
                 }
                 model: sessionModel
                 textRole: "name"

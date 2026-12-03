@@ -6,12 +6,12 @@ from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
 from one_display import DisplayPanel
 from one_network import NetworkPanel
-from one_productivity import Calculator, Calendar, Monitor, Notes
+from one_productivity import Calculator, Calendar, Clock, Help, Monitor, Notes, Tasks
 from one_settings_pages import SECTIONS, SystemPages, audio_devices, brightness_panel, pending_button, system_output
 from one_store import Store
 from one_system import KeyboardPanel, installer_command, launch_installer
 from silver_glass import (GlassArtwork, GlassTitleBar, appearance, appearance_mode, apply_palette,
-                          asset, build_label, dark_appearance, has_compositor, label, read_command,
+                          asset, build_label, dark_appearance, has_compositor, label, one_icon, read_command,
                           reduced_effect, run_command, settings_text, tile_icon)
 P=pathlib.Path
 home=P.home()
@@ -102,7 +102,7 @@ class DirectoryFilter(C.QSortFilterProxyModel):
   self.setSourceModel(model)
   self.setFilterCaseSensitivity(C.Qt.CaseSensitivity.CaseInsensitive)
   self.directory = C.QPersistentModelIndex()
-  self.folder_icon = G.QIcon(str(asset('silver-folder.svg')))
+  self.folder_icon = one_icon('files', 'folder')
 
  def data(self, index, role=C.Qt.ItemDataRole.DisplayRole):
   if role == C.Qt.ItemDataRole.DecorationRole and index.column() == 0:
@@ -167,7 +167,7 @@ class Files(Window):
   locations.extend([('Devices', P('/media'), 'drive-removable-media'),
                     ('File System', P('/'), 'drive-harddisk')])
   for name, location, icon in locations:
-   item = W.QListWidgetItem(G.QIcon.fromTheme(icon), name, self.sidebar)
+   item = W.QListWidgetItem(one_icon(icon), name, self.sidebar)
    item.setData(C.Qt.ItemDataRole.UserRole, str(location))
   self.sidebar.itemClicked.connect(lambda item: self.go(P(item.data(C.Qt.ItemDataRole.UserRole))))
 
@@ -423,7 +423,7 @@ class Files(Window):
   for location in paths:
    path = P(location)
    if path.is_file():
-    item = W.QListWidgetItem(G.QIcon.fromTheme('text-x-generic'), path.name, self.recent_list)
+    item = W.QListWidgetItem(one_icon('text-x-generic'), path.name, self.recent_list)
     item.setToolTip(location)
     item.setData(C.Qt.ItemDataRole.UserRole, location)
    if self.recent_list.count() == 3:
@@ -503,7 +503,7 @@ class Files(Window):
     self.preview.setPixmap(G.QPixmap.fromImage(image))
     self.details.setText(details + f'\n{size.width()} × {size.height()} px')
     return
-  icon = self.filter.folder_icon if path.is_dir() else G.QIcon.fromTheme('text-x-generic')
+  icon = self.filter.folder_icon if path.is_dir() else one_icon('text-x-generic')
   self.preview.setPixmap(icon.pixmap(72, 72))
 
  def mkdir(self):
@@ -535,6 +535,9 @@ def launch_application(parent, entry):
   W.QMessageBox.warning(parent, entry.get_display_name(), str(error))
 
 def application_icon(entry):
+ desktop_id = entry.get_id() or ''
+ if desktop_id.startswith('one-ui-') and desktop_id.endswith('.desktop'):
+  return one_icon(desktop_id[7:-8], 'application-x-executable')
  icon = entry.get_icon()
  if isinstance(icon, Gio.FileIcon):
   return G.QIcon(icon.get_file().get_path() or '')
@@ -543,7 +546,7 @@ def application_icon(entry):
    themed = G.QIcon.fromTheme(name)
    if not themed.isNull():
     return themed
- return G.QIcon.fromTheme('application-x-executable')
+ return one_icon('application-x-executable')
 
 class Launcher(Window):
  def __init__(self):
@@ -595,7 +598,8 @@ class Launcher(Window):
    name = entry.get_display_name()
    identity = entry.get_id() or name
    if identity not in self.icons:
-    self.icons[identity] = tile_icon(application_icon(entry), 48, dark)
+    icon = application_icon(entry)
+    self.icons[identity] = icon if identity.startswith('one-ui-') else tile_icon(icon, 48, dark)
    item = W.QListWidgetItem(self.icons[identity], name, self.grid)
    item.setToolTip(name)
   if self.visible_entries:
@@ -709,7 +713,7 @@ class Search(Window):
    parameters.addQueryItem('q', web_query.strip())
    url.setQuery(parameters)
    title = settings_text('Search the web', 'Buscar en la web') + ' · ' + web_query.strip()
-   self.add('Apps', title, G.QIcon.fromTheme('internet-web-browser'), lambda: G.QDesktopServices.openUrl(url))
+   self.add('Apps', title, one_icon('internet-web-browser'), lambda: G.QDesktopServices.openUrl(url))
   for entry, keywords in zip(self.entries, self.entry_search):
    name = entry.get_display_name()
    if term in keywords:
@@ -719,7 +723,7 @@ class Search(Window):
    with os.scandir(home) as entries:
     for entry in entries:
      if not entry.name.startswith('.') and term in search_text(entry.name):
-      icon = G.QIcon.fromTheme('folder' if entry.is_dir(follow_symlinks=False) else 'text-x-generic')
+      icon = one_icon('folder' if entry.is_dir(follow_symlinks=False) else 'text-x-generic')
       self.add('Files', 'File  ·  ' + entry.name, icon, lambda path=entry.path: openfile(path))
       if len(self.matches) >= 100:
        break
@@ -728,15 +732,15 @@ class Search(Window):
   for section, spanish, _icon, keywords in SECTIONS:
    if term in search_text(f'{section} settings ajustes {spanish} {keywords}'):
     title = settings_text(section + ' Settings', 'Ajustes de ' + spanish)
-    self.add('Settings', title, G.QIcon(str(asset('one-settings.svg'))),
+    self.add('Settings', title, one_icon('settings'),
              lambda section=section: application_mode('settings', section))
   result = calculation(query)
   if result is not None:
-   self.add('Calculations', 'Calculation  ·  ' + result, G.QIcon.fromTheme('accessories-calculator'),
+   self.add('Calculations', 'Calculation  ·  ' + result, one_icon('accessories-calculator'),
             lambda: app.clipboard().setText(result))
   converted = storage_conversion(query)
   if converted is not None:
-   self.add('Conversions', 'Conversion  ·  ' + converted, G.QIcon.fromTheme('drive-harddisk'),
+   self.add('Conversions', 'Conversion  ·  ' + converted, one_icon('drive-harddisk'),
             lambda: app.clipboard().setText(converted))
   self.render_results()
 
@@ -936,7 +940,7 @@ class Settings(Window):
   self.navigation.setTextElideMode(C.Qt.TextElideMode.ElideRight)
   for name, spanish, icon, _keywords in SECTIONS:
    title = settings_text(name, spanish)
-   item = W.QListWidgetItem(G.QIcon.fromTheme(icon), title, self.navigation)
+   item = W.QListWidgetItem(one_icon(icon), title, self.navigation)
    item.setToolTip(title)
   rail.addWidget(self.navigation, 1)
   rail.addWidget(label(build_label(), 'status'))
@@ -1104,7 +1108,26 @@ class Settings(Window):
   self.update_wallpaper_label()
 
  def build_desktop(self, page):
-  dock = self.card(page, 'One Dock')
+  placement = self.card(page, settings_text('Desktop navigation', 'Navegación del escritorio'))
+  style = W.QComboBox()
+  style.setAccessibleName(settings_text('Panel layout', 'Distribución de barras'))
+  style.addItem(settings_text('Bottom taskbar', 'Barra de tareas inferior'), 'taskbar')
+  style.addItem(settings_text('Top bar and floating dock', 'Barra superior y dock flotante'), 'classic')
+  style.setCurrentIndex(1 if self.settings.value('desktop/layout', 'classic') == 'classic' else 0)
+  placement.addWidget(style)
+
+  def change_layout():
+   self.settings.setValue('desktop/layout', style.currentData())
+   self.settings.sync()
+   dock_frame.setVisible(style.currentData() == 'classic')
+  style.currentIndexChanged.connect(change_layout)
+  self.option(placement, settings_text('Show desktop widgets', 'Mostrar widgets del escritorio'), 'desktop/widgets', False)
+  dock_frame = W.QFrame(objectName='card')
+  dock = W.QVBoxLayout(dock_frame)
+  dock.setContentsMargins(18, 16, 18, 16)
+  dock.addWidget(label('One Dock', 'widgetTitle'))
+  dock_frame.setVisible(style.currentData() == 'classic')
+  page.addWidget(dock_frame)
   alignment = W.QComboBox()
   for key, english, spanish in (('left', 'Left', 'Izquierda'), ('center', 'Center', 'Centro'),
                                  ('right', 'Right', 'Derecha')):
@@ -1118,7 +1141,6 @@ class Settings(Window):
   hide.setChecked(self.settings.value('dock/auto_hide', False, type=bool))
   hide.toggled.connect(lambda checked: self.save_dock('auto_hide', checked))
   dock.addWidget(hide)
-  self.option(dock, settings_text('Show desktop widgets', 'Mostrar widgets del escritorio'), 'desktop/widgets', True)
   self.option(dock, settings_text('Animate dock icons', 'Animar iconos del dock'), 'dock/hover_motion', True)
 
  def build_display(self, page):
@@ -1301,7 +1323,7 @@ class Welcome(Window):
   ):
    button = W.QToolButton(text=name)
    button.setToolButtonStyle(C.Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-   button.setIcon(G.QIcon.fromTheme(icon_name))
+   button.setIcon(one_icon(icon_name))
    button.setIconSize(C.QSize(27, 27))
    button.setMinimumHeight(75)
    button.setSizePolicy(W.QSizePolicy.Policy.Expanding, W.QSizePolicy.Policy.Fixed)
@@ -1361,8 +1383,12 @@ if __name__ == '__main__':
             'notes': lambda: ProductivityWindow('One Notes', Notes(), (720, 505)),
             'calculator': lambda: ProductivityWindow('One Calculator', Calculator(calculation), (380, 390)),
             'monitor': lambda: ProductivityWindow('One Monitor', Monitor(), (730, 560)),
-            'calendar': lambda: ProductivityWindow('One Calendar', Calendar(), (620, 510))}
+            'calendar': lambda: ProductivityWindow('One Calendar', Calendar(), (620, 510)),
+            'tasks': lambda: ProductivityWindow('One Tasks', Tasks(), (600, 500)),
+            'clock': lambda: ProductivityWindow('One Clock', Clock(), (465, 484)),
+            'help': lambda: ProductivityWindow('One Help', Help(), (790, 605))}
  app.setDesktopFileName('one-ui-' + mode)
+ app.setWindowIcon(one_icon(mode, 'application-x-executable'))
  if mode == 'settings' and len(sys.argv) > 2:
   window = Settings(sys.argv[2])
  elif mode == 'welcome':

@@ -113,14 +113,14 @@ def apply_palette(app, dark, accent='#6879df'):
 
     if not QtGui.QColor(accent).isValid():
         accent = '#6879df'
-    ink = '#f1f1ed' if dark else '#202321'
-    secondary = '#b9bfba' if dark else '#4e5650'
-    surface = '#242825' if dark else '#e8ebe4'
-    highlight = '#3a413d' if dark else '#fcfdf8'
-    lowlight = '#292e2b' if dark else '#d7ddd5'
-    edge = '#4b5550' if dark else '#ffffff'
-    selection = '#46594d' if dark else '#ceddcf'
-    pane = '#1d221f' if dark else '#f4f6f1'
+    ink = '#f5f3f8' if dark else '#24212a'
+    secondary = '#c4bfcc' if dark else '#5f596b'
+    surface = '#25232c' if dark else '#eae8ef'
+    highlight = '#3e3849' if dark else '#fcfbff'
+    lowlight = '#25232d' if dark else '#e3dfea'
+    edge = '#4d465b' if dark else '#ffffff'
+    selection = '#504061' if dark else '#e6def2'
+    pane = '#211e29' if dark else '#f7f5fa'
     if app.style().objectName() != 'fusion':
         app.setStyle('Fusion')
     QtGui.QIcon.setThemeName('breeze-dark' if dark else 'breeze')
@@ -135,7 +135,7 @@ def apply_palette(app, dark, accent='#6879df'):
     palette.setColor(QtGui.QPalette.ColorRole.Highlight, QtGui.QColor(selection))
     app.setPalette(palette)
     gradient = f'qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {highlight},stop:1 {lowlight})'
-    glass_fill = 'rgba(29, 34, 31, 218)' if dark else 'rgba(239, 243, 236, 216)'
+    glass_fill = 'rgba(30, 27, 38, 247)' if dark else 'rgba(247, 244, 252, 246)'
     app.setStyleSheet(f"""
         QWidget {{ font-family: "Inter", "Noto Sans", sans-serif; font-size: 13px; color: {ink}; }}
         QMainWindow, QDialog {{ background: {gradient}; }}
@@ -158,6 +158,7 @@ def apply_palette(app, dark, accent='#6879df'):
         QLabel#heroTitle {{ font-size: 47px; font-weight: 700; }}
         QLabel#sub, QLabel#status {{ color: {secondary}; }}
         QLabel#status {{ font-size: 11px; }}
+        QLabel#activeApplication {{ font-weight: 650; margin-left: 5px; }}
         QLabel#widgetTitle {{ font-weight: 650; font-size: 15px; }}
         QLabel#greeting {{ font-weight: 650; font-size: 18px; }}
         QLabel#clockFace {{ font-size: 39px; font-weight: 300; }}
@@ -167,12 +168,25 @@ def apply_palette(app, dark, accent='#6879df'):
         QPushButton:hover, QToolButton:hover, QComboBox:hover {{ background: {highlight}; }}
         QPushButton:pressed, QToolButton:checked, QPushButton:checked {{ background: {selection}; }}
         QPushButton:disabled, QToolButton:disabled {{ color: {secondary}; }}
-        QPushButton#primary {{ background: #3b5545; color: white; border-color: #587262; }}
-        QPushButton#primary:hover {{ background: #496954; }}
+        QPushButton#primary {{ background: #544368; color: white; border-color: #74618c; }}
+        QPushButton#primary:hover {{ background: #654f7e; }}
         QToolButton#barButton, QPushButton#barButton, QToolButton#calendarArrow {{
             background: transparent; padding: 2px 6px; border: 1px solid transparent; border-radius: 7px;
         }}
-        QPushButton#brand {{ background: transparent; border: none; padding: 2px 7px; font-weight: 700; }}
+        QPushButton#brand {{ background: {selection}; border: 1px solid {edge}; border-radius: 10px;
+                             padding: 6px 9px; font-weight: 700; }}
+        QToolButton#taskbarShortcut, QToolButton#taskbarClock {{
+            background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 5px 6px;
+        }}
+        QToolButton#taskbarShortcut:hover, QToolButton#taskbarClock:hover {{
+            background: {highlight}; border-color: {edge};
+        }}
+        QToolButton#taskbarSearch {{ background: {pane}; border: 1px solid {edge};
+                                    border-radius: 11px; padding: 5px 9px; color: {secondary}; }}
+        QToolButton#runningTask {{ background: {pane}; border-radius: 7px;
+                                   border-bottom: 2px solid {accent}; padding: 4px 7px; }}
+        QToolButton#runningTask:hover {{ background: {selection}; }}
+        QToolButton#taskbarClock {{ text-align: center; font-size: 11px; }}
         QPushButton#brand::menu-indicator {{ width: 0px; }}
         QToolButton#barButton:hover, QPushButton#barButton:hover, QPushButton#brand:hover,
         QToolButton#calendarArrow:hover {{ background: {highlight}; }}
@@ -192,8 +206,8 @@ def apply_palette(app, dark, accent='#6879df'):
         QScrollBar::add-line, QScrollBar::sub-line {{ width: 0px; height: 0px; }}
         QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
         QComboBox::drop-down {{ border: none; width: 17px; }}
-        QToolButton#dockTile {{ background: {gradient}; padding: 0; border-radius: 13px; }}
-        QToolButton#dockTile:hover {{ background: {highlight}; }}
+        QToolButton#dockTile {{ background: transparent; border: 1px solid transparent; padding: 0; border-radius: 13px; }}
+        QToolButton#dockTile:hover {{ background: {highlight}; border-color: {edge}; }}
         QLineEdit, QTextEdit, QListWidget, QListView, QTreeView {{
             background: {pane}; border: 1px solid {edge}; border-radius: 10px; padding: 5px;
             selection-background-color: {selection}; selection-color: {ink};
@@ -235,10 +249,10 @@ def tile_icon(icon, size, dark):
     painter = QtGui.QPainter(pixmap)
     painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
     gradient = QtGui.QLinearGradient(0, 0, 0, size)
-    gradient.setColorAt(0, QtGui.QColor('#404b43' if dark else '#ffffff'))
-    gradient.setColorAt(1, QtGui.QColor('#272f2a' if dark else '#cad8ce'))
+    gradient.setColorAt(0, QtGui.QColor('#443d50' if dark else '#ffffff'))
+    gradient.setColorAt(1, QtGui.QColor('#2c2635' if dark else '#e2dbea'))
     painter.setBrush(gradient)
-    painter.setPen(QtGui.QColor('#65736a' if dark else '#ffffff'))
+    painter.setPen(QtGui.QColor('#716582' if dark else '#ffffff'))
     painter.drawRoundedRect(QtCore.QRectF(1, 1, size - 2, size - 2), 12, 12)
     margin = size // 5
     icon.paint(painter, QtCore.QRect(margin, margin, size - 2 * margin, size - 2 * margin))
@@ -247,8 +261,39 @@ def tile_icon(icon, size, dark):
 
 
 def asset(name):
-    bundled = Path(__file__).with_name(name)
+    bundled = Path(__file__).parent / name
     return bundled if bundled.is_file() else Path('/usr/share/oneos') / name
+
+
+CORE_ICONS = {
+    'view-grid': 'launcher', 'system-file-manager': 'files', 'folder': 'files', 'folder-open': 'files',
+    'system-software-install': 'store', 'one-settings': 'settings', 'preferences-system': 'settings',
+    'accessories-text-editor': 'notes', 'office-calendar': 'calendar', 'accessories-calculator': 'calculator',
+    'utilities-system-monitor': 'monitor', 'view-task': 'tasks', 'alarm-symbolic': 'focus',
+    'clock': 'clock', 'help-contents': 'help', 'system-search': 'search',
+    'go-home': 'home', 'oneos': 'welcome', 'help-about': 'about',
+    'notifications': 'notifications', 'internet-web-browser': 'browser', 'image-x-generic': 'photos',
+    'multimedia-player': 'music', 'audio-x-generic': 'music', 'video-x-generic': 'video',
+    'utilities-terminal': 'terminal', 'user-trash': 'trash', 'camera-photo': 'camera',
+    'x-office-document': 'documents', 'text-x-generic': 'documents', 'package-x-generic': 'archive',
+    'drive-harddisk': 'disks', 'dialog-password': 'passwords', 'applications-games': 'gaming',
+    'network-wireless': 'network', 'network-wired': 'network', 'audio-volume-high': 'sound',
+    'preferences-system-windows': 'windows', 'system-users': 'users', 'bluetooth': 'bluetooth',
+    'preferences-desktop-theme': 'appearance', 'preferences-desktop': 'desktop',
+    'preferences-desktop-wallpaper': 'wallpaper', 'battery': 'power', 'preferences-desktop-privacy': 'privacy',
+    'security-high': 'security', 'input-keyboard': 'keyboard', 'input-mouse': 'pointer',
+    'preferences-desktop-accessibility': 'accessibility', 'preferences-desktop-locale': 'language',
+    'preferences-system-time': 'clock', 'printer': 'printers', 'computer': 'devices',
+    'system-software-update': 'updates', 'document-save': 'backup', 'video-display': 'desktop',
+    'folder-download': 'downloads', 'folder-music': 'music', 'folder-pictures': 'photos',
+    'folder-videos': 'video', 'folder-documents': 'documents', 'internet-mail': 'mail',
+    'applications-other': 'launcher', 'application-x-executable': 'launcher', 'folder-desktop': 'desktop',
+}
+
+
+def one_icon(name, fallback=None):
+    filename = asset('icons/' + CORE_ICONS.get(name, name) + '.png')
+    return QtGui.QIcon(str(filename)) if filename.is_file() else QtGui.QIcon.fromTheme(fallback or name)
 
 
 class GlassTitleBar(QtWidgets.QWidget):

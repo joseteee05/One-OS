@@ -53,6 +53,7 @@ jobs:
         run: |
           ONEOS_PREFLIGHT_OUT="$PWD/preflight/reference" xvfb-run -a -s '-screen 0 1672x941x24' dbus-run-session -- bash tests/session-preflight.sh
           ONEOS_PREFLIGHT_DARK=1 ONEOS_PREFLIGHT_OUT="$PWD/preflight/compact" xvfb-run -a -s '-screen 0 1280x720x24' dbus-run-session -- bash tests/session-preflight.sh
+          ONEOS_PREFLIGHT_LAYOUT=taskbar ONEOS_PREFLIGHT_DARK=1 ONEOS_PREFLIGHT_OUT="$PWD/preflight/taskbar" xvfb-run -a -s '-screen 0 1280x720x24' dbus-run-session -- bash tests/session-preflight.sh
 
       - name: Exercise the real APT package backend
         run: |

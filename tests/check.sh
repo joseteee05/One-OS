@@ -27,12 +27,15 @@ with tempfile.TemporaryDirectory() as td:
  assert 'Keywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n' in settings
  assert 'Categories=Settings;System;\n' in settings
  assert (root/'usr/share/icons/hicolor/scalable/apps/one-settings.svg').is_file()
+ assert (root/'usr/share/icons/hicolor/256x256/apps/oneos-settings.png').is_file()
+ assert 'Icon=oneos-settings\n' in settings
+ assert (root/'usr/share/sddm/themes/oneos-silver-glass/orbit.png').is_file()
  assert 'Name=One Files' in (app.parent/'one-files.desktop').read_text()
  assert 'Exec=dolphin %U' in (app.parent/'one-files.desktop').read_text()
  assert layout.read_text()=='// original'
  assert not layout.with_suffix('.js.upstream').exists()
  assert (root/'usr/share/oneos/layout.js').is_file()
- assert 'productLogo: "oneos-icon.svg"' in installer.read_text()
+ assert 'productLogo: "oneos-icon.png"' in installer.read_text()
  assert installer.with_name('stylesheet.qss').is_file()
  assert 'Name[es]=Instalar One OS\nExec=calamares-install-debian\n' in installer_entry.read_text()
  assert 'desktopFile: "oneos"' in dm.read_text()

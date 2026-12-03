@@ -28,6 +28,9 @@ copy(brand/'oneos-icon.svg','/usr/share/icons/hicolor/scalable/apps/oneos.svg')
 copy(brand/'oneos-icon.svg','/usr/share/oneos/oneos-icon.svg')
 for asset in ('silver-orbit.svg','silver-folder.svg','oneos-dark.svg'):
  copy(brand/asset,'/usr/share/oneos/'+asset)
+for icon in sorted((brand/'icons').glob('*.png')):
+ copy(icon, '/usr/share/oneos/icons/' + icon.name)
+ copy(icon, '/usr/share/icons/hicolor/256x256/apps/oneos-' + icon.name)
 # Preserve actual upstream app implementations, making independent branded launchers.
 apps=p('/usr/share/applications')
 for alias,name,candidates in [
@@ -65,13 +68,13 @@ for b in list(p('/etc/calamares/branding').glob('*/branding.desc'))+list(p('/usr
 installer = p('/etc/calamares/branding/debian/branding.desc')
 if installer.is_file():
  raw=installer.read_text()
- overrides={'windowSize':'970px,620px','productLogo':'"oneos-icon.svg"','productIcon':'"oneos-icon.svg"',
+ overrides={'windowSize':'970px,620px','productLogo':'"oneos-icon.png"','productIcon':'"oneos-icon.png"',
             'SidebarBackground':'"#e4e9f4"','SidebarText':'"#27304a"',
             'SidebarTextCurrent':'"#182440"','SidebarBackgroundCurrent':'"#ccd7f5"'}
  for key,value in overrides.items():
   raw=re.sub(rf'(?m)^([ \t]*{key}:)[^\n]*$',lambda m:f'{m[1]} {value}',raw)
  installer.write_text(raw)
- shutil.copyfile(brand/'oneos-icon.svg',installer.with_name('oneos-icon.svg'))
+ shutil.copyfile(brand/'icons/welcome.png',installer.with_name('oneos-icon.png'))
  stylesheet=installer.with_name('stylesheet.qss')
  previous=stylesheet.read_text() if stylesheet.is_file() else ''
  silver=(brand/'calamares-silver.qss').read_text()
@@ -96,7 +99,7 @@ copy(brand/'one-ui.py','/usr/local/bin/one-ui')
 for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_system.py','one_store.py','one_settings_pages.py','one_productivity.py'):
  copy(brand/module,'/usr/local/bin/'+module)
 p('/usr/local/bin/one-ui').chmod(0o755)
-for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','one-settings'),('about','About One OS','oneos'),('dashboard','One Dashboard','oneos'),('store','One Store','system-software-install'),('notes','One Notes','accessories-text-editor'),('calculator','One Calculator','accessories-calculator'),('monitor','One Monitor','utilities-system-monitor'),('calendar','One Calendar','office-calendar')]:
+for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','one-settings'),('about','About One OS','oneos'),('dashboard','One Dashboard','oneos'),('store','One Store','system-software-install'),('notes','One Notes','accessories-text-editor'),('calculator','One Calculator','accessories-calculator'),('monitor','One Monitor','utilities-system-monitor'),('calendar','One Calendar','office-calendar'),('tasks','One Tasks','view-task'),('clock','One Clock','clock'),('help','One Help','help-contents')]:
  metadata = {
   'settings': 'Name[es]=Ajustes\nGenericName=System Settings\nGenericName[es]=Configuración del sistema\nKeywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n',
   'about': 'Name[es]=Acerca de One OS\n',
@@ -106,7 +109,10 @@ for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One
  categories = {'settings': 'Settings;System;', 'store': 'System;PackageManager;', 'monitor': 'System;Monitor;', 'calendar': 'Office;Calendar;'}.get(mode, 'Utility;')
  put(f'/usr/share/applications/one-ui-{mode}.desktop',
      f'[Desktop Entry]\nType=Application\nName={label}\n{metadata}'
-     f'Exec=/usr/local/bin/one-ui {mode}\nIcon={icon}\nCategories={categories}\nTerminal=false\n')
+     f'Exec=/usr/local/bin/one-ui {mode}\nIcon=oneos-{mode if mode != "dashboard" else "welcome"}\nCategories={categories}\nTerminal=false\n')
+for name in ('INSTALL.md', 'CHANGELOG.md', 'docs/GETTING-STARTED.md'):
+ document = brand.parent / name
+ copy(document, '/usr/share/doc/oneos-native/' + document.name)
 copy(brand/'one-settings.svg','/usr/share/icons/hicolor/scalable/apps/one-settings.svg')
 copy(brand/'one-settings.svg','/usr/share/oneos/one-settings.svg')
 copy(brand/'SilverGlass/openbox-3/themerc','/usr/share/themes/SilverGlass/openbox-3/themerc')
@@ -120,7 +126,7 @@ put('/usr/share/xsessions/oneos.desktop','[Desktop Entry]\nName=One OS (Silver G
 for filename in ('Main.qml','metadata.desktop'):
  copy(brand/'sddm'/filename,'/usr/share/sddm/themes/oneos-silver-glass/'+filename)
 copy(brand/'oneos.svg','/usr/share/sddm/themes/oneos-silver-glass/wallpaper.svg')
-copy(brand/'silver-orbit.svg','/usr/share/sddm/themes/oneos-silver-glass/orbit.svg')
+copy(brand/'icons/welcome.png','/usr/share/sddm/themes/oneos-silver-glass/orbit.png')
 put('/etc/sddm.conf.d/99-oneos-session.conf','[General]\nInputMethod=\n\n[Autologin]\nSession=oneos.desktop\n[Users]\nRememberLastSession=true\n[Theme]\nCurrent=oneos-silver-glass\n')
 # Force the One OS session only after Live configuration has generated its login.
 # Installed systems keep normal password authentication and the KDE recovery choice.

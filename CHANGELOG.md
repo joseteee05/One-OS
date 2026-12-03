@@ -2,10 +2,10 @@
 
 ## One OS Native 1.0 Build 05
 
-- Silver Glass 2.0 renueva las paletas de Qt, los materiales de los paneles y la pantalla de inicio de sesión.
+- Silver Glass 2.0 incorpora un escritorio despejado, una barra superior con la ventana activa, un dock flotante y 56 iconos originales.
 - Ajustes incorpora 27 secciones con carga bajo demanda, búsqueda bilingüe, dispositivos de audio, perfiles de energía, Bluetooth, privacidad, seguridad y copias manuales.
 - One Store aporta un catálogo nativo para APT y Flatpak, gestión de fuentes, biblioteca e historial. El Dock ofrece acceso directo a la tienda y One Notes.
-- Se incorporan One Notes, One Calendar, One Calculator y One Monitor.
+- Se incorporan One Notes, Calendar, Calculator, Monitor, Tasks, Clock y Help.
 - El escritorio adapta el tamaño de decodificación del fondo al monitor. El modo ligero, la visibilidad de widgets y las animaciones del Dock se pueden configurar.
 - GitHub Actions verifica la ISO y su SHA-256 y genera capturas del escritorio. La publicación pública divide la imagen en tres partes para ajustarse al límite de GitHub.
 

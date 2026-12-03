@@ -10,7 +10,7 @@ Los scripts y assets originales de esta entrega pueden usarse, modificarse y dis
 
 Los binarios añadidos se descargan de los repositorios Debian 13 firmados. Los avisos de cada paquete están en su directorio de documentación dentro de la ISO. Inter se distribuye bajo la licencia SIL Open Font License 1.1. El catálogo de One Store consulta las fuentes configuradas por el usuario. El catálogo no empaqueta ni redistribuye los programas que muestra.
 
-La versión exacta de cada binario se registra en `PACKAGES.tsv`. Los paquetes fuente de Debian y sus versiones se pueden consultar en [Debian Sources](https://sources.debian.org/) y en el [archivo histórico de Debian](https://snapshot.debian.org/). Para relacionar un binario con su paquete fuente y versión en One OS.
+La versión exacta de cada binario se registra en `PACKAGES.tsv`. Los paquetes fuente de Debian y sus versiones se pueden consultar en [Debian Sources](https://sources.debian.org/) y en el [archivo histórico de Debian](https://snapshot.debian.org/). Este comando muestra la correspondencia entre binarios y versiones de sus fuentes en One OS.
 
 ```bash
 dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n'

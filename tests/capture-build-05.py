@@ -52,6 +52,9 @@ for key, window in (
     ('calendar', ui.ProductivityWindow('One Calendar', ui.Calendar(), (620, 510))),
     ('calculator', ui.ProductivityWindow('One Calculator', ui.Calculator(ui.calculation), (380, 390))),
     ('monitor', ui.ProductivityWindow('One Monitor', ui.Monitor(), (730, 560))),
+    ('clock', ui.ProductivityWindow('One Clock', ui.Clock(), (465, 484))),
+    ('tasks', ui.ProductivityWindow('One Tasks', ui.Tasks(), (600, 500))),
+    ('help', ui.ProductivityWindow('One Help', ui.Help(), (790, 605))),
 ):
     if key == 'search':
         window.query.setText('24 * 7')

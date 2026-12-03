@@ -4,10 +4,11 @@ Build 05 continúa desde el commit `50f0c46` de Beta 4. Se revisaron el prototip
 
 ## Cambios
 
-- Silver Glass 2.0 adopta plata, grafito y acentos suaves. Los paneles de Qt tienen material claro y oscuro. Picom mantiene desenfoque de fondo real en X11, con GLX cuando se detecta un renderizador GPU y XRender en software. Se conserva el modo ligero. El fondo se decodifica al tamaño de pantalla y se evita una segunda textura completa de desenfoque.
+- Silver Glass 2.0 adopta plata, grafito y acentos violeta. Los paneles de Qt tienen material claro y oscuro. Picom mantiene desenfoque de fondo real en X11, con GLX cuando se detecta un renderizador GPU y XRender en software. Se conserva el modo ligero. El fondo se decodifica al tamaño de pantalla y se evita una segunda textura completa de desenfoque.
+- El escritorio predeterminado combina una barra superior compacta con un dock flotante y un fondo original. Ajustes permite activar el modo de barra inferior y los widgets. El código del proyecto genera 56 iconos PNG con `scripts/make-icons.py`.
 - Ajustes abre en un resumen del equipo y muestra 27 secciones consultables por nombres y palabras clave en inglés y español. Las páginas cargan al abrirlas. Se añaden paneles de Bluetooth, almacenamiento, energía, audio, privacidad, seguridad y periféricos. Las acciones avanzadas enlazan con herramientas instaladas de Debian y KDE.
 - One Store consulta el índice APT y las fuentes Flatpak configuradas. El catálogo Debian se organiza en colecciones editoriales basadas en paquetes reales. La tienda usa PackageKit para APT y Flatpak para instalaciones de usuario. Muestra el progreso que publica el motor, errores e historial local. Habilitar Flathub requiere una acción explícita.
-- One Notes edita archivos UTF-8 con guardado atómico. One Calendar guarda eventos locales por fecha. One Calculator comparte el evaluador de operaciones de One Search. One Monitor lee recursos y procesos locales.
+- One Notes edita archivos UTF-8 con guardado atómico. One Calendar guarda eventos locales por fecha. One Calculator comparte el evaluador de operaciones de One Search. One Monitor lee recursos y procesos locales. One Tasks guarda tareas locales, One Clock ofrece zonas horarias, cronómetro y temporizador, y One Help abre la documentación dentro de la sesión.
 - Ajustes permite crear una copia manual en un archivo tar.gz nuevo fuera del árbol de origen. SDDM desactiva la aparición automática del teclado virtual para dejar visibles los campos de acceso.
 
 ## Dependencias y licencias

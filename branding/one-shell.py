@@ -11,7 +11,7 @@ from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
 from one_notifications import Notifications
 from one_system import apply_saved_keyboard, installer_command, kernel_arguments, launch_installer
-from silver_glass import (appearance, apply_palette, asset, dark_appearance, label,
+from silver_glass import (one_icon, appearance, apply_palette, asset, dark_appearance, label,
                           has_compositor, read_command, run_command, settings_text, wallpaper_path)
 
 Qt = C.Qt
@@ -39,7 +39,7 @@ def tool(text, action, icon=None, role='barButton'):
     button.setAccessibleName(text)
     button.setToolTip(text)
     if icon:
-        pixmap = G.QIcon.fromTheme(icon)
+        pixmap = one_icon(icon)
         if icon == 'oneos' and pixmap.isNull():
             pixmap = G.QIcon(str(asset('oneos-icon.svg')))
         button.setIcon(pixmap)
@@ -64,7 +64,7 @@ class DockTile(W.QToolButton):
 
     def set_tile_size(self, size):
         self.setFixedSize(size, size)
-        self.base_size = size * 3 // 5
+        self.base_size = size * 4 // 5
         self.render_icon(self.base_size)
 
     def animate(self, target):
@@ -78,7 +78,7 @@ class DockTile(W.QToolButton):
 
     def enterEvent(self, event):
         super().enterEvent(event)
-        self.animate(self.width() * 3 // 4)
+        self.animate(self.width() * 9 // 10)
 
     def leaveEvent(self, event):
         super().leaveEvent(event)
@@ -150,7 +150,7 @@ class Desktop(W.QWidget):
 
     def paintEvent(self, event):
         painter = G.QPainter(self)
-        painter.fillRect(self.rect(), G.QColor('#aebdb2'))
+        painter.fillRect(self.rect(), G.QColor('#b9b4c4'))
         painter.drawPixmap(self.rect(), self.wallpaper.image)
 
 
@@ -181,7 +181,7 @@ class GlassSurface(W.QWidget):
         painter.setRenderHint(G.QPainter.RenderHint.Antialiasing)
         painter.setClipPath(self.outline())
         if not self.composited and not self.reduce_transparency:
-            painter.fillRect(self.rect(), G.QColor('#aebdb2'))
+            painter.fillRect(self.rect(), G.QColor('#b9b4c4'))
             origin = self.mapToGlobal(C.QPoint()) - self.wallpaper.geometry.topLeft()
             soft = self.wallpaper.soft
             full = self.wallpaper.geometry
@@ -191,13 +191,13 @@ class GlassSurface(W.QWidget):
                 painter.setRenderHint(G.QPainter.RenderHint.SmoothPixmapTransform)
                 painter.drawPixmap(C.QRectF(self.rect()), soft, source)
         tint = G.QLinearGradient(0, 0, 0, self.height())
-        tint.setColorAt(0, G.QColor(31, 39, 34, 220) if self.dark else G.QColor(247, 250, 244, 208))
-        tint.setColorAt(1, G.QColor(28, 34, 30, 232) if self.dark else G.QColor(220, 231, 222, 186))
+        tint.setColorAt(0, G.QColor(33, 29, 42, 226) if self.dark else G.QColor(251, 248, 254, 221))
+        tint.setColorAt(1, G.QColor(27, 24, 35, 236) if self.dark else G.QColor(229, 223, 240, 211))
         if self.reduce_transparency:
-            painter.fillRect(self.rect(), G.QColor('#262d28' if self.dark else '#e7eee4'))
+            painter.fillRect(self.rect(), G.QColor('#292432' if self.dark else '#ece8f2'))
         else:
             painter.fillRect(self.rect(), tint)
-        painter.setPen(G.QColor('#65776a' if self.dark else '#f8faff'))
+        painter.setPen(G.QColor('#686075' if self.dark else '#f8faff'))
         painter.drawPath(self.outline(0.7))
 
 
@@ -419,6 +419,7 @@ class Shell:
         self.screen = None
         self.tasks = {}
         self.dock_entries = []
+        self.known_windows = {}
         self.window_query = None
         self.dock_timer = C.QTimer(app)
         self.dock_timer.setInterval(125)
@@ -431,10 +432,10 @@ class Shell:
         self.sync_appearance()
         self.set_screen(app.primaryScreen())
         app.primaryScreenChanged.connect(self.set_screen)
-        for window in self.windows:
-            window.show()
+        self.desktop.show()
+        self.top.show()
+        self.apply_layout()
         self.desktop.lower()
-        self.widgets.setVisible(self.preferences[7])
         if app.platformName() == 'xcb':
             apply_saved_keyboard(app)
             if os.environ.get('ONEOS_PREFLIGHT') != '1' and not self.settings.value('startup/welcomed', False, type=bool):
@@ -466,17 +467,21 @@ class Shell:
         menu.addAction(name).triggered.connect(action)
 
     def init_bar(self, live):
-        self.top = self.panel('One Shell Top Bar', 9)
+        self.top = self.panel('One Shell Taskbar', 14)
         row = W.QHBoxLayout(self.top)
         row.setContentsMargins(15, 2, 12, 2)
-        row.setSpacing(4)
+        row.setSpacing(5)
+        self.bar_row = row
         brand = W.QPushButton('One OS')
+        brand.setIcon(one_icon('welcome', 'oneos'))
+        brand.setIconSize(C.QSize(19, 19))
         brand.setObjectName('brand')
         menu = W.QMenu(brand)
         self.popup_item(menu, settings_text('Welcome to One OS', 'Bienvenida'), lambda: self.open_ui('welcome'))
         self.popup_item(menu, settings_text('About One OS', 'Acerca de One OS'), lambda: self.open_ui('about'))
         self.popup_item(menu, settings_text('Settings', 'Ajustes'), lambda: self.open_ui('settings'))
         self.popup_item(menu, 'One Store', lambda: self.open_ui('store'))
+        self.popup_item(menu, settings_text('Help', 'Ayuda'), lambda: self.open_ui('help'))
         if live and installer_command():
             self.popup_item(menu, settings_text('Install One OS', 'Instalar One OS'),
                             lambda: launch_installer(self.top))
@@ -491,29 +496,61 @@ class Shell:
                         lambda: self.confirm_power('poweroff', settings_text('Shut down', 'Apagar')))
         brand.setMenu(menu)
         row.addWidget(brand)
-        for name, action in (
-            (settings_text('Files', 'Archivos'), lambda: self.open_ui('files')),
-            (settings_text('Windows', 'Ventanas'), self.window_menu),
-            ('Apps', lambda: self.open_ui('launcher')),
+        self.active_application = label(role='activeApplication')
+        self.active_application.setMaximumWidth(190)
+        self.active_application.hide()
+        self.active_window = None
+        row.addWidget(self.active_application)
+        self.main_shortcuts = W.QWidget()
+        shortcuts = W.QHBoxLayout(self.main_shortcuts)
+        shortcuts.setContentsMargins(1, 0, 0, 0)
+        shortcuts.setSpacing(3)
+        for title, mode, icon in (
+            (settings_text('Apps', 'Aplicaciones'), 'launcher', 'view-grid'),
+            (settings_text('Files', 'Archivos'), 'files', 'system-file-manager'),
+            ('One Store', 'store', 'system-software-install'),
+            (settings_text('Settings', 'Ajustes'), 'settings', 'preferences-system'),
         ):
-            row.addWidget(tool(name, action))
-        row.addWidget(tool(settings_text('Settings', 'Ajustes'), lambda: self.open_ui('settings'),
-                           role='settingsShortcut'))
+            button = tool(title, lambda checked=False, mode=mode: self.open_ui(mode), icon, 'taskbarShortcut')
+            button.setText(title)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            shortcuts.addWidget(button)
+        row.addWidget(self.main_shortcuts)
+        self.search_shortcut = tool(settings_text('Search', 'Buscar'), lambda: self.open_ui('search'),
+                                    'system-search', 'taskbarSearch')
+        self.search_shortcut.setText(settings_text('Search', 'Buscar'))
+        self.search_shortcut.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        row.addWidget(self.search_shortcut)
+        self.task_group = W.QWidget()
+        self.task_row = W.QHBoxLayout(self.task_group)
+        self.task_row.setContentsMargins(0, 0, 0, 0)
+        self.task_row.setSpacing(4)
+        self.task_buttons = {}
+        row.addWidget(self.task_group)
         row.addStretch()
+        self.overview_shortcut = tool(settings_text('Windows', 'Ventanas'), self.window_menu,
+                                      'preferences-system-windows', 'taskbarShortcut')
+        self.overview_shortcut.setText(settings_text('Windows', 'Ventanas'))
+        self.overview_shortcut.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        row.addWidget(self.overview_shortcut)
         notify = tool('Notifications', lambda: self.notifications.show(self.screen.geometry()), 'notifications')
         self.notifications.button = notify
         row.addWidget(notify)
         for name, icon, action in (
-            (settings_text('Search', 'Buscar'), 'system-search', lambda: self.open_ui('search')),
             (settings_text('Switch light or dark appearance', 'Cambiar tema claro u oscuro'),
              'preferences-desktop-theme', self.toggle_theme),
         ):
             row.addWidget(tool(name, action, icon))
-        row.addWidget(tool(settings_text('Controls', 'Controles'), lambda: self.open_ui('controls'),
-                           role='settingsShortcut'))
+        controls = tool(settings_text('Controls', 'Controles'), lambda: self.open_ui('controls'), 'controls',
+                        'settingsShortcut')
+        controls.setText(settings_text('Controls', 'Controles'))
+        controls.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        row.addWidget(controls)
         self.battery = label(role='status')
         row.addWidget(self.battery)
-        self.bar_clock = label(role='status')
+        self.bar_clock = W.QToolButton(objectName='taskbarClock')
+        self.bar_clock.setToolTip(settings_text('Calendar', 'Calendario'))
+        self.bar_clock.clicked.connect(lambda: self.open_ui('calendar'))
         row.addWidget(self.bar_clock)
 
     def confirm_power(self, command, title):
@@ -532,15 +569,16 @@ class Shell:
     def init_dock(self):
         self.dock = self.panel('One Shell Dock', 19)
         self.dock_layout = W.QHBoxLayout(self.dock)
-        self.dock_layout.setContentsMargins(14, 8, 14, 3)
-        self.dock_layout.setSpacing(10)
+        self.dock_layout.setContentsMargins(11, 6, 11, 3)
+        self.dock_layout.setSpacing(7)
         entries = [
             ('launcher', 'One Launcher', 'view-grid', (sys.executable, UI, 'launcher')),
             ('files', 'One Files', 'system-file-manager', (sys.executable, UI, 'files')),
-            ('welcome', 'Welcome to One OS', 'oneos', (sys.executable, UI, 'welcome')),
-            ('settings', settings_text('Settings', 'Ajustes'), 'one-settings', (sys.executable, UI, 'settings')),
             ('store', 'One Store', 'system-software-install', (sys.executable, UI, 'store')),
+            ('settings', settings_text('Settings', 'Ajustes'), 'one-settings', (sys.executable, UI, 'settings')),
             ('notes', 'One Notes', 'accessories-text-editor', (sys.executable, UI, 'notes')),
+            ('calendar', 'One Calendar', 'office-calendar', (sys.executable, UI, 'calendar')),
+            ('monitor', 'One Monitor', 'utilities-system-monitor', (sys.executable, UI, 'monitor')),
         ]
         for key, name, icon, programs in (
             ('browser', 'Browser', 'internet-web-browser', ('firefox-esr', 'firefox', 'chromium')),
@@ -558,8 +596,10 @@ class Shell:
             cell.setSpacing(1)
             button = tool(name, lambda checked=False, key=key, cmd=command: self.launch(key, cmd),
                           icon, 'dockTile')
-            if key == 'settings':
-                button.setIcon(G.QIcon(str(asset('one-settings.svg'))))
+            button.setIcon(one_icon(key, icon))
+            button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            button.customContextMenuRequested.connect(
+                lambda point, tile=button, key=key, command=command: self.dock_menu(tile, point, key, command))
             cell.addWidget(button)
             indicator = label('●', 'status')
             indicator.setFixedHeight(9)
@@ -568,6 +608,19 @@ class Shell:
             cell.addWidget(indicator)
             self.dock_layout.addLayout(cell)
             self.dock_entries.append((key, button, indicator))
+
+    def dock_menu(self, tile, point, key, command):
+        menu = W.QMenu(tile)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.popup_item(menu, settings_text('Open or focus', 'Abrir o enfocar'), lambda: self.launch(key, command))
+        task = self.tasks.get(key)
+        wid = next((wid for wid, (pid, _) in self.known_windows.items() if task and pid == task.pid), None)
+        if wid is not None:
+            if shutil.which('xdotool'):
+                self.popup_item(menu, settings_text('Minimize window', 'Minimizar ventana'),
+                                lambda: start('xdotool', 'windowminimize', wid))
+            self.popup_item(menu, settings_text('Close window', 'Cerrar ventana'), lambda: start('wmctrl', '-ic', wid))
+        menu.popup(tile.mapToGlobal(point))
 
     def init_widgets(self):
         flags = (Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool |
@@ -613,15 +666,18 @@ class Shell:
         still = still or lightweight
         alignment = self.settings.value('dock/alignment', 'center', type=str)
         auto_hide = self.settings.value('dock/auto_hide', False, type=bool)
-        widgets_enabled = self.settings.value('desktop/widgets', True, type=bool)
+        layout = self.settings.value('desktop/layout', 'classic', type=str)
+        classic = layout == 'classic'
+        widgets_enabled = self.settings.value('desktop/widgets', False, type=bool)
         hover_enabled = self.settings.value('dock/hover_motion', True, type=bool)
-        preferences = dark, accent, wallpaper, opaque, still, alignment, auto_hide, widgets_enabled, hover_enabled
+        preferences = dark, accent, wallpaper, opaque, still, alignment, auto_hide, widgets_enabled, hover_enabled, classic
         if preferences == self.preferences:
             return
         previous = self.preferences
         self.preferences = preferences
         self.dark = dark
         self.dock_alignment = alignment
+        self.classic = classic
         original = os.environ.get('ONEOS_WALLPAPER')
         image = wallpaper_path(self.settings, dark)
         if original and not dark and not wallpaper:
@@ -631,15 +687,9 @@ class Shell:
         if self.screen:
             self.wallpaper.resize(self.screen.geometry(), opaque)
             self.desktop.update()
+            self.place_bar(self.screen.geometry())
             self.position_dock(self.screen.geometry())
-            self.widgets.setVisible(widgets_enabled)
-        if auto_hide:
-            if not self.dock_timer.isActive():
-                self.dock_timer.start()
-        else:
-            self.dock_timer.stop()
-            if self.top.isVisible():
-                self.dock.show()
+            self.apply_layout()
         if previous is None or previous[:2] != preferences[:2]:
             apply_palette(self.app, dark, accent)
         for glass in self.glass:
@@ -650,6 +700,19 @@ class Shell:
             button.reduce_motion = still or not hover_enabled
             if button.reduce_motion:
                 button.animate(button.base_size)
+
+    def apply_layout(self):
+        auto_hide = self.preferences[6]
+        self.widgets.setVisible(self.preferences[7])
+        self.dock.setVisible(self.classic and not auto_hide)
+        self.task_group.setVisible(not self.classic)
+        self.main_shortcuts.setVisible(not self.classic)
+        self.active_application.setVisible(self.classic and bool(self.active_application.text()))
+        self.top.setWindowTitle('One Shell Top Bar' if self.classic else 'One Shell Taskbar')
+        if self.classic and auto_hide:
+            self.dock_timer.start()
+        else:
+            self.dock_timer.stop()
 
     def toggle_theme(self):
         self.settings.setValue('appearance/mode', 'light' if self.dark else 'dark')
@@ -667,8 +730,8 @@ class Shell:
         self.wallpaper.resize(geometry, self.preferences[3])
         x, y, width, height = geometry.getRect()
         self.desktop.setGeometry(geometry)
-        self.top.setGeometry(x, y, width, 31)
-        size = min(54, max(32, (width - 100) // len(self.dock_entries) - 10))
+        self.place_bar(geometry)
+        size = min(56, max(32, (width - 100) // len(self.dock_entries) - 9))
         for _, button, _ in self.dock_entries:
             button.set_tile_size(size)
         self.dock.adjustSize()
@@ -683,6 +746,21 @@ class Shell:
         self.widgets.move(x + max(20, width // 48), y + max(45, height // 12))
         for window in self.windows:
             window.update()
+
+    def place_bar(self, geometry):
+        x, y, width, height = geometry.getRect()
+        if self.classic:
+            self.bar_row.setContentsMargins(8, 2, 9, 2)
+            self.top.setGeometry(x + 8, y + 5, width - 16, 35)
+        else:
+            inset = 13
+            bar_height = 55
+            self.bar_row.setContentsMargins(12, 7, 12, 7)
+            self.top.setGeometry(x + inset, y + height - bar_height - inset, width - 2 * inset, bar_height)
+        detailed = width >= 1050
+        style = Qt.ToolButtonStyle.ToolButtonTextBesideIcon if detailed else Qt.ToolButtonStyle.ToolButtonIconOnly
+        for shortcut in (*self.main_shortcuts.findChildren(W.QToolButton), self.overview_shortcut, self.search_shortcut):
+            shortcut.setToolButtonStyle(style)
 
     def position_dock(self, geometry):
         x, y, width, height = geometry.getRect()
@@ -708,7 +786,8 @@ class Shell:
         now = C.QDateTime.currentDateTime()
         locale = C.QLocale()
         date_pattern = settings_text('ddd, MMM d', 'ddd d MMM')
-        self.bar_clock.setText(locale.toString(now, date_pattern + '  HH:mm'))
+        self.bar_clock.setText(locale.toString(now, date_pattern + '  HH:mm') if self.classic
+                               else now.toString('HH:mm') + '\n' + locale.toString(now.date(), 'dd MMM'))
         self.date.setText(locale.toString(now.date(), date_pattern))
         self.clock_face.setText(now.toString('HH:mm'))
         batteries = []
@@ -754,14 +833,20 @@ class Shell:
             self.calendar_date = key
             self.calendar.update_days()
         self.tasks = {key: task for key, task in self.tasks.items() if task.poll() is None}
-        if self.tasks and self.window_query is None:
+        if self.window_query is None:
             self.window_query = read_command(self.app, ('wmctrl', '-lp'), self.update_indicators)
-        elif not self.tasks and self.window_query is None:
-            self.update_indicators('')
 
     def update_indicators(self, result):
         self.window_query = None
-        active_pids = {pid for pid, _ in self.parse_windows(result).values()}
+        windows = self.parse_windows(result)
+        self.known_windows = windows
+        if self.classic:
+            if self.active_window is None:
+                self.active_window = read_command(self.app, ('xprop', '-root', '_NET_ACTIVE_WINDOW'),
+                                                  self.update_active_application)
+        else:
+            self.update_tasks(windows)
+        active_pids = {pid for pid, _ in windows.values()}
         for key, _, indicator in self.dock_entries:
             task = self.tasks.get(key)
             active = task and task.pid in active_pids
@@ -769,6 +854,36 @@ class Shell:
             style = f'color: {color}; font-size: 8px;'
             if indicator.styleSheet() != style:
                 indicator.setStyleSheet(style)
+
+    def update_active_application(self, result):
+        self.active_window = None
+        identifier = result.rsplit(' ', 1)[-1]
+        title = ''
+        try:
+            normalized = f'{int(identifier, 16):#010x}'
+        except ValueError:
+            pass
+        else:
+            _, title = self.known_windows.get(normalized, (None, ''))
+        self.active_application.setVisible(bool(title) and self.classic)
+        self.active_application.setText(self.active_application.fontMetrics().elidedText(
+            title, Qt.TextElideMode.ElideRight, self.active_application.maximumWidth()))
+
+    def update_tasks(self, windows):
+        available = tuple(windows.items())
+        visible = dict(available[-3:]) if self.top.width() >= 1180 else dict(available[-1:])
+        for wid in tuple(self.task_buttons):
+            if wid not in visible:
+                self.task_buttons.pop(wid).deleteLater()
+        for wid, (_, title) in visible.items():
+            if wid not in self.task_buttons:
+                button = tool(title, lambda checked=False, wid=wid: start('wmctrl', '-ia', wid), role='runningTask')
+                self.task_row.addWidget(button)
+                self.task_buttons[wid] = button
+            button = self.task_buttons[wid]
+            button.setText(button.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight, 112))
+            button.setToolTip(title)
+            button.setAccessibleName(title)
 
     def open_ui(self, mode, *arguments):
         self.launch(mode, (sys.executable, UI, mode, *arguments))
@@ -842,7 +957,7 @@ class Shell:
 
     def fill_windows(self, windows, status, result):
         for wid, (_, title) in self.parse_windows(result).items():
-            item = W.QListWidgetItem(G.QIcon.fromTheme('preferences-system-windows'), title, windows)
+            item = W.QListWidgetItem(one_icon('windows'), title, windows)
             item.setData(Qt.ItemDataRole.UserRole, wid)
         if windows.count():
             windows.setCurrentRow(0)
@@ -874,8 +989,13 @@ class Shell:
                                             lambda _: start('wmctrl', '-ia', window)))
 
     def ready(self, live_check):
-        names = [window.windowTitle() for window in self.windows]
-        if not all(window.isVisible() for window in self.windows) or not output('wmctrl', '-m'):
+        expected = [self.desktop, self.top]
+        if self.classic and not self.preferences[6]:
+            expected.append(self.dock)
+        if self.preferences[7]:
+            expected.append(self.widgets)
+        names = [window.windowTitle() for window in expected]
+        if not all(window.isVisible() for window in expected) or not output('wmctrl', '-m'):
             return False
         if not all('IsViewable' in output('xwininfo', '-name', name) for name in names):
             return False

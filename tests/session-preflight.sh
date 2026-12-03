@@ -17,6 +17,7 @@ printf 'One OS graphical session fixture\n' > "$HOME/Documents/Readme.txt"
 {
  printf '[General]\ndark=%s\n' "$([[ "${ONEOS_PREFLIGHT_DARK:-0}" == 1 ]] && echo true || echo false)"
  printf '[files]\nrecent=%s/Documents/Readme.txt\n' "$HOME"
+ printf '[desktop]\nlayout=%s\nwidgets=%s\n' "${ONEOS_PREFLIGHT_LAYOUT:-classic}" "${ONEOS_PREFLIGHT_WIDGETS:-false}"
 } > "$XDG_CONFIG_HOME/iOne/One OS.conf"
 pid=''
 cleanup(){ if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; cp "$HOME/.local/state/oneos/session.log" "$OUT/session.log" 2>/dev/null || true; rm -rf "$HOME"; }
@@ -30,7 +31,12 @@ for i in $(seq 1 30); do
 done
 xwininfo -root -tree > "$OUT/window-tree.txt"
 result=0
-for window in 'One Shell Desktop' 'One Shell Top Bar' 'One Shell Dock' 'One Shell Widgets'; do
+chrome=('One Shell Desktop' 'One Shell Taskbar')
+if [[ "${ONEOS_PREFLIGHT_LAYOUT:-classic}" == classic ]]; then
+ chrome=('One Shell Desktop' 'One Shell Top Bar' 'One Shell Dock')
+ if [[ "${ONEOS_PREFLIGHT_WIDGETS:-false}" == true ]]; then chrome+=('One Shell Widgets'); fi
+fi
+for window in "${chrome[@]}"; do
  xwininfo -name "$window" >> "$OUT/window-tree.txt" || result=1
 done
 capture() {
@@ -86,13 +92,11 @@ fi
 
 wmctrl -s 1
 sleep .3
-for window in 'One Shell Top Bar' 'One Shell Dock' 'One Shell Widgets'; do
+for window in "${chrome[@]:1}"; do
  xwininfo -name "$window" | awk '/Map State: IsViewable/ { visible = 1 } END { exit !visible }'
 done
 wmctrl -s 0
 sleep .3
-dock_id=$(xdotool search --onlyvisible --name '^One Shell Dock$' | head -n 1)
-
 wait_for_window() {
  local name=$1
  for attempt in $(seq 1 50); do
@@ -105,14 +109,28 @@ wait_for_window() {
  return 1
 }
 
-for entry in '2:Welcome to One OS' '1:One Files' '0:One Launcher' '3:One Settings'; do
- index=${entry%%:*}
- name=${entry#*:}
- xdotool mousemove --window "$dock_id" "$((41 + 64 * index))" 34
- sleep .2
- xdotool click 1
- wait_for_window "$name"
-done
+if [[ "${ONEOS_PREFLIGHT_LAYOUT:-classic}" == classic ]]; then
+ dock_id=$(xdotool search --onlyvisible --name '^One Shell Dock$' | head -n 1)
+ for entry in '2:One Store' '1:One Files' '0:One Launcher' '3:One Settings'; do
+  index=${entry%%:*}
+  name=${entry#*:}
+  xdotool mousemove --window "$dock_id" "$((39 + 63 * index))" 34
+  sleep .2
+  xdotool click 1
+  wait_for_window "$name"
+ done
+ wmctrl -c 'One Store'
+else
+ bar=$(xdotool search --onlyvisible --name '^One Shell Taskbar$' | head -n 1)
+ read -r frame_x frame_y < <(xwininfo -id "$bar" | awk '/Absolute upper-left X:/{x=$4}/Absolute upper-left Y:/{print x,$4}')
+ [[ "$frame_x" == 13 && "$frame_y" -gt 550 ]]
+ for entry in '132:One Launcher' '198:One Files' '410:One Settings'; do
+  xdotool mousemove --window "$bar" "${entry%%:*}" 28 click 1
+  wait_for_window "${entry#*:}"
+ done
+fi
+/usr/bin/python3 branding/one-ui.py welcome &
+wait_for_window 'Welcome to One OS'
 settings_id=$(xdotool search --onlyvisible --name '^One Settings$' | head -n 1)
 xdotool windowactivate --sync "$settings_id"
 sleep .3
@@ -143,7 +161,7 @@ if xwininfo -id "$welcome_id" >/dev/null 2>&1; then
  echo 'FAIL: Alt+F4 did not close the native window' >&2
  exit 1
 fi
-echo 'PASS: One Shell rendered in X11 and opened Settings, Welcome, Files and Launcher from the Dock.'
+echo 'PASS: One Shell rendered in X11 and opened Settings, Welcome, Files and Launcher.'
 
 if [[ "${ONEOS_PREFLIGHT_DARK:-0}" != 1 ]]; then
  /usr/bin/python3 tests/capture-build-05.py "$OUT/views"

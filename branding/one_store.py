@@ -8,7 +8,7 @@ import shutil
 from gi.repository import Gio, GLib
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 
-from silver_glass import label, run_command, settings_text as tr
+from silver_glass import label, one_icon, run_command, settings_text as tr
 
 
 COLLECTIONS = {
@@ -19,6 +19,33 @@ COLLECTIONS = {
     ('Development', 'Desarrollo'): ('geany', 'git-cola', 'meld'),
     ('Learning & games', 'Educación y juegos'): ('stellarium', 'gcompris-qt', '0ad', 'lutris'),
     ('Utilities', 'Herramientas'): ('filelight', 'kdeconnect', 'gparted'),
+}
+APP_TITLES = {
+    'libreoffice': ('LibreOffice', 'x-office-document'),
+    'thunderbird': ('Thunderbird', 'internet-mail'),
+    'keepassxc': ('KeePassXC', 'dialog-password'),
+    'firefox-esr': ('Firefox ESR', 'internet-web-browser'),
+    'chromium': ('Chromium', 'internet-web-browser'),
+    'telegram-desktop': ('Telegram Desktop', 'internet-chat'),
+    'gimp': ('GIMP', 'applications-graphics'),
+    'krita': ('Krita', 'applications-graphics'),
+    'inkscape': ('Inkscape', 'applications-graphics'),
+    'blender': ('Blender', 'applications-graphics'),
+    'vlc': ('VLC', 'multimedia-player'),
+    'audacity': ('Audacity', 'audio-x-generic'),
+    'obs-studio': ('OBS Studio', 'video-display'),
+    'kdenlive': ('Kdenlive', 'video-x-generic'),
+    'handbrake': ('HandBrake', 'video-x-generic'),
+    'geany': ('Geany', 'applications-development'),
+    'git-cola': ('Git Cola', 'applications-development'),
+    'meld': ('Meld', 'applications-development'),
+    'stellarium': ('Stellarium', 'applications-science'),
+    'gcompris-qt': ('GCompris', 'applications-education'),
+    '0ad': ('0 A.D.', 'applications-games'),
+    'lutris': ('Lutris', 'applications-games'),
+    'filelight': ('Filelight', 'drive-harddisk'),
+    'kdeconnect': ('KDE Connect', 'phone'),
+    'gparted': ('GParted', 'drive-harddisk'),
 }
 APT_ID = re.compile(r'[a-z0-9][a-z0-9+.-]+(?::[a-z0-9-]+)?')
 FLATPAK_ID = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]*\.[A-Za-z0-9_-]+')
@@ -67,9 +94,9 @@ class Store(W.QWidget):
         hero = W.QFrame(objectName='featureSurface')
         header = W.QVBoxLayout(hero)
         header.setContentsMargins(20, 14, 20, 14)
-        header.addWidget(label('One Store', 'heading'))
-        intro = tr('Explore software from Debian and your Flatpak remotes.',
-                   'Explora software de Debian y tus fuentes Flatpak.')
+        header.addWidget(label(tr('Explore applications', 'Explora aplicaciones'), 'heading'))
+        intro = tr('Software for One OS from Debian and Flatpak.',
+                   'Software para One OS desde Debian y Flatpak.')
         header.addWidget(label(intro, 'sub'))
         layout.addWidget(hero)
 
@@ -98,7 +125,8 @@ class Store(W.QWidget):
         split = W.QSplitter()
         self.results = W.QListWidget()
         self.results.setAccessibleName(tr('Applications', 'Aplicaciones'))
-        self.results.setMinimumWidth(214)
+        self.results.setMinimumWidth(238)
+        self.results.setIconSize(C.QSize(33, 33))
         split.addWidget(self.results)
         self.detail = W.QTextBrowser()
         self.detail.setOpenExternalLinks(False)
@@ -209,9 +237,10 @@ class Store(W.QWidget):
                 if not valid.fullmatch(package) or (package, origin) in seen:
                     continue
                 seen.add((package, origin))
-                icon = G.QIcon.fromTheme(package, G.QIcon.fromTheme('application-x-executable'))
+                title, fallback = APP_TITLES.get(package, (name, 'application-x-executable'))
+                icon = G.QIcon.fromTheme(package, one_icon(fallback))
                 remote = origin.split(maxsplit=1)[0] if origin.strip() else ''
-                row = W.QListWidgetItem(icon, name + (f'   ·   {remote}' if remote else ''))
+                row = W.QListWidgetItem(icon, title + (f'   ·   {remote}' if remote else ''))
                 row.setToolTip(package)
                 row.setData(C.Qt.ItemDataRole.UserRole, (source, package, origin))
                 self.results.addItem(row)
@@ -241,7 +270,6 @@ class Store(W.QWidget):
                     return
                 record = next(deb_records(output), {}) if success else {}
                 overview = [
-                    record.get('Description', record.get('Description-en', '')),
                     tr('Source   Debian / configured APT repositories', 'Fuente   Debian / repositorios APT configurados'),
                     tr('Version   ', 'Versión   ') + record.get('Version', '—'),
                     tr('Maintainer   ', 'Responsable   ') + record.get('Maintainer', '—'),
@@ -249,8 +277,9 @@ class Store(W.QWidget):
                     tr('Installed size   ', 'Tamaño instalado   ') + size_label(record.get('Installed-Size'), 1024),
                     tr('Architecture   ', 'Arquitectura   ') + record.get('Architecture', '—'),
                     record.get('Homepage', ''),
+                    record.get('Description', record.get('Description-en', '')),
                 ]
-                self.describe(package, *overview)
+                self.describe(APP_TITLES.get(package, (package,))[0], *overview)
 
                 def installed(status, present):
                     if revision != self.detail_revision:

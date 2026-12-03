@@ -83,7 +83,7 @@ chroot "$TMP/rootfs" /bin/sh -c 'command -v calamares-install-debian && command 
 chroot "$TMP/rootfs" /usr/bin/python3 -c 'from PyQt6 import QtWidgets; from gi.repository import Gio'
 chroot "$TMP/rootfs" /usr/bin/python3 -m py_compile /usr/local/bin/one-ui
 # Smoke test the actual Qt windows offscreen, not just Python syntax.
-for mode in welcome files launcher search controls settings about dashboard store notes calculator monitor calendar; do
+for mode in welcome files launcher search controls settings about dashboard store notes calculator monitor calendar tasks clock help; do
   chroot "$TMP/rootfs" /usr/bin/env QT_QPA_PLATFORM=offscreen ONEOS_SMOKE_TEST=1 /usr/bin/python3 /usr/local/bin/one-ui "$mode"
 done
 chroot "$TMP/rootfs" /usr/bin/python3 -m py_compile /usr/local/bin/one-shell
