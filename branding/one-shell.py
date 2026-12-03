@@ -422,6 +422,7 @@ class Shell:
         self.tasks = {}
         self.dock_commands = {}
         self.window_classes = {}
+        self.window_connection = None
         self.focus_maximized = False
         self.power_state = None
         self.visible_outputs = set()
@@ -448,6 +449,12 @@ class Shell:
         self.apply_layout()
         self.desktop.lower()
         if app.platformName() == 'xcb':
+            try:
+                from Xlib import display, error
+                self.window_connection = display.Display()
+                self.window_error = error.XError
+            except (ImportError, OSError):
+                pass
             apply_saved_keyboard(app)
             C.QTimer.singleShot(800, self.restore_display_profiles)
             saved_names = self.settings.value('desktop/names', [], type=list)
@@ -653,9 +660,10 @@ class Shell:
         aliases = {'store': ('discover',), 'browser': ('firefox', 'chromium'), 'photos': ('gwenview',),
                    'music': ('elisa', 'vlc'), 'terminal': ('konsole', 'xterm'), 'trash': ('dolphin',)}
         app = self.tasks.get(key)
-        preferred = key.removesuffix('.desktop').lower()
+        preferred = key.removesuffix('.desktop').lower().split('.')[-1]
         return [(wid, title) for wid, (pid, title) in self.known_windows.items()
-                if (app and pid == app.pid) or preferred == self.window_classes.get(wid, '').split('.')[-1]
+                if (app and pid == app.pid) or preferred in
+                {name.split('.')[-1] for name in self.window_classes.get(wid, '').split('|')}
                 or any(name in self.window_classes.get(wid, '') for name in aliases.get(key, ()))]
 
     def dock_menu(self, tile, point, key, command):
@@ -1013,13 +1021,20 @@ class Shell:
             self.calendar.update_days()
         self.tasks = {key: task for key, task in self.tasks.items() if task.poll() is None}
         if self.window_query is None:
-            self.window_query = read_command(self.app, ('wmctrl', '-lpx'), self.update_indicators)
+            self.window_query = read_command(self.app, ('wmctrl', '-lp'), self.update_indicators)
 
     def update_indicators(self, result):
         self.window_query = None
-        rows = [line.split(None, 5) for line in result.splitlines()]
-        self.window_classes = {row[0]: row[3].lower() for row in rows if len(row) == 6}
-        windows = self.parse_windows('\n'.join(' '.join((*row[:3], *row[4:])) for row in rows if len(row) == 6))
+        windows = self.parse_windows(result)
+        self.window_classes = {wid: name for wid, name in self.window_classes.items() if wid in windows}
+        if self.window_connection:
+            for wid in windows.keys() - self.window_classes.keys():
+                try:
+                    client = self.window_connection.create_resource_object('window', int(wid, 16))
+                    names = client.get_wm_class() or ()
+                    self.window_classes[wid] = '|'.join(name.casefold() for name in names)
+                except (self.window_error, ValueError):
+                    continue
         self.known_windows = windows
         if self.classic:
             if self.active_window is None:
@@ -1208,7 +1223,7 @@ class Shell:
             result = '\n'.join(line for line in result.splitlines() if
                                len(line.split(None, 2)) == 3 and line.split(None, 2)[1] in (desktop, '-1'))
         for wid, (_, title) in self.parse_windows(result).items():
-            name = self.window_classes.get(wid, '').split('.')[-1]
+            name = self.window_classes.get(wid, '').split('|')[0]
             icon = G.QIcon.fromTheme(name)
             item = W.QListWidgetItem(icon if not icon.isNull() else one_icon('windows'), title, windows)
             item.setData(Qt.ItemDataRole.UserRole, wid)
