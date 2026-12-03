@@ -272,9 +272,9 @@ def backup_options(backup, read_only=False):
 
 
 def run_guest_fixture(vm, script):
-    vm.text('sudo mkdir -p /mnt/oneos-qa && sudo mount -o ro /dev/sr0 /mnt/oneos-qa')
-    vm.key('ret')
-    vm.text(f'sudo bash /mnt/oneos-qa/{script}')
+    # Queue one shell command so input cannot be lost while the mount finishes.
+    vm.text('sudo mkdir -p /mnt/oneos-qa && sudo mount -o ro /dev/sr0 /mnt/oneos-qa '
+            f'&& sudo bash /mnt/oneos-qa/{script}')
     vm.key('ret')
 
 
@@ -298,6 +298,7 @@ def boot_installed(directory, disk, update=None, firmware=()):
             open_maintenance_terminal(vm, '14-maintenance')
             vm.text('xset s off && xset -dpms')
             vm.key('ret')
+            time.sleep(1)
             run_guest_fixture(vm, 'installed-maintenance.sh')
             vm.wait_report(report, 'one os update verified', timeout=1140, stage='16-update-and-recovery-verified')
             print('PASS: Rejected a modified update, installed the signed update and restored a verified backup.', flush=True)
