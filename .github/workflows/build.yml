@@ -113,6 +113,29 @@ jobs:
       - name: Verify generated ISO hash
         run: cd dist && sha256sum --check SHA256SUMS.txt
 
+      - name: Encrypt the ISO for its recipient
+        if: inputs.browser_url
+        env:
+          ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
+          ISO_RECIPIENT: ${{ inputs.iso_recipient }}
+        run: |
+          encrypted="$RUNNER_TEMP/oneos-iso"
+          mkdir -p "$encrypted"
+          age --encrypt --recipient "$ISO_RECIPIENT" --output "$encrypted/$ONEOS_ARTIFACT.iso.age" "dist/$ONEOS_ARTIFACT.iso"
+          cp dist/{SHA256SUMS.txt,BUILD-REPORT.txt,PACKAGES.tsv} "$encrypted/"
+          cd "$encrypted"
+          sha256sum "$ONEOS_ARTIFACT.iso.age" > ENCRYPTED-SHA256SUMS.txt
+
+      - name: Upload encrypted One Browser ISO
+        if: inputs.browser_url
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.release.outputs.artifact }}-cifrada
+          path: ${{ runner.temp }}/oneos-iso/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
       - name: Test live graphical session
         id: live
         run: sudo bash tests/boot-smoke.sh "dist/${{ steps.release.outputs.artifact }}.iso"
@@ -209,29 +232,6 @@ jobs:
           name: OneOS-firmware-and-installation
           path: evidence/
           if-no-files-found: ignore
-
-      - name: Encrypt the verified ISO for its recipient
-        if: inputs.browser_url
-        env:
-          ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
-          ISO_RECIPIENT: ${{ inputs.iso_recipient }}
-        run: |
-          encrypted="$RUNNER_TEMP/oneos-iso"
-          mkdir -p "$encrypted"
-          age --encrypt --recipient "$ISO_RECIPIENT" --output "$encrypted/$ONEOS_ARTIFACT.iso.age" "dist/$ONEOS_ARTIFACT.iso"
-          cp dist/{SHA256SUMS.txt,BUILD-REPORT.txt,PACKAGES.tsv} "$encrypted/"
-          cd "$encrypted"
-          sha256sum "$ONEOS_ARTIFACT.iso.age" > ENCRYPTED-SHA256SUMS.txt
-
-      - name: Upload encrypted One Browser ISO
-        if: inputs.browser_url
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.release.outputs.artifact }}-cifrada
-          path: ${{ runner.temp }}/oneos-iso/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
 
   upgrade:
     if: >-

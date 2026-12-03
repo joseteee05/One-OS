@@ -278,8 +278,16 @@ def run_guest_fixture(vm, script):
     vm.key('ret')
 
 
-def verify_browser(vm, stage):
-    vm.key('meta_l', 'ret')
+def verify_browser(vm, stage, *, live=False):
+    if live:
+        vm.click_text(r'^Explore the desktop$', stage + '-welcome')
+        vm.click_text(r'\bSearch\b', stage + '-search-button')
+        vm.wait_text([r'^One Search$|Search applications, files'], timeout=25, stage=stage + '-search')
+        vm.text('Konsole')
+        vm.wait_text([r'Application.*Konsole'], timeout=20, stage=stage + '-terminal-result')
+        vm.key('ret')
+    else:
+        vm.key('meta_l', 'ret')
     vm.wait_text([r'\bKonsole\b'], timeout=35, stage=stage + '-terminal')
     vm.text('mkdir -p /tmp/oneos-browser-qa && echo egap noitacifirev resworB enO | rev > /tmp/oneos-browser-qa/index.html '
             '&& python3 -m http.server 18743 --bind 127.0.0.1 --directory /tmp/oneos-browser-qa '
@@ -360,7 +368,7 @@ def firmware_boot(iso, directory, disk, browser=False):
                 vm.key('ret')
                 vm.wait_text([desktop], timeout=180, stage=stage)
             if browser and name == 'UEFI':
-                verify_browser(vm, 'live-one-browser')
+                verify_browser(vm, 'live-one-browser', live=True)
             vm.command('quit')
         print(f'PASS: {name} booted the Live desktop through the ISO bootloader.', flush=True)
 
