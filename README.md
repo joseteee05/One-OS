@@ -4,7 +4,7 @@ Séptima de las ocho compilaciones beta de One OS 1.0. **One Shell** es un escri
 
 ## Descargar y probar
 
-La [publicación de Build 07](https://github.com/joseteee05/One-OS/releases/tag/v1.0-b07) ofrece la ISO en tres partes con suma SHA-256. La [guía de descarga](docs/BUILD-07-DOWNLOAD.md) explica cómo unirlas en Windows, Linux y macOS. La [guía de instalación](INSTALL.md) explica cómo probar la imagen en una máquina virtual con un disco descartable.
+Descarga el ZIP de Build 07 desde GitHub Actions con tu cuenta de GitHub. Contiene la ISO completa y su suma SHA-256. [Guía de descarga](docs/BUILD-07-DOWNLOAD.md) · [Guía de instalación](INSTALL.md)
 
 ## Qué cambia
 

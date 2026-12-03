@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
-      contents: write
+      contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v4
@@ -29,7 +29,6 @@ jobs:
         run: |
           source branding/oneos-release
           echo "artifact=OneOS-$ONEOS_VERSION-${ONEOS_ARTIFACT_TAG:-$ONEOS_CHANNEL$ONEOS_BUILD}-x86_64" >> "$GITHUB_OUTPUT"
-          echo "tag=${ONEOS_RELEASE_TAG:-}" >> "$GITHUB_OUTPUT"
 
       - name: Free disk space
         run: |
@@ -171,37 +170,3 @@ jobs:
           name: OneOS-firmware-and-installation
           path: evidence/
           if-no-files-found: ignore
-
-      - name: Publish the public Build 07 download
-        if: success() && github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-7'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
-          TAG: ${{ steps.release.outputs.tag }}
-        run: |
-          test -n "$TAG"
-          if gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -Fxq false; then
-            echo 'Build 07 already has a published release.'
-            exit 0
-          fi
-          parts_dir="$RUNNER_TEMP/oneos-release"
-          mkdir -p "$parts_dir"
-          split -b 1500M -d -a 2 "dist/$ONEOS_ARTIFACT.iso" "$parts_dir/$ONEOS_ARTIFACT.iso.part"
-          mapfile -t parts < <(compgen -G "$parts_dir/$ONEOS_ARTIFACT.iso.part*" | sort)
-          test "${#parts[@]}" -eq 3
-          cat "${parts[@]}" | sha256sum | awk '{print $1}' | diff - <(cut -d' ' -f1 dist/SHA256SUMS.txt)
-          python3 scripts/release-downloads.py "$GITHUB_REPOSITORY" "$TAG" dist/SHA256SUMS.txt "${parts[@]}" > "$parts_dir/download.json"
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title 'One OS Native 1.0 Build 07' \
-              --notes-file docs/BUILD-07-DOWNLOAD.md --draft --prerelease
-          fi
-          display="$RUNNER_TEMP/oneos-gallery"
-          mkdir -p "$display/preflight" "$display/qemu"
-          find preflight -name '*.png' -exec cp --parents '{}' "$display" \;
-          cp evidence/*.png "$display/qemu/"
-          /usr/bin/python3 -c "from PIL import Image; Image.open('dist/live-desktop.ppm').save('$display/qemu/iso-live-calamares.png')"
-          (cd "$display" && zip -q -r "$RUNNER_TEMP/OneOS-B07-Capturas.zip" .)
-          (cd branding && zip -q -r "$RUNNER_TEMP/OneOS-B07-Iconos.zip" icons)
-          gh release upload "$TAG" "${parts[@]}" "$parts_dir/download.json" dist/SHA256SUMS.txt dist/BUILD-REPORT.txt dist/PACKAGES.tsv dist/APT-SOURCES.txt dist/oneos-desktop_*_all.deb dist/oneos-desktop_*_all.deb.sigstore.json \
-            "$RUNNER_TEMP/OneOS-B07-Capturas.zip" "$RUNNER_TEMP/OneOS-B07-Iconos.zip" --clobber
-          gh release edit "$TAG" --draft=false
