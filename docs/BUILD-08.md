@@ -38,14 +38,4 @@ La galería renderiza los SVG con Qt y conserva originales editables. La opción
 
 Tres ejecuciones alternas por versión en el mismo X11 virtual a 1280 × 720, con XRender. La medida empieza al lanzar One Shell y termina al declarar su sesión lista. No incluye el arranque del kernel ni mide la autonomía. El escritorio y sus aplicaciones principales también se abrieron en X11 a 1920 × 1080, 2560 × 1440 y 3840 × 2160.
 
-## Validación física
-
-Prueba los pasos primero en modo Live y repítelos después de la instalación. Anota el modelo, la conexión utilizada y qué ocurre.
-
-1. Conecta el Wi-Fi, abre una web y confirma la reconexión después de suspender y reanudar.
-2. Empareja un periférico Bluetooth y prueba la salida y el micrófono si es un auricular.
-3. Prueba las teclas de brillo y sonido, el panel táctil, la cámara, la salida de vídeo y un dispositivo USB.
-4. Comprueba el cierre de tapa con corriente y con batería. Guarda el trabajo antes de cada prueba.
-5. Si un dispositivo falla, guarda el informe de **Ajustes → Dispositivos**. Comprueba el modelo de hardware, la versión y los pasos que reproducen el problema.
-
-[Instalación](../INSTALL.md) · [Recuperación](../RECOVERY.md) · [Auditoría de partida](BUILD-08-AUDIT.md)
+[Instalación](../INSTALL.md) · [Pruebas en portátiles](BUILD-08-HARDWARE.md) · [Recuperación](../RECOVERY.md) · [Auditoría de partida](BUILD-08-AUDIT.md)
