@@ -70,22 +70,6 @@ jobs:
       - name: Build One OS ISO
         run: sudo env ONEOS_JOBS=4 bash build.sh
 
-      - uses: sigstore/cosign-installer@v3
-        if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-7'
-        with:
-          cosign-release: 'v2.5.0'
-
-      - name: Sign and check the Build 07 update package
-        if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-7'
-        run: |
-          packages=(dist/oneos-desktop_*_all.deb)
-          test "${#packages[@]}" -eq 1
-          package="${packages[0]}"
-          cosign sign-blob --yes --bundle "$package.sigstore.json" "$package"
-          cosign verify-blob --bundle "$package.sigstore.json" \
-            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$package"
-
       - name: Verify generated ISO hash
         run: cd dist && sha256sum --check SHA256SUMS.txt
 
@@ -118,10 +102,35 @@ jobs:
             dist/APT-SOURCES.txt
             dist/boot-layout.txt
             dist/oneos-desktop_*_all.deb
-            dist/oneos-desktop_*_all.deb.sigstore.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+      - uses: sigstore/cosign-installer@v3
+        if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-7'
+        with:
+          cosign-release: 'v2.5.0'
+
+      - name: Sign and check the Build 07 update package
+        if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-7'
+        run: |
+          packages=(dist/oneos-desktop_*_all.deb)
+          test "${#packages[@]}" -eq 1
+          package="${packages[0]}"
+          bundle="$RUNNER_TEMP/${package##*/}.sigstore.json"
+          cosign sign-blob --yes --bundle "$bundle" "$package"
+          cosign verify-blob --bundle "$bundle" \
+            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$package"
+          sudo install -m 644 "$bundle" "$package.sigstore.json"
+
+      - name: Retain the verified update signature
+        if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-7'
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-update-signature
+          path: dist/oneos-desktop_*_all.deb.sigstore.json
+          if-no-files-found: error
 
       - name: Show ISO download instructions
         env:
