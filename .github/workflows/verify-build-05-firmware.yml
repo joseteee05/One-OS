@@ -1,0 +1,44 @@
+name: Verify Build 05 firmware boot
+on:
+  push:
+    branches: [validation/b05-boot]
+    paths:
+      - '.github/workflows/verify-build-05-firmware.yml'
+      - 'tests/verify-firmware.py'
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  firmware:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [bios, uefi]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install QEMU and OCR tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf tesseract-ocr python3-pil
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-1.0-B05-x86_64
+          path: image
+          run-id: 47001039178
+          github-token: ${{ github.token }}
+      - name: Verify the ISO and select its Live boot entry
+        env:
+          FIRMWARE: ${{ matrix.mode }}
+        run: |
+          (cd image && sha256sum --check SHA256SUMS.txt)
+          sudo /usr/bin/python3 tests/verify-firmware.py image/OneOS-1.0-B05-x86_64.iso "$FIRMWARE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OneOS-B05-${{ matrix.mode }}-evidence
+          path: evidence/
+          if-no-files-found: ignore
