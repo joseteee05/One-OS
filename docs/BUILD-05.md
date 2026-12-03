@@ -28,18 +28,18 @@ El ZIP de la ISO incluye `PACKAGES.tsv`, con paquete, versión y arquitectura de
 
 ## Validación
 
-GitHub Actions construye la ISO, comprueba SHA-256, abre la sesión Live, ejecuta pruebas automáticas de escritorio y guarda capturas aparte. El informe de resultados se actualiza con el estado de la ejecución. Las capturas de prevalidación corresponden al código de la compilación ejecutándose en X11 virtual. El instalador y el inicio desde ISO o desde disco se verifican por separado con QEMU.
+GitHub Actions construye la ISO, comprueba SHA-256, abre la sesión Live, ejecuta pruebas automáticas de escritorio y guarda capturas aparte. La ejecución de la revisión visual es [Build One OS ISO #29](https://github.com/joseteee05/One-OS/actions/runs/47001039178). Las capturas de prevalidación corresponden al código de la compilación ejecutándose en X11 virtual. El instalador y el inicio desde ISO o desde disco se verifican por separado con QEMU.
 
 ## Rendimiento
 
-Cinco arranques por versión alternados en la misma máquina, con Xvfb, Openbox y Picom XRender a 1672 × 941. El tiempo se mide desde el inicio del script de sesión hasta el marcador de escritorio listo. La memoria residente corresponde al proceso One Shell tres segundos después.
+Cinco arranques por versión alternados en la misma máquina con sus configuraciones de escritorio predeterminadas, con Xvfb, Openbox y Picom XRender a 1672 × 941. El tiempo se mide desde el inicio del script de sesión hasta el marcador de escritorio listo. La memoria residente corresponde al proceso One Shell tres segundos después.
 
 | Versión | Tiempo mediano | Memoria residente mediana |
 | --- | ---: | ---: |
-| Beta 4 | 2,19 s | 113,5 MiB |
-| Build 05 | 1,97 s | 72,6 MiB |
+| Beta 4 | 2,16 s | 113,5 MiB |
+| Build 05 revisada | 1,96 s | 76,2 MiB |
 
-En esta prueba el marcador se alcanzó un 10 % antes y One Shell usó un 36 % menos memoria residente. Los datos excluyen Linux, Xorg, Picom y las aplicaciones. No se midieron los FPS ni el tiempo de arranque desde un SSD físico. La prueba se puede repetir con `tests/benchmark-shell.sh`.
+En esta prueba el marcador se alcanzó un 9 % antes y One Shell usó un 33 % menos memoria residente. Los datos excluyen Linux, Xorg, Picom y las aplicaciones. No se midieron los FPS ni el tiempo de arranque desde un SSD físico. La prueba se puede repetir con `tests/benchmark-shell.sh`.
 
 ## Alcance y limitaciones
 
