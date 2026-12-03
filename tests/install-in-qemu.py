@@ -94,11 +94,11 @@ class Qemu:
         self.command('input-send-event', events=[release])
         time.sleep(0.15)
 
-    def screen_text(self):
+    def screen_text(self, *, raw=False):
         self.command('screendump', filename=str(self.image))
         with Image.open(self.image) as screen:
             self.size = screen.size
-            bitmap = ImageOps.autocontrast(screen.convert('L').resize((screen.width * 2, screen.height * 2)))
+            bitmap = screen if raw else ImageOps.autocontrast(screen.convert('L').resize((screen.width * 2, screen.height * 2)))
             bitmap.save(self.image.with_suffix('.png'))
         table = run('tesseract', str(self.image.with_suffix('.png')), 'stdout', '--psm', '11', 'tsv').decode()
         lines = {}
@@ -109,12 +109,12 @@ class Qemu:
             lines.setdefault(key, []).append(row)
         return list(lines.values())
 
-    def wait_text(self, patterns, timeout=100, *, stage):
+    def wait_text(self, patterns, timeout=100, *, stage, raw=False):
         deadline = time.monotonic() + timeout
         patterns = [re.compile(pattern, re.I) for pattern in patterns]
         matches = []
         while time.monotonic() < deadline:
-            lines = self.screen_text()
+            lines = self.screen_text(raw=raw)
             matches = [' '.join(row['text'] for row in line) for line in lines]
             for pattern in patterns:
                 for line, text in reversed(list(zip(lines, matches))):
@@ -197,7 +197,7 @@ def boot_installed(directory, disk):
         vm.key('ret')
         vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=180, stage='10-installed-desktop')
         vm.key('meta_l', 'l')
-        vm.wait_text([r'Session locked'], timeout=40, stage='11-session-locked')
+        vm.wait_text([r'Session locked'], timeout=40, stage='11-session-locked', raw=True)
         vm.key('spc')
         vm.wait_text([r'Password'], timeout=15, stage='12-lock-authentication')
         vm.text(PASSWORD)
