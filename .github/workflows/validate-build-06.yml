@@ -1,0 +1,90 @@
+name: Verify and publish the compiled Build 06
+on:
+  push:
+    branches: [beta-6]
+    paths:
+      - '.github/workflows/validate-build-06.yml'
+
+permissions:
+  actions: read
+  contents: write
+
+env:
+  ARTIFACT: OneOS-1.0-B06-x86_64
+  BUILD_RUN: 47041461294
+  BUILD_COMMIT: 032527a389bf22f1e2bbbb9b440a68deaff30702
+  TAG: v1.0-b06
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm the source of the compiled ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh run view "$BUILD_RUN" --json headSha --jq .headSha)" = "$BUILD_COMMIT"
+      - name: Prepare the verification runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso tesseract-ocr python3-pil
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: image
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify the original ISO SHA-256
+        run: cd image && sha256sum --check SHA256SUMS.txt
+      - name: Boot the ISO with BIOS and UEFI
+        run: sudo /usr/bin/python3 tests/install-in-qemu.py "image/$ARTIFACT.iso" --firmware
+      - name: Verify the installed session and unlock
+        run: sudo /usr/bin/python3 tests/install-in-qemu.py "image/$ARTIFACT.iso"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OneOS-B06-firmware-and-installation
+          path: evidence
+          if-no-files-found: ignore
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-desktop-preflight
+          path: preflight
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-boot-diagnostics
+          path: live
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Publish the verified ISO
+        if: github.repository == 'joseteee05/One-OS'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -Fxq false; then
+            echo 'Build 06 has already been published.'
+            exit 0
+          fi
+          mkdir -p gallery/qemu
+          find preflight -name '*.png' -exec cp --parents '{}' gallery \;
+          cp evidence/*.png gallery/qemu/
+          /usr/bin/python3 -c "from PIL import Image; Image.open('live/live-desktop.ppm').save('gallery/qemu/iso-live-installer.png')"
+          printf '%s\n' 'preflight contiene las capturas del escritorio y del lanzador en el entorno gráfico de pruebas.' \
+            'qemu contiene el arranque en modo Live, la instalación y la sesión instalada.' > gallery/LEEME.txt
+          (cd gallery && zip -q -r ../OneOS-B06-Capturas.zip .)
+          (cd branding && zip -q -r ../OneOS-B06-Iconos.zip icons)
+          cd image
+          split -b 1500M -d -a 2 "$ARTIFACT.iso" "$ARTIFACT.iso.part"
+          test "$(find . -maxdepth 1 -name "$ARTIFACT.iso.part*" | wc -l)" -eq 3
+          cat "$ARTIFACT.iso.part"{00,01,02} | sha256sum | awk '{print $1}' | diff - <(cut -d' ' -f1 SHA256SUMS.txt)
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$BUILD_COMMIT" \
+              --title 'One OS Native 1.0 Build 06' --notes-file ../docs/BUILD-06-DOWNLOAD.md --draft --prerelease
+          fi
+          gh release upload "$TAG" "$ARTIFACT.iso.part"{00,01,02} SHA256SUMS.txt BUILD-REPORT.txt PACKAGES.tsv \
+            APT-SOURCES.txt ../OneOS-B06-Capturas.zip ../OneOS-B06-Iconos.zip --clobber
+          gh release edit "$TAG" --draft=false
