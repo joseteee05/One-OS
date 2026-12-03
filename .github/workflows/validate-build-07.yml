@@ -12,6 +12,7 @@ permissions:
 env:
   ARTIFACT: OneOS-1.0-B07-x86_64
   BUILD_RUN: 47126737943
+  BUILD_ARTIFACT_ID: 15734868672
   BUILD_COMMIT: 85bd855dc6bf5a733bbe0716c3b32868bce20330
   VERIFY_RUN: 47134514865
   VERIFY_COMMIT: 4b24e85b05ae3a9536750ea9b4d3f503723f5788
@@ -36,12 +37,38 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-pil
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ env.ARTIFACT }}
-          path: image
-          run-id: ${{ env.BUILD_RUN }}
-          github-token: ${{ github.token }}
+      - name: Transfer the compiled ISO in parallel HTTP ranges
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          transfer=$(mktemp -d "$RUNNER_TEMP/oneos-iso-transfer.XXXXXX")
+          trap 'rm -rf "$transfer"' EXIT
+          metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$BUILD_ARTIFACT_ID")
+          jq -e --arg name "$ARTIFACT" --argjson run "$BUILD_RUN" \
+            '.name == $name and .workflow_run.id == $run and .expired == false' <<< "$metadata" >/dev/null
+          bytes=$(jq -r '.size_in_bytes' <<< "$metadata")
+          curl --silent --show-error --fail --max-time 25 -D "$transfer/response" -o /dev/null \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$BUILD_ARTIFACT_ID/zip"
+          source_url=$(awk 'tolower($1) == "location:" { sub(/\r$/, "", $2); print $2 }' "$transfer/response")
+          [[ "$source_url" == https://* ]]
+          export SOURCE_URL="$source_url" TRANSFER_DIR="$transfer"
+          chunk_size=$((128 * 1024 * 1024))
+          for ((start=0, index=0; start<bytes; start+=chunk_size, index++)); do
+            end=$((start + chunk_size - 1))
+            ((end < bytes)) || end=$((bytes - 1))
+            printf '%03d %s %s\n' "$index" "$start" "$end"
+          done | xargs -P 8 -n 3 bash -ec '
+            output="$TRANSFER_DIR/part-$1"
+            status=$(curl --silent --show-error --fail --retry 3 --retry-all-errors --connect-timeout 15 \
+              --max-time 150 --speed-time 30 --speed-limit 200000 --range "$2-$3" \
+              --output "$output" --write-out "%{http_code}" "$SOURCE_URL")
+            [[ "$status" == 206 && "$(stat -c %s "$output")" == "$(( $3 - $2 + 1 ))" ]]
+            printf "Received ISO archive range %s\n" "$1"
+          ' receive-range
+          cat "$transfer"/part-* > "$transfer/artifact.zip"
+          rm "$transfer"/part-*
+          unzip -q "$transfer/artifact.zip" -d image
       - uses: actions/download-artifact@v4
         with:
           name: OneOS-update-signature
