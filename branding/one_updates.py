@@ -157,9 +157,14 @@ def install(source, signature):
             record(current, version, 'installing', snapshot)
             try:
                 # APT validates dependencies, takes the package locks, and refuses removals.
-                folder_path = Path(folder)
-                folder_path.chmod(0o711)  # APT's _apt user may read the authenticated package.
-                run('/usr/bin/apt-get', '-y', '--no-remove', '--no-download',
+                # Without repositories, APT can stage this local archive without fetching other packages.
+                sources = Path(folder) / 'sources.list'
+                sources.touch()
+                package.chmod(0o644)
+                Path(folder).chmod(0o711)  # APT's _apt user may read the authenticated package.
+                run('/usr/bin/apt-get', '-y', '--no-remove',
+                    '-o', f'Dir::Etc::sourcelist={sources}', '-o', 'Dir::Etc::sourceparts=-',
+                    '-o', 'Dir::Cache::pkgcache=', '-o', 'Dir::Cache::srcpkgcache=',
                     '-o', 'Dpkg::Options::=--force-confdef', '-o', 'Dpkg::Options::=--force-confold',
                     '-o', 'DPkg::Lock::Timeout=15', 'install', str(package),
                     stdin=subprocess.DEVNULL)
