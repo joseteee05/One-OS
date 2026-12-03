@@ -15,7 +15,7 @@ from silver_glass import (one_icon, appearance, apply_palette, asset, dark_appea
                           has_compositor, read_command, run_command, settings_text, wallpaper_path)
 
 Qt = C.Qt
-UI = Path(__file__).with_name('one-ui.py') if os.environ.get('ONEOS_PREFLIGHT') == '1' else '/usr/local/bin/one-ui'
+UI = Path(__file__).with_name('one-ui.py') if os.environ.get('ONEOS_PREFLIGHT') == '1' else '/usr/bin/one-ui'
 
 
 def start(*args):

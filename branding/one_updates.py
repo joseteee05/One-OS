@@ -1,0 +1,211 @@
+"""Client and privileged installer for the One OS beta channel."""
+import argparse
+import datetime
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+
+REPOSITORY = 'joseteee05/One-OS'
+PACKAGES = 'oneos-desktop'
+ASSET = re.compile(r'oneos-desktop_(1\.0~beta[1-9][0-9]*\.[0-9]+)_all\.deb\Z')
+IDENTITY = r'^https://github\.com/joseteee05/One-OS/\.github/workflows/build\.yml@refs/heads/beta-[1-9][0-9]*$'
+STATE = Path('/var/lib/oneos/updates')
+MAX_PACKAGE = 128 * 1024 * 1024
+MAX_BUNDLE = 1024 * 1024
+ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C.UTF-8', 'HOME': '/root', 'DEBIAN_FRONTEND': 'noninteractive'}
+
+
+def run(*arguments, capture=False, **kwargs):
+    return subprocess.run(arguments, check=True, text=True, env=ENV,
+                          capture_output=capture, **kwargs)
+
+
+def installed_version():
+    result = subprocess.run(('/usr/bin/dpkg-query', '-W', '-f=${db:Status-Status} ${Version}', PACKAGES),
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False)
+    status, _, version = result.stdout.partition(' ')
+    return version.strip() if status == 'installed' else ''
+
+
+def is_newer(version, installed):
+    return bool(installed) and subprocess.run(
+        ('/usr/bin/dpkg', '--compare-versions', version, 'gt', installed), check=False).returncode == 0
+
+
+def is_live():
+    return 'boot=live' in Path('/proc/cmdline').read_text().split()
+
+
+def copy_regular(source, destination, limit):
+    descriptor = os.open(source, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(descriptor, 'rb') as original:
+        info = os.fstat(original.fileno())
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= limit:
+            raise ValueError('Invalid update file')
+        with destination.open('xb') as secured:
+            remaining = info.st_size
+            while remaining:
+                chunk = original.read(min(remaining, 1024 * 1024))
+                if not chunk:
+                    raise ValueError('Update file changed during import')
+                secured.write(chunk)
+                remaining -= len(chunk)
+
+
+def verify(package, bundle):
+    run('/usr/bin/cosign', 'verify-blob', '--bundle', str(bundle),
+        '--certificate-identity-regexp', IDENTITY,
+        '--certificate-oidc-issuer', 'https://token.actions.githubusercontent.com',
+        str(package), timeout=180)
+
+
+def record(previous, version, status):
+    filename = STATE / 'history.json'
+    try:
+        log = json.loads(filename.read_text())
+    except (OSError, ValueError):
+        log = []
+    log = log[-19:] if isinstance(log, list) else []
+    log.append({'time': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
+                'previous': previous, 'version': version, 'status': status})
+    with tempfile.NamedTemporaryFile(mode='w', dir=STATE, delete=False) as output:
+        json.dump(log, output, indent=2)
+        os.fchmod(output.fileno(), 0o644)
+    os.replace(output.name, filename)
+
+
+def require_installed(*, allow_incomplete=False):
+    if os.geteuid() != 0 or is_live():
+        raise PermissionError('An installed One OS session and administrator authentication are required')
+    if not installed_version() and not (allow_incomplete and Path('/var/lib/dpkg/info/oneos-desktop.list').is_file()):
+        raise ValueError('This installation has no One OS update channel')
+    STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
+
+
+def install(source, signature):
+    require_installed()
+    with (STATE / 'install.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        current = installed_version()
+        if run('/usr/bin/dpkg', '--audit', capture=True).stdout.strip():
+            raise ValueError('Package configuration is incomplete. Repair it before retrying.')
+        if shutil.disk_usage(STATE).free < MAX_PACKAGE * 3:
+            raise ValueError('At least 384 MiB of free space is required for this update')
+        with tempfile.TemporaryDirectory(prefix='staging-', dir=STATE) as folder:
+            package = Path(folder) / 'oneos-desktop.deb'
+            bundle = Path(folder) / 'release.sigstore.json'
+            copy_regular(source, package, MAX_PACKAGE)
+            copy_regular(signature, bundle, MAX_BUNDLE)
+            verify(package, bundle)
+            name = run('/usr/bin/dpkg-deb', '-f', package, 'Package', capture=True).stdout.strip()
+            version = run('/usr/bin/dpkg-deb', '-f', package, 'Version', capture=True).stdout.strip()
+            if name != PACKAGES or not ASSET.fullmatch(f'{name}_{version}_all.deb') or not is_newer(version, current):
+                raise ValueError('This package does not upgrade the installed One OS beta')
+            configuration = [str(path) for path in (
+                Path('/etc/default/oneos-boot'), Path('/etc/default/grub.d/60-oneos-splash.cfg'),
+                Path('/etc/sddm.conf.d/99-oneos-session.conf')) if path.is_file()]
+            if configuration:
+                archive = Path(folder) / 'configuration.tar'
+                run('/usr/bin/tar', '-cf', archive, *(path.lstrip('/') for path in configuration), cwd='/')
+                archive.chmod(0o600)
+                os.replace(archive, STATE / 'previous-configuration.tar')
+            record(current, version, 'installing')
+            try:
+                # APT validates dependencies, takes the package locks, and refuses removals.
+                folder_path = Path(folder)
+                folder_path.chmod(0o711)  # APT's _apt user may read the authenticated package.
+                run('/usr/bin/apt-get', '-y', '--no-remove', '--no-download',
+                    '-o', 'Dpkg::Options::=--force-confdef', '-o', 'Dpkg::Options::=--force-confold',
+                    '-o', 'DPkg::Lock::Timeout=15', 'install', str(package),
+                    stdin=subprocess.DEVNULL)
+                if installed_version() != version:
+                    raise ValueError('The installed version did not change')
+            except (OSError, subprocess.SubprocessError, ValueError):
+                record(current, version, 'interrupted')
+                raise
+            record(current, version, 'installed')
+
+
+def repair():
+    require_installed(allow_incomplete=True)
+    with (STATE / 'install.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        before = installed_version()
+        run('/usr/bin/dpkg', '--force-confdef', '--force-confold', '--configure', '-a',
+            stdin=subprocess.DEVNULL)
+        record(before, installed_version(), 'repaired')
+
+
+def releases():
+    request = subprocess.run(('curl', '-fsSL', '--proto', '=https', '--proto-redir', '=https',
+                              '--max-time', '25', '--max-filesize', '4194304',
+                              f'https://api.github.com/repos/{REPOSITORY}/releases?per_page=20'),
+                             check=True, capture_output=True, text=True)
+    current = installed_version()
+    candidates = []
+    for entry in json.loads(request.stdout):
+        tag = entry.get('tag_name', '')
+        if entry.get('draft') or not re.fullmatch(r'v1\.0-b[0-9]+', tag):
+            continue
+        assets = {asset['name'] for asset in entry.get('assets', ()) if asset.get('state') == 'uploaded'}
+        for name in assets:
+            match = ASSET.fullmatch(name)
+            if match and name + '.sigstore.json' in assets and is_newer(match[1], current):
+                candidates.append((tag, name, match[1]))
+    return max(candidates, key=lambda row: tuple(map(int, row[2].split('beta')[-1].split('.'))), default=None)
+
+
+def download(tag, name):
+    if not re.fullmatch(r'v1\.0-b[0-9]+', tag) or not ASSET.fullmatch(name):
+        raise ValueError('Unknown One OS release')
+    cache = Path.home() / '.cache/oneos/updates' / tag
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for filename, limit in ((name, MAX_PACKAGE), (name + '.sigstore.json', MAX_BUNDLE)):
+        destination = cache / filename
+        partial = destination.with_suffix(destination.suffix + '.part')
+        if destination.is_file():
+            continue
+        url = f'https://github.com/{REPOSITORY}/releases/download/{tag}/{filename}'
+        subprocess.run(('curl', '-fsSL', '--proto', '=https', '--proto-redir', '=https',
+                        '--max-time', '300', '--max-filesize', str(limit), '--retry', '2',
+                        '--continue-at', '-', '--output', str(partial), url), check=True)
+        partial.replace(destination)
+    return cache / name, cache / (name + '.sigstore.json')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='operation', required=True)
+    update = commands.add_parser('install')
+    update.add_argument('package')
+    update.add_argument('bundle')
+    commands.add_parser('repair')
+    commands.add_parser('check')
+    fetch = commands.add_parser('download')
+    fetch.add_argument('tag')
+    fetch.add_argument('name')
+    args = parser.parse_args()
+    try:
+        if args.operation == 'install':
+            install(args.package, args.bundle)
+        elif args.operation == 'repair':
+            repair()
+        elif args.operation == 'check':
+            print(json.dumps(releases()))
+        else:
+            print(json.dumps([str(path) for path in download(args.tag, args.name)]))
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

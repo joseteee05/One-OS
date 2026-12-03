@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Apply narrowly scoped branding to an extracted official KDE live root."""
 from pathlib import Path
-import sys,shutil,re,json
-root,brand,grub=map(Path,sys.argv[1:])
+import sys,shutil,re,json,os
+os.umask(0o022)
+root,brand,grub=map(Path,sys.argv[1:4])
+native_root=Path(sys.argv[4]) if len(sys.argv) > 4 else root
 release_source = brand / 'oneos-release'
 build = dict(line.split('=', 1) for line in release_source.read_text().splitlines() if line)
 version_label = f"One OS {build['ONEOS_VERSION']} Beta {build['ONEOS_BUILD']}"
@@ -21,16 +23,6 @@ for key,value in {'PRETTY_NAME':version_label, 'NAME':'One OS', 'LOGO':'oneos'}.
  else: text+='\n'+line+'\n'
 release.write_text(text)
 if not p('/etc/os-release').is_symlink(): put('/etc/os-release',text)
-put('/etc/oneos-release', release_source.read_text() + 'ONEOS_BASE=debian-13\n')
-copy(brand/'oneos.svg','/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg')
-put('/usr/share/wallpapers/OneOS/metadata.json',json.dumps({'KPlugin':{'Id':'OneOS','Name':'One OS | Silver Flow','Authors':[{'Name':'iOne'}],'License':'MIT'}},indent=2))
-copy(brand/'oneos-icon.svg','/usr/share/icons/hicolor/scalable/apps/oneos.svg')
-copy(brand/'oneos-icon.svg','/usr/share/oneos/oneos-icon.svg')
-for asset in ('silver-orbit.svg','silver-folder.svg','oneos-dark.svg'):
- copy(brand/asset,'/usr/share/oneos/'+asset)
-for icon in sorted((brand/'icons').glob('*.png')):
- copy(icon, '/usr/share/oneos/icons/' + icon.name)
- copy(icon, '/usr/share/icons/hicolor/256x256/apps/oneos-' + icon.name)
 # Preserve actual upstream app implementations, making independent branded launchers.
 apps=p('/usr/share/applications')
 for alias,name,candidates in [
@@ -44,23 +36,6 @@ for alias,name,candidates in [
  head=re.sub(r'^Name\[[^\]]+\]=.*\n','',head,flags=re.M)
  head=re.sub(r'^Name=.*$',f'Name={name}',head,count=1,flags=re.M)
  (apps/(alias+'.desktop')).write_text(head+(sep+tail if sep else ''))
-# Keep existing session launchers working while pointing them to the native apps.
-for mode in ('store', 'notes', 'calendar'):
- put(f'/usr/share/applications/one-{mode}.desktop',
-     f'[Desktop Entry]\nType=Application\nName=One {mode.title()}\nExec=/usr/local/bin/one-ui {mode}\nNoDisplay=true\n')
-# Preserve Debian's original shell, global themes, KWin and session settings.
-# The optional One UI layout is installed separately, never executed during first login.
-copy(brand/'layout.js','/usr/share/oneos/layout.js')
-copy(brand/'OneSilver.colors','/usr/share/color-schemes/OneSilver.colors')
-# A ready marker is only written in the Live session after Plasma responds over D-Bus.
-copy(brand/'session-check.sh','/usr/local/bin/oneos-session-check')
-p('/usr/local/bin/oneos-session-check').chmod(0o755)
-put('/etc/xdg/autostart/oneos-session-check.desktop','[Desktop Entry]\nType=Application\nName=One OS session check\nExec=/usr/local/bin/oneos-session-check\nOnlyShowIn=KDE;\nNoDisplay=true\n')
-# Default configuration; avoid hard disabling users' chosen themes or capabilities.
-put('/etc/xdg/oneosrc', f"[General]\nVersion={build['ONEOS_VERSION']}\nChannel=Beta\nBuild={build['ONEOS_BUILD']}\n")
-# Add a native About application with live OS/kernel data. No external service.
-about = put('/usr/local/bin/oneos-about', '#!/bin/sh\nexec /usr/local/bin/one-ui about\n')
-about.chmod(0o755)
 # Change display strings only, preserving Calamares module behavior and Debian package attribution.
 for b in list(p('/etc/calamares/branding').glob('*/branding.desc'))+list(p('/usr/share/calamares/branding').glob('*/branding.desc')):
  raw=b.read_text(); raw=re.sub(r'^(\s*)(productName|shortProductName|versionedName|shortVersionedName):.*$',lambda m:m[1]+m[2]+': "'+(version_label if 'ersioned' in m[2] else 'One OS')+'"',raw,flags=re.M); b.write_text(raw)
@@ -96,7 +71,7 @@ for f in apps.glob('*debian*.desktop'):
 display_manager = p('/etc/calamares/modules/displaymanager.conf')
 if display_manager.is_file() and not re.search(r'^defaultDesktopEnvironment:', display_manager.read_text(), re.M):
  with display_manager.open('a') as config:
-  config.write('\ndefaultDesktopEnvironment:\n  executable: "/usr/local/bin/one-session"\n  desktopFile: "oneos"\n')
+  config.write('\ndefaultDesktopEnvironment:\n  executable: "/usr/bin/one-session"\n  desktopFile: "oneos"\n')
 # Keep GRUB paths, recovery flags and signed boot binaries from the upstream image.
 raw=grub.read_text()
 raw=re.sub(r'(?m)^(\s*menuentry\s+[\'\"])([^\'\"\n]*)([\'\"])',lambda m:m[1]+m[2].replace('Debian GNU/Linux','One OS').replace('Debian Live','One OS').replace('Debian','One OS')+m[3],raw)
@@ -112,11 +87,43 @@ def live_splash(match):
  return before+' '+flags+separator+after
 raw=re.sub(r'(?m)^[ \t]*linux(?:efi)?[ \t]+/live/[^\n]*',live_splash,raw)
 grub.write_text(raw)
+put('/etc/plymouth/plymouthd.conf','[Daemon]\nTheme=oneos\nShowDelay=0\n')
+# Package this deterministic layer separately from the Live media and upstream files.
+root=native_root
+put('/etc/oneos-release', release_source.read_text() + 'ONEOS_BASE=debian-13\n')
+copy(brand/'oneos.svg','/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg')
+put('/usr/share/wallpapers/OneOS/metadata.json',json.dumps({'KPlugin':{'Id':'OneOS','Name':'One OS | Silver Flow','Authors':[{'Name':'iOne'}],'License':'MIT'}},indent=2))
+copy(brand/'oneos-icon.svg','/usr/share/icons/hicolor/scalable/apps/oneos.svg')
+copy(brand/'oneos-icon.svg','/usr/share/oneos/oneos-icon.svg')
+for asset in ('silver-orbit.svg','silver-folder.svg','oneos-dark.svg'):
+ copy(brand/asset,'/usr/share/oneos/'+asset)
+for icon in sorted((brand/'icons').glob('*.png')):
+ copy(icon, '/usr/share/oneos/icons/' + icon.name)
+ copy(icon, '/usr/share/icons/hicolor/256x256/apps/oneos-' + icon.name)
+# Keep existing session launchers working while pointing them to the native apps.
+for mode in ('store', 'notes', 'calendar'):
+ put(f'/usr/share/applications/one-{mode}.desktop',
+     f'[Desktop Entry]\nType=Application\nName=One {mode.title()}\nExec=/usr/bin/one-ui {mode}\nNoDisplay=true\n')
+# Preserve Debian's original shell, global themes, KWin and session settings.
+# The optional One UI layout is installed separately, never executed during first login.
+copy(brand/'layout.js','/usr/share/oneos/layout.js')
+copy(brand/'OneSilver.colors','/usr/share/color-schemes/OneSilver.colors')
+# A ready marker is only written in the Live session after Plasma responds over D-Bus.
+copy(brand/'session-check.sh','/usr/bin/oneos-session-check')
+p('/usr/bin/oneos-session-check').chmod(0o755)
+put('/etc/xdg/autostart/oneos-session-check.desktop','[Desktop Entry]\nType=Application\nName=One OS session check\nExec=/usr/bin/oneos-session-check\nOnlyShowIn=KDE;\nNoDisplay=true\n')
+# Default configuration; avoid hard disabling users' chosen themes or capabilities.
+put('/etc/xdg/oneosrc', f"[General]\nVersion={build['ONEOS_VERSION']}\nChannel=Beta\nBuild={build['ONEOS_BUILD']}\n")
+# Add a native About application with live OS/kernel data. No external service.
+about = put('/usr/bin/oneos-about', '#!/bin/sh\nexec /usr/bin/one-ui about\n')
+about.chmod(0o755)
 # Install the native Qt suite only when the image contains its required runtime.
-copy(brand/'one-ui.py','/usr/local/bin/one-ui')
+copy(brand/'one-ui.py','/usr/lib/oneos/one-ui')
+p('/usr/lib/oneos/one-ui').chmod(0o755)
+p('/usr/bin').mkdir(parents=True, exist_ok=True)
+if not p('/usr/bin/one-ui').is_symlink(): p('/usr/bin/one-ui').symlink_to('../lib/oneos/one-ui')
 for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py'):
- copy(brand/module,'/usr/local/bin/'+module)
-p('/usr/local/bin/one-ui').chmod(0o755)
+ copy(brand/module,'/usr/lib/oneos/'+module)
 for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','one-settings'),('about','About One OS','oneos'),('dashboard','One Dashboard','oneos'),('store','One Store','system-software-install'),('notes','One Notes','accessories-text-editor'),('calculator','One Calculator','accessories-calculator'),('monitor','One Monitor','utilities-system-monitor'),('calendar','One Calendar','office-calendar'),('tasks','One Tasks','view-task'),('clock','One Clock','clock'),('help','One Help','help-contents')]:
  metadata = {
   'settings': 'Name[es]=Ajustes\nGenericName=System Settings\nGenericName[es]=Configuración del sistema\nKeywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n',
@@ -128,7 +135,7 @@ for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One
  categories = {'settings': 'Settings;System;', 'store': 'System;PackageManager;', 'monitor': 'System;Monitor;', 'calendar': 'Office;Calendar;'}.get(mode, 'Utility;')
  put(f'/usr/share/applications/one-ui-{mode}.desktop',
      f'[Desktop Entry]\nType=Application\nName={label}\n{metadata}'
-     f'Exec=/usr/local/bin/one-ui {mode}\nIcon=oneos-{mode if mode != "dashboard" else "welcome"}\nCategories={categories}\nTerminal=false\n')
+     f'Exec=/usr/bin/one-ui {mode}\nIcon=oneos-{mode if mode != "dashboard" else "welcome"}\nCategories={categories}\nTerminal=false\n')
 for name in ('INSTALL.md', 'CHANGELOG.md', 'docs/GETTING-STARTED.md'):
  document = brand.parent / name
  copy(document, '/usr/share/doc/oneos-native/' + document.name)
@@ -137,19 +144,28 @@ copy(brand/'one-settings.svg','/usr/share/oneos/one-settings.svg')
 for theme in ('SilverGlass', 'SilverGlassDark'):
  copy(brand/theme/'openbox-3/themerc', f'/usr/share/themes/{theme}/openbox-3/themerc')
 copy(brand/'picom.conf','/usr/share/oneos/picom.conf')
+for source, target in (
+ ('one_updates.py', '/usr/lib/oneos/one_updates.py'),
+ ('oneos-maintain.sh', '/usr/lib/oneos/maintain'),
+ ('org.oneos.maintain.policy', '/usr/share/polkit-1/actions/org.oneos.maintain.policy'),
+ ('one_boot.py', '/usr/lib/oneos/one_boot.py'),
+ ('41_oneos_menu', '/etc/grub.d/41_oneos_menu'),
+):
+ copy(brand/source, target)
+ if source in ('oneos-maintain.sh', '41_oneos_menu'): p(target).chmod(0o755)
+
 # Independent One Shell X11 session, selected by default in SDDM.
-for filename,target in [('one-shell.py','/usr/local/bin/one-shell'),('one-session.sh','/usr/local/bin/one-session'),('openbox.xml','/usr/share/oneos/openbox.xml')]:
+for filename,target in [('one-shell.py','/usr/lib/oneos/one-shell'),('one-session.sh','/usr/bin/one-session'),('openbox.xml','/usr/share/oneos/openbox.xml')]:
  copy(brand/filename,target)
- if target.startswith('/usr/local/bin/'):p(target).chmod(0o755)
-put('/usr/share/xsessions/oneos.desktop','[Desktop Entry]\nName=One OS (Silver Glass)\nComment=One Shell native desktop\nExec=/usr/local/bin/one-session\nTryExec=/usr/local/bin/one-session\nType=Application\nDesktopNames=OneOS\n')
-copy(brand/'one-lock.sh','/usr/local/bin/one-lock')
-p('/usr/local/bin/one-lock').chmod(0o755)
+ if filename.endswith(('.py', '.sh')):p(target).chmod(0o755)
+put('/usr/share/xsessions/oneos.desktop','[Desktop Entry]\nName=One OS (Silver Glass)\nComment=One Shell native desktop\nExec=/usr/bin/one-session\nTryExec=/usr/bin/one-session\nType=Application\nDesktopNames=OneOS\n')
+copy(brand/'one-lock.sh','/usr/bin/one-lock')
+p('/usr/bin/one-lock').chmod(0o755)
 for name in ('lock.png', 'lock-es.png'):
  copy(brand/name, '/usr/share/oneos/' + name)
 for path in sorted((brand/'plymouth').iterdir()):
  if path.is_file():
   copy(path, '/usr/share/plymouth/themes/oneos/' + path.name)
-put('/etc/plymouth/plymouthd.conf','[Daemon]\nTheme=oneos\nShowDelay=0\n')
 put('/etc/default/grub.d/60-oneos-splash.cfg',
     'case " $GRUB_CMDLINE_LINUX_DEFAULT " in\n  *" splash "*) ;;\n  *) GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT splash" ;;\nesac\n')
 # Do not auto-login installed systems. Override only the default session selection.
@@ -160,9 +176,9 @@ copy(brand/'icons/welcome.png','/usr/share/sddm/themes/oneos-silver-glass/orbit.
 put('/etc/sddm.conf.d/99-oneos-session.conf','[General]\nInputMethod=\n\n[Autologin]\nSession=oneos.desktop\n[Users]\nRememberLastSession=true\n[Theme]\nCurrent=oneos-silver-glass\n')
 # Force the One OS session only after Live configuration has generated its login.
 # Installed systems keep normal password authentication and the KDE recovery choice.
-copy(brand/'live-session.py','/usr/local/sbin/oneos-live-session')
-p('/usr/local/sbin/oneos-live-session').chmod(0o755)
-put('/etc/systemd/system/oneos-live-session.service','[Unit]\nDescription=Select One OS desktop in Live mode\nConditionKernelCommandLine=boot=live\nAfter=live-config.service\nBefore=sddm.service display-manager.service\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/oneos-live-session\nRemainAfterExit=yes\n[Install]\nWantedBy=graphical.target\n')
+copy(brand/'live-session.py','/usr/lib/oneos/oneos-live-session')
+p('/usr/lib/oneos/oneos-live-session').chmod(0o755)
+put('/etc/systemd/system/oneos-live-session.service','[Unit]\nDescription=Select One OS desktop in Live mode\nConditionKernelCommandLine=boot=live\nAfter=live-config.service\nBefore=sddm.service display-manager.service\n[Service]\nType=oneshot\nExecStart=/usr/lib/oneos/oneos-live-session\nRemainAfterExit=yes\n[Install]\nWantedBy=graphical.target\n')
 # Explicit dependency prevents SDDM racing the Live session configuration.
 put('/etc/systemd/system/sddm.service.d/oneos-live.conf','[Unit]\nWants=oneos-live-session.service\nAfter=oneos-live-session.service\n')
 wants=p('/etc/systemd/system/graphical.target.wants/oneos-live-session.service')

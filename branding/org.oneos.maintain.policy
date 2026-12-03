@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <action id="org.oneos.maintain">
+    <description>Maintain the One OS installation</description>
+    <description xml:lang="es">Mantener la instalación de One OS</description>
+    <message>Administrator authentication is required to maintain One OS.</message>
+    <message xml:lang="es">Autentícate como administrador para mantener One OS.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/oneos/maintain</annotate>
+  </action>
+</policyconfig>

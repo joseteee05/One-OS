@@ -17,7 +17,7 @@ if [[ "${ONEOS_PREFLIGHT:-0}" == 1 ]]; then
   export ONEOS_WALLPAPER="$ONEOS_ASSET_DIR/oneos.svg"
 else
   wmconfig=/usr/share/oneos/openbox.xml
-  shell=/usr/local/bin/one-shell
+  shell=/usr/lib/oneos/one-shell
   compositor=/usr/share/oneos/picom.conf
 fi
 if [[ -n "${XDG_RUNTIME_DIR:-}" ]] && cp "$wmconfig" "$XDG_RUNTIME_DIR/oneos-openbox.xml"; then

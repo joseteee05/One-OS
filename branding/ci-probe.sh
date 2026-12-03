@@ -9,7 +9,7 @@ exec >"$PORT" 2>&1
 echo 'ONEOS_PROBE_STARTED'
 for attempt in $(seq 1 240); do
  for f in /home/*/.oneos-shell-ready; do
-  if [[ -f "$f" ]] && pgrep -x openbox >/dev/null && pgrep -f '^/usr/bin/python3 /usr/local/bin/one-shell' >/dev/null; then
+  if [[ -f "$f" ]] && pgrep -x openbox >/dev/null && pgrep -f '^/usr/bin/python3 /usr/lib/oneos/one-shell' >/dev/null; then
    printf '\nONEOS_SHELL_READY\n'; exit 0
   fi
  done

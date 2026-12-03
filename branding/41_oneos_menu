@@ -1,0 +1,11 @@
+#!/bin/sh
+# Generated after upstream menu entries, preserving recovery and other operating systems.
+if ! /usr/bin/python3 -I /usr/lib/oneos/one_boot.py; then
+  exit 0
+fi
+cat <<'GRUB'
+if [ "${recordfail}" != 1 -a "${boot_counter}" = "" ]; then
+  set timeout_style=hidden
+  set timeout=2
+fi
+GRUB

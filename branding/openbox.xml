@@ -21,7 +21,7 @@
   <keyboard>
     <keybind key="W-space">
       <action name="Execute">
-        <command>/usr/local/bin/one-ui search</command>
+        <command>/usr/bin/one-ui search</command>
       </action>
     </keybind>
     <keybind key="A-F4">
@@ -48,7 +48,7 @@
     </keybind>
     <keybind key="W-l">
       <action name="Execute">
-        <command>/usr/local/bin/one-lock</command>
+        <command>/usr/bin/one-lock</command>
       </action>
     </keybind>
   </keyboard>

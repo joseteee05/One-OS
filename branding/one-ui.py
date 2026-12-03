@@ -324,7 +324,7 @@ class Files(Window):
 
  def file_operation(self, action, source, *arguments, completed=None):
   self.info.setText(settings_text('Working…', 'Procesando…'))
-  executor = P(__file__).with_name('one_file_ops.py')
+  executor = P(__file__).resolve().with_name('one_file_ops.py')
 
   def finish(text, success):
    self.operation = None

@@ -21,10 +21,10 @@ with tempfile.TemporaryDirectory() as td:
  grub=p/'grub.cfg'; grub.write_text('menuentry "Debian Live" {\n linux /live/vmlinuz boot=live\n}\n')
  subprocess.run(['python3','scripts/customize.py',str(root),'branding',str(grub)],check=True)
  assert 'ID=debian' in (root/'usr/lib/os-release').read_text()
- assert 'One OS 1.0 Beta 6' in (root/'usr/lib/os-release').read_text()
- assert 'ONEOS_BUILD=6\nONEOS_BUILD_TOTAL=8\nONEOS_ARTIFACT_TAG=B06\nONEOS_RELEASE_TAG=v1.0-b06\nONEOS_BASE=debian-13\n' in (root/'etc/oneos-release').read_text()
+ assert 'One OS 1.0 Beta 7' in (root/'usr/lib/os-release').read_text()
+ assert 'ONEOS_BUILD=7\nONEOS_BUILD_TOTAL=8\nONEOS_ARTIFACT_TAG=B07\nONEOS_RELEASE_TAG=v1.0-b07\nONEOS_BASE=debian-13\n' in (root/'etc/oneos-release').read_text()
  settings = (app.parent/'one-ui-settings.desktop').read_text()
- assert 'Name[es]=Ajustes\n' in settings and 'Exec=/usr/local/bin/one-ui settings\n' in settings
+ assert 'Name[es]=Ajustes\n' in settings and 'Exec=/usr/bin/one-ui settings\n' in settings
  assert 'Keywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n' in settings
  assert 'Categories=Settings;System;\n' in settings
  assert (root/'usr/share/icons/hicolor/scalable/apps/one-settings.svg').is_file()
@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as td:
  assert 'welcomeStyleCalamares: false' in installer.read_text()
  assert installer.with_name('oneos-welcome.png').is_file()
  assert (root/'usr/share/oneos/lock.png').is_file()
- assert (root/'usr/local/bin/one-lock').stat().st_mode & 0o111
+ assert (root/'usr/bin/one-lock').stat().st_mode & 0o111
  assert 'Theme=oneos' in (root/'etc/plymouth/plymouthd.conf').read_text()
  assert (root/'usr/share/plymouth/themes/oneos/oneos.script').is_file()
  assert installer.with_name('stylesheet.qss').is_file()
@@ -48,13 +48,13 @@ with tempfile.TemporaryDirectory() as td:
  assert 'desktopFile: "oneos"' in dm.read_text()
  assert (root/'usr/share/sddm/themes/oneos-silver-glass/Main.qml').is_file()
  assert 'Current=oneos-silver-glass' in (root/'etc/sddm.conf.d/99-oneos-session.conf').read_text()
- for path in ('/usr/local/bin/silver_glass.py','/usr/local/bin/one_display.py','/usr/local/bin/one_file_ops.py','/usr/share/oneos/silver-orbit.svg',
+ for path in ('/usr/lib/oneos/silver_glass.py','/usr/lib/oneos/one_display.py','/usr/lib/oneos/one_file_ops.py','/usr/share/oneos/silver-orbit.svg',
               '/usr/share/oneos/silver-folder.svg','/usr/share/themes/SilverGlass/openbox-3/themerc',
-              '/usr/share/applications/one-ui-welcome.desktop', '/usr/local/bin/one_network.py',
-              '/usr/local/bin/one_system.py', '/usr/share/oneos/picom.conf'):
+              '/usr/share/applications/one-ui-welcome.desktop', '/usr/lib/oneos/one_network.py',
+              '/usr/lib/oneos/one_system.py', '/usr/share/oneos/picom.conf'):
   assert (root/path.lstrip('/')).is_file(), path
  assert not (root/'etc/xdg/kwinrc').exists()
- assert (root/'usr/local/bin/oneos-session-check').is_file()
+ assert (root/'usr/bin/oneos-session-check').is_file()
  assert 'menuentry "One OS"' in grub.read_text() and '/live/vmlinuz boot=live quiet splash' in grub.read_text()
  squash=p/'filesystem.squashfs'; squash.write_bytes(b'fixture')
  manifest=p/'md5sum.txt'; manifest.write_text('0'*32+'  ./live/filesystem.squashfs\n'+'1'*32+'  ./unchanged\n')
