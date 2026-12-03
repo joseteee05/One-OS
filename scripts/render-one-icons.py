@@ -9,22 +9,22 @@ from PyQt6.QtGui import QColor, QFont, QImage, QPainter
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import QApplication
 
-from one_icons import VARIANTS, install_themes
+from one_icons import MIME, VARIANTS, install_themes
 
 
-def gallery(theme, destination):
-    icons = sorted(theme.glob('scalable/apps/*.svg'))
+def gallery(theme, category, destination):
+    icons = sorted(theme.glob(f'scalable/{category}/*.svg'))
     columns = 8
     bounds = 124
     image = QImage(columns * bounds, ((len(icons) + columns - 1) // columns) * 107 + 53,
                    QImage.Format.Format_ARGB32_Premultiplied)
-    dark = theme.name.endswith('Dark')
+    dark = theme.name.endswith('Dark') and category != 'status'
     image.fill(QColor('#242630' if dark else '#eff1f6'))
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(QColor('#f2f1f6' if dark else '#242631'))
     painter.setFont(QFont('sans-serif', 19))
-    painter.drawText(15, 32, 'One Icons ' + theme.name.removeprefix('OneIcons'))
+    painter.drawText(15, 32, f"One Icons {theme.name.removeprefix('OneIcons')} · {category.title()}")
     painter.setFont(QFont('sans-serif', 10))
     for index, icon in enumerate(icons):
         x, y = index % columns * bounds, index // columns * 107 + 49
@@ -32,8 +32,9 @@ def gallery(theme, destination):
         if not renderer.isValid():
             raise ValueError(f'Qt SVG cannot read {icon}')
         renderer.render(painter, QRectF(x + 24, y, 76, 76))
-        painter.drawText(QRectF(x, y + 78, bounds, 21), Qt.AlignmentFlag.AlignCenter,
-                         icon.stem.removeprefix('oneos-').replace('-', ' ').title())
+        name = MIME.get(icon.stem, icon.stem.removeprefix('oneos-').removesuffix('-symbolic').replace('-', ' ').title())
+        name = painter.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, bounds - 8)
+        painter.drawText(QRectF(x, y + 78, bounds, 21), Qt.AlignmentFlag.AlignCenter, name)
     painter.end()
     if not image.save(str(destination)):
         raise OSError(f'Could not write {destination}')
@@ -70,7 +71,8 @@ def main():
         for svg in theme.glob('scalable/*/*.svg'):
             if not QSvgRenderer(str(svg)).isValid():
                 raise ValueError(f'Qt SVG cannot read {svg}')
-        gallery(theme, args.destination / f'OneIcons-{variant}.png')
+        for category in ('apps', 'places', 'mimetypes', 'devices', 'status'):
+            gallery(theme, category, args.destination / f'OneIcons-{variant}-{category}.png')
         if args.png:
             render_sizes(theme, args.destination / 'png' / variant, args.png)
     print(f'Validated {len(list(source.rglob("*.svg")))} SVG icons.')
