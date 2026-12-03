@@ -46,7 +46,17 @@ for i in $(seq 1 50); do
   sleep .2
 done
 if ! wmctrl -m; then echo 'Window manager not available'; exit 1; fi
-if [[ "${ONEOS_SAFE_GRAPHICS:-0}" != 1 && -n "${XDG_RUNTIME_DIR:-}" ]] && command -v picom >/dev/null; then
+profile_file="${XDG_CONFIG_HOME:-$HOME/.config}/iOne/One OS.conf"
+profile=''
+if [[ -f "$profile_file" ]]; then
+  profile=$(awk '
+    /^\[/ { appearance=($0=="[appearance]") }
+    appearance && /^graphics_profile=/ { sub(/^graphics_profile=/, ""); profile=$0 }
+    appearance && /^lightweight=true$/ { legacy="essential" }
+    END { print profile ? profile : legacy }
+  ' "$profile_file")
+fi
+if [[ "${ONEOS_SAFE_GRAPHICS:-0}" != 1 && "$profile" != essential && -n "${XDG_RUNTIME_DIR:-}" ]] && command -v picom >/dev/null; then
   compositor_pid_file="$XDG_RUNTIME_DIR/oneos-picom.pid"
   renderer=''
   if command -v glxinfo >/dev/null; then

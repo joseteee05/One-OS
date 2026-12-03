@@ -252,6 +252,10 @@ def diagnostics(layout):
 
         commands = (
             ('Kernel', ('uname', '-smr')),
+            ('Processor', ('lscpu',)),
+            ('Disks', ('lsblk', '-o', 'NAME,TYPE,SIZE,FSTYPE,TRAN')),
+            ('PCI devices and drivers', ('lspci', '-nnk')),
+            ('USB devices', ('lsusb',)),
             ('Network adapters', ('nmcli', '-t', '-f', 'TYPE,STATE', 'device')),
             ('Radio switches', ('rfkill', '-n', '-o', 'TYPE,SOFT,HARD')),
             ('Display sizes', ('xrandr', '--listactivemonitors')),

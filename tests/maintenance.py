@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'branding'))
 from one_boot import one_system
-from one_recovery import create_backup, restore, verify_backup
+from one_recovery import INVENTORY, create_backup, restore, verify_backup
 from one_updates import ASSET, accepts_upgrade, copy_regular, is_newer, select_release
 
 root = {'path': '/dev/vda1', 'type': 'part', 'fstype': 'ext4', 'parttype': ''}
@@ -58,6 +58,18 @@ with tempfile.TemporaryDirectory() as folder:
     backup, metadata = create_backup(home, external)
     assert metadata['files'] == 2 and metadata['excluded_count'] == 2
     assert verify_backup(backup)['sha256'] == metadata['sha256']
+    selected, selected_metadata = create_backup(home, external, home / 'Documents')
+    assert selected_metadata['files'] == 1
+    assert (restore(selected, home) / 'Documents/laptop.txt').read_text() == 'Saved on the laptop'
+    assert not (restore(selected, home) / '.config').exists()
+    with (selected / INVENTORY).open('ab') as inventory:
+        inventory.write(b'corruption')
+    try:
+        verify_backup(selected)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('The corrupted application inventory passed verification')
     (home / 'Documents/laptop.txt').write_text('Current version')
     recovered = restore(backup, home)
     assert (recovered / 'Documents/laptop.txt').read_text() == 'Saved on the laptop'

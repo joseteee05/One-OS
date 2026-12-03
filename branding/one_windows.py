@@ -13,9 +13,15 @@ def zone_at(point, screen, edge=23):
 
 
 def target_area(work, right, vertical=0):
-    width = work.width() // 2
-    height = work.height() // 2 if vertical else work.height()
-    return C.QRect(work.x() + (width if right else 0), work.y() + (height if vertical > 0 else 0), width, height)
+    return tile_area(work, int(right), 2, int(vertical > 0), 2 if vertical else 1)
+
+
+def tile_area(work, column, columns, row=0, rows=1):
+    left = work.width() * column // columns
+    right = work.width() * (column + 1) // columns
+    top = work.height() * row // rows
+    bottom = work.height() * (row + 1) // rows
+    return C.QRect(work.x() + left, work.y() + top, right - left, bottom - top)
 
 
 def place_window(owner, identifier, area, activate=None):

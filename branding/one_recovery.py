@@ -7,12 +7,14 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import sys
 import tarfile
 import tempfile
 
 MANIFEST = 'oneos-backup.json'
 PAYLOAD = 'personal.tar.gz'
+INVENTORY = 'installed-applications.txt'
 EXCLUDED = {'.cache', '.local/share/Trash', '.local/state/oneos/session.log'}
 
 
@@ -42,7 +44,7 @@ def sha256(path):
         return hashlib.file_digest(handle, 'sha256').hexdigest()
 
 
-def personal_files(home, skipped):
+def personal_files(home, skipped, selected=None):
     device = home.stat().st_dev
 
     def scan(directory):
@@ -65,17 +67,42 @@ def personal_files(home, skipped):
             else:
                 skipped.append(str(name))
 
-    yield from scan(home)
+    if selected is not None:
+        scope = selected.relative_to(home)
+        if str(scope) in EXCLUDED or any(str(scope).startswith(name + '/') for name in EXCLUDED):
+            raise ValueError('This folder is excluded from personal backups')
+        info = selected.stat()
+        if info.st_dev != device or not selected.is_dir():
+            raise ValueError('Choose a folder in your personal drive')
+        yield selected, info
+    yield from scan(selected or home)
 
 
-def create_backup(home, destination):
+def application_inventory(destination):
+    results = []
+    for label, command in (
+        ('APT', ('dpkg-query', '-W', '-f=${db:Status-Abbrev}\t${binary:Package}\t${Version}\n')),
+        ('Flatpak', ('flatpak', 'list', '--app', '--columns=application,version,origin,installation')),
+    ):
+        try:
+            data = subprocess.run(command, capture_output=True, check=True, timeout=15, text=True).stdout
+        except (OSError, subprocess.SubprocessError):
+            data = ''
+        if label == 'APT':
+            data = '\n'.join(line.split('\t', 1)[-1] for line in data.splitlines() if line.startswith('ii'))
+        if data:
+            results.append(f'[{label}]\n{data.rstrip()}')
+    destination.write_text('\n\n'.join(results) + '\n', encoding='utf-8')
+
+
+def create_backup(home, destination, selected=None):
     skipped = []
     folder = Path(tempfile.mkdtemp(prefix='.OneOS-', dir=destination))
     final = destination / (folder.name[1:] + '-Backup')
     try:
         count = 0
         with tarfile.open(folder / PAYLOAD, 'w:gz', compresslevel=1) as archive:
-            for path, before in personal_files(home, skipped):
+            for path, before in personal_files(home, skipped, selected):
                 archive.add(path, arcname=str(path.relative_to(home)), recursive=False)
                 after = path.lstat()
                 if stat.S_ISREG(before.st_mode) and (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
@@ -85,6 +112,11 @@ def create_backup(home, destination):
         metadata = {'format': 1, 'user': home.name, 'files': count, 'bytes': payload.stat().st_size,
                     'created': datetime.datetime.now(datetime.timezone.utc).isoformat(),
                     'sha256': sha256(payload), 'excluded_count': len(skipped)}
+        inventory = folder / INVENTORY
+        application_inventory(inventory)
+        metadata['inventory_sha256'] = sha256(inventory)
+        with inventory.open('rb') as handle:
+            os.fsync(handle.fileno())
         (folder / MANIFEST).write_text(json.dumps(metadata, ensure_ascii=False, indent=2))
         with payload.open('rb') as handle:
             os.fsync(handle.fileno())
@@ -112,6 +144,8 @@ def verify_backup(folder):
     if (not isinstance(metadata, dict) or metadata.get('format') != 1 or payload.stat().st_size != metadata.get('bytes') or
             sha256(payload) != metadata.get('sha256')):
         raise ValueError('The backup checksum does not match')
+    if 'inventory_sha256' in metadata and sha256(folder / INVENTORY) != metadata['inventory_sha256']:
+        raise ValueError('The application inventory checksum does not match')
     return metadata
 
 
@@ -141,13 +175,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('backup', 'verify', 'restore'))
     parser.add_argument('directory', type=Path)
+    parser.add_argument('--folder', type=Path, help='Choose one folder inside your home directory when creating a backup.')
     args = parser.parse_args()
     try:
         home = Path.home().resolve()
         target = args.directory.resolve(strict=True)
         if args.action == 'backup':
             verify_external(home, target)
-            result, metadata = create_backup(home, target)
+            selected = args.folder.resolve(strict=True) if args.folder else None
+            result, metadata = create_backup(home, target, selected)
             print(json.dumps({'directory': str(result), **metadata}))
         elif args.action == 'verify':
             print(json.dumps(verify_backup(target)))

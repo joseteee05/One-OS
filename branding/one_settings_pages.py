@@ -30,6 +30,8 @@ SECTIONS = (
     ('Power', 'Energía y batería', 'battery', 'power profile battery energía batería rendimiento'),
     ('Storage', 'Almacenamiento', 'drive-harddisk', 'disco disk espacio disk space'),
     ('Applications', 'Aplicaciones', 'applications-other', 'default apps tienda store aplicaciones predeterminadas'),
+    ('Startup', 'Inicio automático', 'system-reboot', 'startup autostart sesión inicio'),
+    ('Gaming', 'Juegos', 'applications-games', 'gaming steam proton wine mandos juegos'),
     ('Privacy', 'Privacidad', 'preferences-desktop-privacy', 'permissions permisos flatpak overrides'),
     ('Security', 'Seguridad', 'security-high', 'secure boot firewall apparmor boot cortafuegos'),
     ('Keyboard', 'Teclado', 'input-keyboard', 'language idioma keyboard distribución keymap'),
@@ -60,7 +62,18 @@ def battery_status():
                     'Not charging': tr('Not charging', 'Sin cargar'),
                     'Unknown': tr('Unknown state', 'Estado desconocido'),
                 }.get(status, status)
-                batteries.append(f'{supply.name} · {capacity}% · {translated}')
+                health = ''
+                for measure in ('energy', 'charge'):
+                    try:
+                        full = int((supply / f'{measure}_full').read_text())
+                        design = int((supply / f'{measure}_full_design').read_text())
+                    except (OSError, ValueError):
+                        continue
+                    if full > 0 and design > 0:
+                        percent = round(100 * full / design)
+                        health = tr(f' · Health {percent}%', f' · Salud {percent}%')
+                        break
+                batteries.append(f'{supply.name} · {capacity}% · {translated}{health}')
         except OSError:
             continue
     return '\n'.join(batteries) or tr('No battery detected', 'No se detectó batería')
@@ -290,6 +303,7 @@ class SystemPages:
         handlers = {
             'Home': self.home, 'Users': self.users, 'Bluetooth': self.bluetooth, 'Internet': self.internet,
             'Power': self.power, 'Applications': self.apps, 'Privacy': self.privacy, 'Security': self.security,
+            'Gaming': self.gaming,
             'Pointer': self.pointer, 'Language': self.language, 'Date and time': self.date_time,
             'Printers': self.printers, 'Devices': self.devices, 'Backup': self.backup,
         }
@@ -362,6 +376,16 @@ class SystemPages:
         default_apps(self.card(layout, tr('Default applications', 'Aplicaciones predeterminadas')))
         store_sources(self.card(layout, tr('Software sources', 'Fuentes de software')))
 
+    def gaming(self, layout):
+        games = self.card(layout, tr('Game clients', 'Clientes de juegos'))
+        for title, command in (('Steam', 'steam'), ('Heroic', 'heroic'), ('Lutris', 'lutris')):
+            self.button(games, title, command)
+        self.window.button(games, tr('Browse applications', 'Explorar aplicaciones'), lambda: self.open('store'))
+        power_profiles(self.card(layout, tr('Power profile', 'Perfil de energía')))
+        if shutil.which('vulkaninfo'):
+            system_output(self.card(layout, 'Vulkan'), 'Vulkan', ('vulkaninfo', '--summary'))
+        self.button(layout, tr('Controller settings…', 'Ajustes de mandos…'), 'systemsettings', 'kcm_gamecontroller')
+
     def privacy(self, layout):
         panel = self.card(layout, tr('Flatpak overrides for this user', 'Permisos modificados en Flatpak para este usuario'))
         system_output(panel, 'Flatpak', ('flatpak', 'override', '--user', '--show'),
@@ -402,8 +426,11 @@ class SystemPages:
         self.button(layout, tr('Open document scanner…', 'Abrir escáner de documentos…'), 'skanlite')
 
     def devices(self, layout):
+        system_output(self.card(layout, tr('Storage devices', 'Dispositivos de almacenamiento')), 'lsblk',
+                      ('lsblk', '-o', 'NAME,TYPE,SIZE,FSTYPE,TRAN'))
         system_output(self.card(layout, tr('USB devices', 'Dispositivos USB')), 'USB', ('lsusb',))
-        system_output(self.card(layout, tr('PCI devices', 'Dispositivos PCI')), 'PCI', ('lspci',))
+        system_output(self.card(layout, tr('PCI devices and drivers', 'Dispositivos PCI y controladores')), 'PCI',
+                      ('lspci', '-nnk'))
         diagnostics(self.card(layout, tr('Diagnostic report', 'Informe de diagnóstico')))
 
     def backup(self, layout):

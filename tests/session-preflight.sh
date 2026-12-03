@@ -90,7 +90,7 @@ done
 banner_visible
 gdbus call --session --timeout 5 --dest "$notification_service" --object-path "$notification_object" \
   --method "$notification_service.CloseNotification" 1 >/dev/null
-if command -v picom >/dev/null; then
+if command -v picom >/dev/null && [[ "${ONEOS_PREFLIGHT_PROFILE:-silver}" != essential ]]; then
  grep -Eq 'One OS compositor (glx|xrender)' "$HOME/.local/state/oneos/session.log"
 fi
 

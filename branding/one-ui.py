@@ -12,6 +12,7 @@ from one_network import NetworkPanel
 from one_productivity import Calculator, Calendar, Clock, Help, Monitor, Notes, Tasks
 from one_settings_pages import SECTIONS, SystemPages, audio_devices, brightness_panel, pending_button, system_output
 from one_radios import RadioToggle
+from one_text import TextEditor
 from one_system import KeyboardPanel, installer_command, launch_installer
 from silver_glass import (GlassArtwork, appearance, appearance_mode, apply_palette,
                           asset, build_label, dark_appearance, graphics_profile, icon_variant, label, one_icon, read_command,
@@ -520,6 +521,11 @@ class Files(Window):
   app.clipboard().setMimeData(replacement)
 
  def rename_selection(self):
+  paths = [self.file_path(index) for index in self.views.currentWidget().selectionModel().selectedIndexes()
+           if index.column() == 0]
+  if len(paths) > 1 and self.operation is None:
+   self.rename_multiple(paths)
+   return
   path = self.selected_path()
   if path is None or self.operation:
    return
@@ -527,6 +533,22 @@ class Files(Window):
                                            settings_text('New name', 'Nuevo nombre'), text=path.name)
   if confirmed and name and name != path.name:
    self.file_operation('rename', path, name)
+
+ def rename_multiple(self, paths):
+  from one_file_ops import rename_targets
+  title = settings_text('Rename selected items', 'Cambiar nombre a la selección')
+  prefix, confirmed = W.QInputDialog.getText(self, title, settings_text('Name prefix', 'Prefijo del nombre'))
+  if not confirmed:
+   return
+  try:
+   pairs = rename_targets(paths, prefix)
+  except (OSError, ValueError) as error:
+   W.QMessageBox.warning(self, title, str(error))
+   return
+  summary = settings_text(f'Rename {len(pairs)} items?', f'¿Cambiar el nombre de {len(pairs)} elementos?')
+  preview = f'{pairs[0][1].name}\n…\n{pairs[-1][1].name}'
+  if W.QMessageBox.question(self, title, f'{summary}\n\n{preview}', defaultButton=W.QMessageBox.StandardButton.No) == W.QMessageBox.StandardButton.Yes:
+   self.file_operation('rename-batch', prefix, input_data=json.dumps([str(path) for path in paths]).encode())
 
  def trash_selection(self):
   path = self.selected_path()
@@ -538,7 +560,7 @@ class Files(Window):
   if response == W.QMessageBox.StandardButton.Yes:
    self.file_operation('trash', path)
 
- def file_operation(self, action, source, *arguments, completed=None):
+ def file_operation(self, action, source, *arguments, completed=None, input_data=None):
   self.info.setText(settings_text('Working…', 'Procesando…'))
   executor = P(__file__).resolve().with_name('one_file_ops.py')
 
@@ -555,7 +577,7 @@ class Files(Window):
     W.QMessageBox.warning(self, self.windowTitle(), text or self.info.text())
 
   self.operation = run_command(self, (sys.executable, str(executor), action, str(source), *arguments), finish,
-                               timeout=0)
+                               timeout=0, input_data=input_data)
 
  def closeEvent(self, event):
   if self.operation or self.transfers.busy:
@@ -812,7 +834,8 @@ class Search(Window):
   super().__init__('One Search', (860, 565), glass=True, heading=False)
   self.entries = applications()
   self.entry_search = [app_search_text(entry) for entry in self.entries]
-  self.query = W.QLineEdit(placeholderText='Search applications, files or calculations')
+  self.query = W.QLineEdit(placeholderText=settings_text('Search applications, files or calculations',
+                                                        'Buscar aplicaciones, archivos o cálculos'))
   self.query.setMinimumHeight(40)
   self.outer.addWidget(self.query)
   body = W.QHBoxLayout()
@@ -823,7 +846,8 @@ class Search(Window):
   filters.addWidget(label('One Search', 'widgetTitle'))
   self.filters = W.QListWidget(objectName='sections')
   self.groups = ('All Results', 'Apps', 'Files', 'Settings', 'Calculations', 'Conversions')
-  self.filters.addItems(self.groups)
+  self.filters.addItems([settings_text(name, spanish) for name, spanish in zip(self.groups,
+                       ('Todos los resultados', 'Aplicaciones', 'Archivos', 'Ajustes', 'Cálculos', 'Conversiones'))])
   self.filters.setCurrentRow(0)
   filters.addWidget(self.filters)
   body.addWidget(sidebar)
@@ -836,6 +860,9 @@ class Search(Window):
   body.addLayout(content, 1)
   self.actions = []
   self.matches = []
+  self.file_matches = set()
+  self.lookup = None
+  self.revision = 0
   self.filters.currentRowChanged.connect(self.render_results)
   self.query_timer = C.QTimer(self)
   self.query_timer.setSingleShot(True)
@@ -890,12 +917,18 @@ class Search(Window):
   if self.actions:
    self.results.setCurrentRow(0)
   if self.query.text().strip():
-   self.result_heading.setText(f'{group} · {len(self.actions)}')
+   self.result_heading.setText(f'{self.filters.item(selected).text()} · {len(self.actions)}')
   else:
    self.result_heading.setText('Search One OS')
 
  def search(self, query):
+  self.revision += 1
+  revision = self.revision
+  if self.lookup is not None:
+   self.lookup.kill()
+   self.lookup = None
   self.matches.clear()
+  self.file_matches.clear()
   query = query.strip()
   if not query:
    self.render_results()
@@ -918,8 +951,7 @@ class Search(Window):
    with os.scandir(home) as entries:
     for entry in entries:
      if not entry.name.startswith('.') and term in search_text(entry.name):
-      icon = one_icon('folder' if entry.is_dir(follow_symlinks=False) else 'text-x-generic')
-      self.add('Files', 'File  ·  ' + entry.name, icon, lambda path=entry.path: openfile(path))
+      self.add_file(P(entry.path))
       if len(self.matches) >= 100:
        break
   except OSError:
@@ -938,6 +970,26 @@ class Search(Window):
    self.add('Conversions', 'Conversion  ·  ' + converted, one_icon('drive-harddisk'),
             lambda: app.clipboard().setText(converted))
   self.render_results()
+  if len(term) >= 3 and result is None and converted is None and prefix.casefold() != 'web':
+   executor = P(__file__).resolve().with_name('one_file_ops.py')
+   def ready(output, ok):
+    if revision != self.revision:
+     return
+    self.lookup = None
+    if ok:
+     for filename in json.loads(output):
+      self.add_file(P(filename))
+     self.render_results()
+   self.lookup = run_command(self, (sys.executable, str(executor), 'search-home', str(home), query),
+                             ready, timeout=3300)
+
+ def add_file(self, path):
+  if path in self.file_matches:
+   return
+  self.file_matches.add(path)
+  icon = one_icon('folder' if path.is_dir() else 'text-x-generic')
+  title = settings_text('File', 'Archivo') + '  ·  ' + str(path.relative_to(home))
+  self.add('Files', title, icon, lambda: openfile(path))
 
 
 def storage_conversion(query):
@@ -984,10 +1036,12 @@ def command_button(window, layout, title, command):
  return None
 
 
-def volume_slider(layout):
+def volume_slider(layout, *, microphone=False):
  row = W.QHBoxLayout()
  slider = W.QSlider(C.Qt.Orientation.Horizontal)
- slider.setAccessibleName(settings_text('Output volume', 'Volumen de salida'))
+ target = '@DEFAULT_AUDIO_SOURCE@' if microphone else '@DEFAULT_AUDIO_SINK@'
+ slider.setAccessibleName(settings_text('Microphone level', 'Nivel del micrófono') if microphone
+                          else settings_text('Output volume', 'Volumen de salida'))
  slider.setRange(0, 100)
  display = label(settings_text('Checking…', 'Comprobando…'), 'sub')
  slider.setEnabled(False)
@@ -1000,7 +1054,8 @@ def volume_slider(layout):
  def show_volume(result):
   match = re.search(r'Volume:\s+(\d+(?:\.\d+)?)', result)
   if not match:
-   display.setText(settings_text('No audio output', 'Sin salida de audio'))
+   display.setText(settings_text('No microphone available', 'Micrófono no disponible') if microphone
+                   else settings_text('No audio output', 'Sin salida de audio'))
    return
   volume = round(float(match[1]) * 100)
   with C.QSignalBlocker(slider):
@@ -1012,19 +1067,19 @@ def volume_slider(layout):
   mute.setEnabled(True)
 
  def refresh_volume():
-  read_command(slider, ('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@'), show_volume)
+  read_command(slider, ('wpctl', 'get-volume', target), show_volume)
 
  def toggle_mute():
   slider.setEnabled(False)
   mute.setEnabled(False)
-  read_command(slider, ('wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle'), lambda _: refresh_volume())
+  read_command(slider, ('wpctl', 'set-mute', target, 'toggle'), lambda _: refresh_volume())
 
  def change_volume(value):
   if display.text().endswith('%'):
    display.setText(f'{value}%')
   apply_volume.start()
 
- apply_volume.timeout.connect(lambda: run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', f'{slider.value()}%'))
+ apply_volume.timeout.connect(lambda: run('wpctl', 'set-volume', target, f'{slider.value()}%'))
  slider.valueChanged.connect(change_volume)
  mute.clicked.connect(toggle_mute)
  row.addWidget(slider, 1)
@@ -1040,10 +1095,18 @@ class Controls(Window):
   title = settings_text('Control Center', 'Centro de control')
   super().__init__(title, (520, 555), glass=True, heading=False)
   self.settings = appearance()
-  connectivity = self.card(self.outer, settings_text('Connectivity', 'Conectividad'))
+  scroll = W.QScrollArea()
+  scroll.setWidgetResizable(True)
+  scroll.setFrameShape(W.QFrame.Shape.NoFrame)
+  surface = W.QWidget()
+  self.outer.addWidget(scroll)
+  scroll.setWidget(surface)
+  contents = W.QVBoxLayout(surface)
+  contents.setContentsMargins(0, 0, 6, 0)
+  connectivity = self.card(contents, settings_text('Connectivity', 'Conectividad'))
   connectivity.addWidget(RadioToggle('wifi'))
   connectivity.addWidget(RadioToggle('bluetooth'))
-  appearance_card = self.card(self.outer, settings_text('Appearance', 'Apariencia'))
+  appearance_card = self.card(contents, settings_text('Appearance', 'Apariencia'))
   self.toggle_row(appearance_card, settings_text('Dark mode', 'Modo oscuro'),
                   dark_appearance(self.settings)).toggled.connect(self.set_dark)
   lightweight = graphics_profile(self.settings) == 'essential'
@@ -1052,15 +1115,16 @@ class Controls(Window):
   quiet = self.settings.value('notifications/quiet', False, type=bool)
   self.toggle_row(appearance_card, settings_text('Do not disturb', 'No molestar'),
                   quiet).toggled.connect(self.set_quiet)
-  sound = self.card(self.outer, settings_text('Output volume', 'Volumen de salida'))
+  sound = self.card(contents, settings_text('Output volume', 'Volumen de salida'))
   volume_slider(sound)
-  brightness_panel(self.card(self.outer, settings_text('Internal display brightness', 'Brillo de la pantalla interna')))
+  volume_slider(self.card(contents, settings_text('Microphone', 'Micrófono')), microphone=True)
+  brightness_panel(self.card(contents, settings_text('Internal display brightness', 'Brillo de la pantalla interna')))
   actions = W.QHBoxLayout()
   self.button(actions, settings_text('Display', 'Pantalla'), lambda: application_mode('settings', 'Display'))
   self.button(actions, settings_text('Settings', 'Ajustes'), lambda: application_mode('settings'))
   command_button(self, actions, settings_text('Capture', 'Captura'), ('spectacle',))
-  self.outer.addLayout(actions)
-  self.outer.addStretch()
+  contents.addLayout(actions)
+  contents.addStretch()
 
  def toggle_row(self, parent, title, checked=False):
   row = W.QHBoxLayout()
@@ -1153,7 +1217,7 @@ class Settings(Window):
     'Network': self.build_network, 'Keyboard': self.build_keyboard, 'Storage': self.build_storage,
     'Accessibility': self.build_accessibility, 'Updates': self.build_updates, 'About': self.build_about,
     'Recovery': self.build_recovery,
-    'Notifications': self.build_notifications, 'Focus': self.build_focus,
+    'Notifications': self.build_notifications, 'Focus': self.build_focus, 'Startup': self.build_startup,
    }
    if section in native:
     native[section](layout)
@@ -1273,7 +1337,8 @@ class Settings(Window):
   quick = self.card(side, settings_text('Performance', 'Rendimiento'))
   profiles = W.QComboBox()
   descriptions = {
-   'essential': settings_text('Opaque panels and reduced animation.', 'Paneles opacos y menos animación.'),
+   'essential': settings_text('Opaque panels and reduced animation. The compositor stops at next sign-in.',
+                              'Paneles opacos y menos animación. El compositor se desactiva al volver a iniciar sesión.'),
    'silver': settings_text('Adaptive translucent panels and dock animation.', 'Paneles translúcidos y animación del dock.'),
    'ultra': settings_text('Stronger glass reflections with compatible graphics.', 'Reflejos más marcados con gráficos compatibles.')
   }
@@ -1290,6 +1355,30 @@ class Settings(Window):
   info.setWordWrap(True)
   quick.addWidget(info)
   side.addStretch()
+
+ def build_startup(self, page):
+  panel = self.card(page, settings_text('Apps to start after sign-in', 'Aplicaciones al iniciar sesión'))
+  choices = W.QListWidget()
+  choices.setAccessibleName(settings_text('Startup applications', 'Aplicaciones de inicio'))
+  choices.setMinimumHeight(190)
+  enabled = set(self.settings.value('desktop/startup_apps', [], type=list))
+  for entry in applications():
+   identity = entry.get_id()
+   if not identity:
+    continue
+   item = W.QListWidgetItem(application_icon(entry), entry.get_display_name(), choices)
+   item.setData(C.Qt.ItemDataRole.UserRole, identity)
+   item.setFlags(item.flags() | C.Qt.ItemFlag.ItemIsUserCheckable)
+   item.setCheckState(C.Qt.CheckState.Checked if identity in enabled else C.Qt.CheckState.Unchecked)
+
+  def changed():
+   selected = [choices.item(index).data(C.Qt.ItemDataRole.UserRole) for index in range(choices.count())
+               if choices.item(index).checkState() == C.Qt.CheckState.Checked]
+   self.settings.setValue('desktop/startup_apps', selected)
+   self.settings.sync()
+
+  choices.itemChanged.connect(changed)
+  panel.addWidget(choices)
 
  def build_wallpaper(self, page):
   wallpaper = self.card(page, settings_text('Wallpaper', 'Fondo de pantalla'))
@@ -1566,7 +1655,8 @@ class ProductivityWindow(Window):
   self.outer.addWidget(panel, 1)
 
  def closeEvent(self, event):
-  if isinstance(self.panel, Notes) and not self.panel.confirm_draft():
+  if ((isinstance(self.panel, Notes) and not self.panel.confirm_draft())
+          or (isinstance(self.panel, TextEditor) and not self.panel.discard())):
    event.ignore()
    return
   super().closeEvent(event)
@@ -1604,7 +1694,8 @@ if __name__ == '__main__':
             'calendar': lambda: ProductivityWindow('One Calendar', Calendar(), (620, 510)),
             'tasks': lambda: ProductivityWindow('One Tasks', Tasks(), (600, 500)),
             'clock': lambda: ProductivityWindow('One Clock', Clock(), (465, 484)),
-            'help': lambda: ProductivityWindow('One Help', Help(), (790, 605))}
+            'help': lambda: ProductivityWindow('One Help', Help(), (790, 605)),
+            'text': lambda: ProductivityWindow('One Text', TextEditor(), (760, 550))}
  app.setDesktopFileName('one-ui-' + mode)
  app.setWindowIcon(one_icon(mode, 'application-x-executable'))
  if mode == 'settings' and len(sys.argv) > 2:
@@ -1613,6 +1704,8 @@ if __name__ == '__main__':
   window = Welcome(first_run='--first-run' in sys.argv[2:])
  else:
   window = windows.get(mode, Dashboard)()
+  if mode == 'text' and len(sys.argv) > 2:
+   window.panel.open_file(sys.argv[2])
  window.show()
  if os.environ.get('ONEOS_SMOKE_TEST') == '1':
   C.QTimer.singleShot(200, app.quit)

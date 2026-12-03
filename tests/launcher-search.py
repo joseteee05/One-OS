@@ -60,6 +60,54 @@ with tempfile.TemporaryDirectory() as directory:
     )
     (root / 'Northstar Document.txt').touch()
     ui = load_ui()
+    from one_clipboard import ClipboardHistory
+    from one_file_ops import rename_batch
+    from one_text import TextEditor
+
+    clipboard = ClipboardHistory(ui.app)
+    ui.app.clipboard().setText('Unrecorded clipboard fixture')
+    assert not clipboard.items
+    clipboard.enable(True)
+    ui.app.clipboard().setText('Local clipboard fixture')
+    assert clipboard.items[0].value == 'Local clipboard fixture'
+    secret = ui.C.QMimeData()
+    secret.setText('Fixture secret')
+    secret.setData('x-kde-passwordManagerHint', b'secret')
+    ui.app.clipboard().setMimeData(secret)
+    assert len(clipboard.items) == 1
+    clipboard.items[0].copied -= 3601
+    clipboard.expire()
+    assert not clipboard.items
+    clipboard.enable(False)
+    ui.app.clipboard().clear()
+
+    editor = TextEditor()
+    source = root / 'UTF-8.txt'
+    source.write_bytes(b'\xef\xbb\xbfOne Text\r\n')
+    editor.open_file(str(source))
+    editor.edit.moveCursor(ui.G.QTextCursor.MoveOperation.End)
+    editor.edit.insertPlainText('à, ñ')
+    assert editor.save()
+    assert source.read_bytes() == '\ufeffOne Text\r\nà, ñ'.encode('utf-8')
+    editor.close()
+
+    batch = root / 'batch'
+    batch.mkdir()
+    alpha, beta = batch / 'Àudio.txt', batch / 'Bravo.txt'
+    alpha.write_text('audio')
+    beta.write_text('bravo')
+    conflicting = batch / 'Prova 01.txt'
+    conflicting.write_text('keep')
+    try:
+        rename_batch([alpha, beta], 'Prova')
+    except FileExistsError:
+        assert alpha.exists() and beta.exists() and conflicting.read_text() == 'keep'
+    else:
+        raise AssertionError('Bulk rename accepted an existing destination')
+    rename_batch([alpha, beta], 'Épreuve')
+    assert (batch / 'Épreuve 01.txt').read_text() == 'bravo'
+    assert (batch / 'Épreuve 02.txt').read_text() == 'audio'
+
     dialog = ui.W.QWidget()
     callbacks = []
     ui.run_command(dialog, ('sleep', '10'), lambda *args: callbacks.append(args))

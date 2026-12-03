@@ -2,6 +2,7 @@
 """Exercise the stock Calamares wizard on a disposable disk, then boot it without the ISO."""
 
 import csv
+import argparse
 import io
 import json
 from pathlib import Path
@@ -264,14 +265,26 @@ def report_port(report):
             '-device', f'virtserialport,chardev=report,name={MAINTENANCE_PORT}')
 
 
+def backup_options(backup, read_only=False):
+    access = ',readonly=on' if read_only else ''
+    return ('-drive', f'file={backup},format=qcow2,if=none,id=backup{access}',
+            '-device', 'virtio-blk-pci,drive=backup,serial=ONEOS_QA_BACKUP')
+
+
+def run_guest_fixture(vm, script):
+    vm.text('sudo mkdir -p /mnt/oneos-qa && sudo mount -o ro /dev/sr0 /mnt/oneos-qa')
+    vm.key('ret')
+    vm.text(f'sudo bash /mnt/oneos-qa/{script}')
+    vm.key('ret')
+
+
 def boot_installed(directory, disk, update=None, firmware=()):
     extra = ()
     if update:
         backup = directory / 'backup-disk.qcow2'
         report = EVIDENCE / 'installed-maintenance.log'
         run('qemu-img', 'create', '-f', 'qcow2', str(backup), '1G')
-        extra = ('-cdrom', str(update), '-drive', f'file={backup},format=qcow2,if=none,id=backup',
-                 '-device', 'virtio-blk-pci,drive=backup,serial=ONEOS_QA_BACKUP', *report_port(report))
+        extra = ('-cdrom', str(update), *backup_options(backup), *report_port(report))
     with Qemu(directory, disk, '-boot', 'order=c', *firmware, *extra, network=update is not None) as vm:
         sign_in(vm)
         vm.key('meta_l', 'l')
@@ -283,11 +296,8 @@ def boot_installed(directory, disk, update=None, firmware=()):
         vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=35, stage='13-desktop-unlocked')
         if update:
             open_maintenance_terminal(vm, '14-maintenance')
-            vm.text('sudo mkdir -p /mnt/oneos-qa && sudo mount -o ro /dev/sr0 /mnt/oneos-qa')
-            vm.key('ret')
-            vm.text('sudo bash /mnt/oneos-qa/installed-maintenance.sh')
-            vm.key('ret')
-            vm.wait_report(report, 'one os update verified', timeout=360, stage='16-update-and-recovery-verified')
+            run_guest_fixture(vm, 'installed-maintenance.sh')
+            vm.wait_report(report, 'one os update verified', timeout=540, stage='16-update-and-recovery-verified')
             print('PASS: Rejected a modified update, installed the signed update and restored a verified backup.', flush=True)
             vm.text('sudo reboot')
             vm.key('ret')
@@ -303,8 +313,24 @@ def boot_installed(directory, disk, update=None, firmware=()):
             vm.key('ret')
             vm.wait_report(report, 'One OS personal file fixture', stage='18-user-data-after-restart')
             vm.command('quit')
+        return backup
+    return None
 
 
+def restore_after_reinstall(iso, directory, backup, media):
+    disk = directory / 'reinstalled.qcow2'
+    run('qemu-img', 'create', '-f', 'qcow2', str(disk), '40G')
+    firmware = uefi_options(directory)
+    install(iso, directory, disk, firmware)
+    report = EVIDENCE / 'after-reinstall.log'
+    extra = ('-cdrom', str(media), *backup_options(backup, read_only=True), *report_port(report))
+    with Qemu(directory, disk, '-boot', 'order=c', *firmware, *extra) as vm:
+        sign_in(vm, 'reinstalled-')
+        open_maintenance_terminal(vm, '19-reinstalled-terminal')
+        run_guest_fixture(vm, 'installed-recovery.sh')
+        vm.wait_report(report, 'one os recovery after reinstall verified', stage='20-restored-two-accounts')
+        vm.command('quit')
+    print('PASS: Reinstalled Beta 8 and verified both independent backups from the read-only disk.', flush=True)
 def firmware_boot(iso, directory, disk):
     optical_media = ('-cdrom', str(iso), '-boot', 'order=d,menu=off')
     desktop = r'Welcome to One OS|Explore One OS|One OS Installer'
@@ -322,17 +348,30 @@ def firmware_boot(iso, directory, disk):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('image', type=Path)
+    parser.add_argument('--firmware', action='store_true')
+    parser.add_argument('--uefi-install', action='store_true')
+    parser.add_argument('--update-media', type=Path)
+    parser.add_argument('--reinstall-iso', type=Path)
+    args = parser.parse_args()
+    if args.reinstall_iso and not (args.update_media and args.uefi_install):
+        parser.error('--reinstall-iso requires --update-media and --uefi-install')
     EVIDENCE.mkdir(exist_ok=True)
-    image = Path(sys.argv[1]).resolve(strict=True)
+    image = args.image.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix='oneos-installed-') as name:
         directory = Path(name)
         disk = directory / 'disposable.qcow2'
         run('qemu-img', 'create', '-f', 'qcow2', str(disk), '40G')
-        if '--firmware' in sys.argv[2:]:
+        if args.firmware:
             firmware_boot(image, directory, disk)
         else:
-            firmware = uefi_options(directory) if '--uefi-install' in sys.argv[2:] else ()
-            update = Path(sys.argv[sys.argv.index('--update-media') + 1]).resolve(strict=True) if '--update-media' in sys.argv[2:] else None
+            firmware = uefi_options(directory) if args.uefi_install else ()
+            update = args.update_media.resolve(strict=True) if args.update_media else None
             install(image, directory, disk, firmware)
-            boot_installed(directory, disk, update, firmware)
+            backup = boot_installed(directory, disk, update, firmware)
             print('PASS: Installed, booted without ISO and verified One Shell sign-in and screen lock.', flush=True)
+            if args.reinstall_iso:
+                EVIDENCE = EVIDENCE / 'after-reinstall'
+                EVIDENCE.mkdir()
+                restore_after_reinstall(args.reinstall_iso.resolve(strict=True), directory, backup, update)

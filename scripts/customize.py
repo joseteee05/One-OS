@@ -126,8 +126,12 @@ copy(brand/'one-ui.py','/usr/lib/oneos/one-ui')
 p('/usr/lib/oneos/one-ui').chmod(0o755)
 p('/usr/bin').mkdir(parents=True, exist_ok=True)
 if not p('/usr/bin/one-ui').is_symlink(): p('/usr/bin/one-ui').symlink_to('../lib/oneos/one-ui')
-for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py','one_store.py'):
+for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py','one_store.py','one_clipboard.py','one_text.py'):
  copy(brand/module,'/usr/lib/oneos/'+module)
+put('/usr/share/applications/one-ui-text.desktop',
+    '[Desktop Entry]\nType=Application\nName=One Text\nGenericName=Text Editor\nGenericName[es]=Editor de texto\n'
+    'Exec=/usr/bin/one-ui text %f\nIcon=oneos-text\nCategories=Utility;TextEditor;\n'
+    'MimeType=text/plain;text/markdown;application/json;\nTerminal=false\n')
 for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','one-settings'),('about','About One OS','oneos'),('dashboard','One Dashboard','oneos'),('store','One Store','system-software-install'),('notes','One Notes','accessories-text-editor'),('calculator','One Calculator','accessories-calculator'),('monitor','One Monitor','utilities-system-monitor'),('calendar','One Calendar','office-calendar'),('tasks','One Tasks','view-task'),('clock','One Clock','clock'),('help','One Help','help-contents')]:
  metadata = {
   'settings': 'Name[es]=Ajustes\nGenericName=System Settings\nGenericName[es]=Configuración del sistema\nKeywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n',
@@ -168,7 +172,7 @@ put('/usr/share/xsessions/oneos-diagnostic.desktop',
     'Exec=/usr/bin/env ONEOS_SAFE_GRAPHICS=1 /usr/bin/one-session\nTryExec=/usr/bin/one-session\nType=Application\nDesktopNames=OneOS\n')
 copy(brand/'one-lock.sh','/usr/bin/one-lock')
 p('/usr/bin/one-lock').chmod(0o755)
-for name in ('lock.png', 'lock-es.png'):
+for name in ('lock.png', 'lock-es.png', 'lock-ca.png'):
  copy(brand/name, '/usr/share/oneos/' + name)
 for path in sorted((brand/'plymouth').iterdir()):
  if path.is_file():

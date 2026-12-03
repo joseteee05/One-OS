@@ -28,9 +28,9 @@ def wait_for(condition, message, timeout=20):
 if os.environ.get('ONEOS_TEST_DISPOSABLE_APT') != '1' or os.geteuid() != 0:
     sys.exit('Run as root only in a disposable package-test environment.')
 
-PACKAGE = 'xterm'
-assert not installed(PACKAGE), f'{PACKAGE} must be absent before the test'
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'branding'))
+PACKAGE = next((name for name in ('xterm', 'zim', 'filelight') if not installed(name)), None)
+assert PACKAGE, 'At least one desktop package fixture must be absent before the test'
+sys.path.insert(0, os.environ.get('ONEOS_STORE_MODULES', str(Path(__file__).resolve().parents[1] / 'branding')))
 
 with TemporaryDirectory() as directory:
     os.environ['XDG_DATA_HOME'] = directory
@@ -47,7 +47,7 @@ with TemporaryDirectory() as directory:
     wait_for(lambda: any(store.results.item(i).toolTip() == PACKAGE for i in range(store.results.count())),
              'XTerm was not found in the real APT catalog')
 
-    def select_xterm(expected_installed):
+    def select_fixture(expected_installed):
         row = next(i for i in range(store.results.count()) if store.results.item(i).toolTip() == PACKAGE)
         store.results.setCurrentRow(row)
         wait_for(lambda: store.selected and store.selected[1] == PACKAGE and store.selected[3] == expected_installed,
@@ -61,16 +61,14 @@ with TemporaryDirectory() as directory:
         print(store.history[-1]['result'], flush=True)
         assert store.history[-1]['result'].startswith('Completed'), store.history[-1]['result']
 
-    select_xterm(False)
+    select_fixture(False)
     assert 'Maintainer' in store.detail.toPlainText()
     transact('install')
     assert installed(PACKAGE)
-    app.primaryScreen().grabWindow(0).save('preflight/store-install-result.png')
     store.view.setCurrentIndex(store.view.findData('search'))
     wait_for(lambda: any(store.results.item(i).toolTip() == PACKAGE for i in range(store.results.count())),
              'XTerm was not found after installing')
-    select_xterm(True)
+    select_fixture(True)
     transact('remove')
     assert not installed(PACKAGE)
-    app.primaryScreen().grabWindow(0).save('preflight/store-removal-result.png')
-    print('PASS: One Store installed and removed XTerm with PackageKit and verified dpkg state.')
+    print(f'PASS: One Store installed and removed {PACKAGE} with PackageKit and verified dpkg state.')

@@ -9,6 +9,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import unicodedata
 
 from gi.repository import Gio, GLib
 
@@ -106,17 +107,61 @@ def transfer(source, destination, mode):
             source.unlink()
 
 
-def search(directory, query):
+def search(directory, query, *, limit=250, deadline=None):
     results = []
-    query = query.casefold()
+    def normalized(text):
+        return ''.join(char for char in unicodedata.normalize('NFKD', text.casefold())
+                       if not unicodedata.combining(char))
+
+    query = normalized(query)
     for root, folders, files in os.walk(directory, followlinks=False):
-        folders[:] = sorted(folder for folder in folders if not folder.startswith('.'))
+        if deadline is not None and time.monotonic() > deadline:
+            break
+        folders[:] = sorted(folder for folder in folders if not folder.startswith('.')
+                            and (deadline is None or not os.path.ismount(Path(root) / folder)))
         for name in (*folders, *sorted(files)):
-            if not name.startswith('.') and query in name.casefold():
+            if not name.startswith('.') and query in normalized(name):
                 results.append(str(Path(root) / name))
-                if len(results) >= 250:
+                if len(results) >= limit:
                     return results
     return results
+
+
+def rename_targets(paths, prefix):
+    prefix = prefix.strip()
+    paths = sorted(set(paths), key=lambda path: (path.name.casefold(), path.name))
+    if not 2 <= len(paths) <= 500 or len({path.parent for path in paths}) != 1:
+        raise ValueError('Select between 2 and 500 items in the same folder.')
+    if not prefix or prefix in ('.', '..') or '/' in prefix or any(ord(char) < 32 for char in prefix):
+        raise ValueError('Enter a valid filename prefix.')
+    width = max(2, len(str(len(paths))))
+    pairs = []
+    for index, source in enumerate(paths, 1):
+        suffix = '' if source.is_dir() and not source.is_symlink() else ''.join(source.suffixes)
+        destination = source.with_name(f'{prefix} {index:0{width}d}{suffix}')
+        if source != destination and (destination.exists() or destination.is_symlink()):
+            raise FileExistsError(destination.name)
+        pairs.append((source, destination))
+    return pairs
+
+
+def rename_batch(paths, prefix):
+    moved = []
+    try:
+        for source, destination in rename_targets(paths, prefix):
+            if source != destination:
+                gio_file(source).move(gio_file(destination), Gio.FileCopyFlags.NO_FALLBACK_FOR_MOVE)
+                moved.append((source, destination))
+    except (GLib.Error, OSError) as error:
+        remaining = []
+        for source, destination in reversed(moved):
+            try:
+                gio_file(destination).move(gio_file(source), Gio.FileCopyFlags.NO_FALLBACK_FOR_MOVE)
+            except GLib.Error:
+                remaining.append(destination.name)
+        if remaining:
+            raise OSError(f"{error}\nNames already changed: {', '.join(remaining)}") from error
+        raise
 
 
 if __name__ == '__main__':
@@ -126,6 +171,10 @@ if __name__ == '__main__':
             transfer(Path(source), Path(arguments[0]), arguments[1])
         elif action == 'search':
             print(json.dumps(search(Path(source), arguments[0])))
+        elif action == 'search-home':
+            print(json.dumps(search(Path(source), arguments[0], limit=40, deadline=time.monotonic() + 2.5)))
+        elif action == 'rename-batch':
+            rename_batch([Path(value) for value in json.load(sys.stdin)], source)
         else:
             perform(action, Path(source), *arguments)
     except (GLib.Error, OSError, ValueError) as error:

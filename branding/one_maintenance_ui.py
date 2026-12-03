@@ -204,6 +204,8 @@ class RecoveryPanel(W.QWidget):
                            'La copia incluye tus carpetas y ajustes personales. Omite cachés, papelera, volúmenes montados y enlaces fuera de tu carpeta personal.'))
         self.backup = action(layout, tr('Create a backup on another drive…', 'Crear copia en otra unidad…'),
                              lambda: self.choose('backup'), primary=True)
+        self.selected = action(layout, tr('Back up a personal folder…', 'Copiar una carpeta personal…'),
+                               self.choose_personal_folder)
         self.verify = action(layout, tr('Verify a backup…', 'Verificar una copia…'), lambda: self.choose('verify'))
         self.restore = action(layout, tr('Restore to a new folder…', 'Recuperar en una carpeta nueva…'),
                               lambda: self.choose('restore'))
@@ -217,6 +219,7 @@ class RecoveryPanel(W.QWidget):
                     timeout=5000)
         if installer_command():
             self.backup.setEnabled(False)
+            self.selected.setEnabled(False)
             self.restore.setEnabled(False)
             message(layout, tr('Review the disk and partition summary in the installer before confirming any erase.',
                                'Revisa el resumen de disco y particiones del instalador antes de confirmar un borrado.'))
@@ -228,19 +231,26 @@ class RecoveryPanel(W.QWidget):
         layout.addWidget(self.progress)
         self.status = message(layout, '')
 
-    def choose(self, operation):
+    def choose_personal_folder(self):
+        source = W.QFileDialog.getExistingDirectory(self, tr('Choose a personal folder', 'Elige una carpeta personal'),
+                                                     str(Path.home()))
+        if source:
+            self.choose('backup', '--folder', source)
+
+    def choose(self, operation, *arguments):
         folder = W.QFileDialog.getExistingDirectory(self, tr('Select a folder on your drive', 'Elige una carpeta en la unidad'))
         if not folder:
             return
         self.progress.show()
         self.status.setText(tr('Working…', 'Procesando…'))
-        enabled = [button.isEnabled() for button in (self.backup, self.verify, self.restore)]
-        for button in (self.backup, self.verify, self.restore):
+        buttons = (self.backup, self.selected, self.verify, self.restore)
+        enabled = [button.isEnabled() for button in buttons]
+        for button in buttons:
             button.setEnabled(False)
 
         def done(output, ok):
             self.progress.hide()
-            for button, active in zip((self.backup, self.verify, self.restore), enabled):
+            for button, active in zip(buttons, enabled):
                 button.setEnabled(active)
             if ok and operation != 'restore':
                 data = json.loads(output)
@@ -255,7 +265,7 @@ class RecoveryPanel(W.QWidget):
             else:
                 self.status.setText(output or tr('Recovery operation failed.', 'La operación de recuperación falló.'))
 
-        run_command(self, (sys.executable, str(MODULES / 'one_recovery.py'), operation, folder), done, timeout=0)
+        run_command(self, (sys.executable, str(MODULES / 'one_recovery.py'), operation, folder, *arguments), done, timeout=0)
 
 
 PORTABLE = ('appearance/', 'desktop/', 'dock/', 'keyboard/', 'notifications/', 'power/', 'display/')

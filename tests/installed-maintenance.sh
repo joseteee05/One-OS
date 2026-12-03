@@ -54,13 +54,21 @@ mkdir -p "$backup"
 mkfs.ext4 -F -L ONEOS_QA_BACKUP "$disk" >/dev/null
 mount "$disk" "$backup"
 trap 'umount "$backup"' EXIT
-chown "$account" "$backup"
 recovery=/usr/lib/oneos/one_recovery.py
-runuser -u "$account" -- /usr/bin/python3 "$recovery" backup "$backup"
-copy=$(find "$backup" -maxdepth 1 -type d -name 'OneOS-*-Backup' -print -quit)
-runuser -u "$account" -- /usr/bin/python3 "$recovery" verify "$copy"
-mkdir -p "$home_dir/Documents"
+for user in "$account" "$second_account"; do
+  mkdir "$backup/$user"
+  chown "$user" "$backup/$user"
+  runuser -u "$user" -- /usr/bin/python3 "$recovery" backup "$backup/$user"
+  copy=$(find "$backup/$user" -maxdepth 1 -type d -name 'OneOS-*-Backup' -print -quit)
+  runuser -u "$user" -- /usr/bin/python3 "$recovery" verify "$copy"
+done
+copy=$(find "$backup/$account" -maxdepth 1 -type d -name 'OneOS-*-Backup' -print -quit)
 restored=$(runuser -u "$account" -- /usr/bin/python3 "$recovery" restore "$copy")
 cmp "$restored/Documents/keep-me.txt" "$home_dir/Documents/keep-me.txt"
 cmp "$restored/.config/iOne/QA.conf" "$home_dir/.config/iOne/QA.conf"
+if [[ -f "$updates/store-transaction.py" ]]; then
+  apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 update
+  QT_QPA_PLATFORM=offscreen ONEOS_TEST_DISPOSABLE_APT=1 ONEOS_STORE_MODULES=/usr/lib/oneos \
+    /usr/bin/python3 "$updates/store-transaction.py"
+fi
 printf 'one os update verified\n'

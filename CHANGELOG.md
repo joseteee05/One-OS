@@ -7,6 +7,10 @@
 - One Store usa una interfaz Qt y los servicios PackageKit y Flatpak. KDE Discover está disponible desde la propia tienda.
 - GitHub Actions prepara el paquete firmado 8.0 y prueba la migración partiendo de la imagen verificada de Beta 7.
 - Ajustes distingue los canales Beta y Estable. La futura versión estable exige la firma de su etiqueta de lanzamiento.
+- El escritorio añade historial de portapapeles en memoria con activación voluntaria, colocación de ventanas por tercios y un editor UTF‑8 con guardado atómico.
+- Archivos incorpora renombrado múltiple sin sobreescribir destinos. El buscador local puede recorrer subcarpetas sin bloquear la interfaz.
+- El restablecimiento admite copias de una carpeta e inventario de software. La prueba de migración prepara copias de dos cuentas para restaurarlas tras una reinstalación.
+- El Centro de control expone entrada de micrófono. Ajustes añade inicio automático de aplicaciones, acceso a clientes de juegos, salud de batería y controladores PCI cuando están disponibles.
 
 ## One OS Native 1.0 Build 07
 

@@ -9,9 +9,10 @@ import sys
 
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
+from one_clipboard import ClipboardHistory
 from one_notifications import Notifications
 from one_display import connected_outputs
-from one_windows import SnapPreview, place_window, set_workspace_names, target_area
+from one_windows import SnapPreview, place_window, set_workspace_names, tile_area
 from one_system import apply_saved_keyboard, installer_command, kernel_arguments, launch_installer
 from silver_glass import (one_icon, appearance, apply_palette, asset, dark_appearance, graphics_profile, icon_variant, label,
                           has_compositor, read_command, run_command, settings_text, wallpaper_path)
@@ -440,6 +441,7 @@ class Shell:
         self.dock_timer.setInterval(125)
         self.dock_timer.timeout.connect(self.update_dock_visibility)
         self.dock_alignment = 'center'
+        self.clipboard_history = ClipboardHistory(app)
         self.init_bar(live)
         self.init_dock()
         self.init_widgets()
@@ -483,11 +485,21 @@ class Shell:
         self.stats_timer.timeout.connect(self.refresh)
         self.stats_timer.start(2000)
         if not live and app.platformName() == 'xcb' and os.environ.get('ONEOS_PREFLIGHT') != '1':
+            C.QTimer.singleShot(1000, self.start_user_apps)
             self.updates_timer = C.QTimer(app, interval=3 * 60 * 60 * 1000)
             self.updates_timer.timeout.connect(self.check_app_updates)
             self.updates_timer.start()
             C.QTimer.singleShot(90000, self.check_app_updates)
         self.refresh()
+
+    def start_user_apps(self):
+        for identity in self.settings.value('desktop/startup_apps', [], type=list):
+            entry = Gio.DesktopAppInfo.new(identity)
+            if entry is not None and entry.should_show():
+                try:
+                    entry.launch([], None)
+                except GLib.Error as error:
+                    print(f'Could not start {identity}: {error}', file=sys.stderr)
 
     def panel(self, title, radius):
         flags = (Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint |
@@ -521,6 +533,7 @@ class Shell:
         self.popup_item(menu, settings_text('About One OS', 'Acerca de One OS'), lambda: self.open_ui('about'))
         self.popup_item(menu, settings_text('Settings', 'Ajustes'), lambda: self.open_ui('settings'))
         self.popup_item(menu, 'One Store', lambda: self.open_ui('store'))
+        self.popup_item(menu, settings_text('Clipboard', 'Portapapeles'), lambda: self.clipboard_history.open(self.top))
         self.popup_item(menu, settings_text('Help', 'Ayuda'), lambda: self.open_ui('help'))
         if live and installer_command():
             self.popup_item(menu, settings_text('Install One OS', 'Instalar One OS'),
@@ -1157,14 +1170,37 @@ class Shell:
         layout.addLayout(actions)
         for title, action in (
             (settings_text('Focus', 'Mostrar'), lambda item: self.activate_window(dialog, item)),
-            (settings_text('Snap left', 'Acoplar a la izquierda'), lambda item: self.snap_window(dialog, item, False)),
-            (settings_text('Snap right', 'Acoplar a la derecha'), lambda item: self.snap_window(dialog, item, True)),
+            (settings_text('Toggle always on top', 'Cambiar siempre visible'),
+             lambda item: start('wmctrl', '-ir', item.data(Qt.ItemDataRole.UserRole), '-b', 'toggle,above')),
         ):
             button = W.QPushButton(title)
             button.setEnabled(False)
             windows.currentItemChanged.connect(lambda item, _, button=button: button.setEnabled(item is not None))
             button.clicked.connect(lambda checked=False, action=action: action(windows.currentItem()))
             actions.addWidget(button)
+        place = W.QPushButton(settings_text('Place window', 'Colocar ventana'))
+        place.setEnabled(False)
+        windows.currentItemChanged.connect(lambda item, _: place.setEnabled(item is not None))
+        destinations = W.QMenu(place)
+        for caption, options in (
+            (settings_text('Halves', 'Mitades'), [(settings_text('Left', 'Izquierda'), (0, 2)),
+                                                  (settings_text('Right', 'Derecha'), (1, 2))]),
+            (settings_text('Thirds', 'Tercios'), [(settings_text('Left', 'Izquierda'), (0, 3)),
+                                                  (settings_text('Center', 'Centro'), (1, 3)),
+                                                  (settings_text('Right', 'Derecha'), (2, 3))]),
+            (settings_text('Corners', 'Esquinas'), [
+                (settings_text('Top left', 'Superior izquierda'), (0, 2, 0, 2)),
+                (settings_text('Top right', 'Superior derecha'), (1, 2, 0, 2)),
+                (settings_text('Bottom left', 'Inferior izquierda'), (0, 2, 1, 2)),
+                (settings_text('Bottom right', 'Inferior derecha'), (1, 2, 1, 2)),
+            ]),
+        ):
+            section = destinations.addMenu(caption)
+            for name, position in options:
+                self.popup_item(section, name,
+                                lambda position=position: self.snap_window(dialog, windows.currentItem(), position))
+        place.setMenu(destinations)
+        actions.addWidget(place)
         move = W.QPushButton(settings_text('Move to desktop…', 'Mover a escritorio…'))
         move.setEnabled(False)
         windows.currentItemChanged.connect(lambda item, _: move.setEnabled(item is not None))
@@ -1258,12 +1294,12 @@ class Shell:
             dialog.close()
             start('wmctrl', '-ia', item.data(Qt.ItemDataRole.UserRole))
 
-    def snap_window(self, dialog, item, right):
+    def snap_window(self, dialog, item, position):
         if not item:
             return
         window = item.data(Qt.ItemDataRole.UserRole)
         dialog.close()
-        place_window(self.app, window, target_area(self.work_area(self.screen), right),
+        place_window(self.app, window, tile_area(self.work_area(self.screen), *position),
                      lambda: start('wmctrl', '-ia', window))
 
     def ready(self, live_check):

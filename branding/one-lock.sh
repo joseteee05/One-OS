@@ -12,6 +12,7 @@ if command -v mpv >/dev/null && [ -r /usr/share/oneos/lock.png ]; then
     export XSECURELOCK_IMAGE_DURATION_SECONDS=inf
     export XSECURELOCK_VIDEOS_FLAGS='--no-config --vo=x11 --hwdec=no --panscan=1.0'
     case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+        ca*) export XSECURELOCK_LIST_VIDEOS_COMMAND='printf "%s\n" /usr/share/oneos/lock-ca.png' ;;
         es*) export XSECURELOCK_LIST_VIDEOS_COMMAND='printf "%s\n" /usr/share/oneos/lock-es.png' ;;
         *) export XSECURELOCK_LIST_VIDEOS_COMMAND='printf "%s\n" /usr/share/oneos/lock.png' ;;
     esac

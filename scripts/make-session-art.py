@@ -55,6 +55,7 @@ def scene(width, height, hint=None, *, boot_menu=False):
 if __name__ == '__main__':
     scene(1600, 1000, 'Session locked').save(BRAND/'lock.png', optimize=True)
     scene(1600, 1000, 'Sesión bloqueada').save(BRAND/'lock-es.png', optimize=True)
+    scene(1600, 1000, 'Sessió bloquejada').save(BRAND/'lock-ca.png', optimize=True)
     scene(960, 520).save(BRAND/'installer/oneos-welcome.png', optimize=True)
     scene(640, 480, boot_menu=True).save(BRAND/'installer/boot-menu.png', optimize=True)
     logo = Image.new('RGBA', (288, 220))
