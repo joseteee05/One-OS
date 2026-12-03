@@ -5,7 +5,7 @@ import sys
 
 from PyQt6 import QtCore as C, QtWidgets as W
 from one_system import installer_command, launch_installer
-from one_updates import STATE, installed_version, is_live
+from one_updates import installed_version, is_live, read_history, reboot_pending
 from silver_glass import appearance, build_label, label, run_command, settings_text as tr
 
 MODULES = Path(__file__).resolve().parent
@@ -39,6 +39,9 @@ class UpdatePanel(W.QWidget):
             'Las actualizaciones de One OS conservan tu cuenta, tus aplicaciones y tus archivos.'))
         self.package_version = message(layout, build_label())
         self.refresh_version()
+        if reboot_pending():
+            self.status.setText(tr('Restart pending to use the updated components.',
+                                   'Reinicio pendiente para cargar los componentes actualizados.'))
         self.progress = W.QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.hide()
@@ -158,10 +161,7 @@ class UpdatePanel(W.QWidget):
         run_command(self, (*MAINTAIN, operation, *paths), done, timeout=0)
 
     def history(self):
-        try:
-            entries = json.loads((STATE / 'history.json').read_text())
-        except (OSError, ValueError):
-            entries = []
+        entries = read_history()
         statuses = {'installed': tr('Installed', 'Instalada'), 'installing': tr('In progress', 'En curso'),
                     'interrupted': tr('Interrupted', 'Interrumpida'), 'repaired': tr('Repaired', 'Reparada')}
         text = '\n'.join(f"{row['time']}    {row['version']}    {statuses.get(row['status'], row['status'])}"
@@ -177,6 +177,7 @@ class RecoveryPanel(W.QWidget):
         super().__init__()
         layout = W.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(label(tr('Keep personal files', 'Conservar archivos personales'), 'widgetTitle'))
         message(layout, tr(
             'To reinstall and keep your files, create a verified copy on a separate drive. Start from the One OS USB, reinstall, then restore the copy from this screen.',
             'Para reinstalar y conservar tus archivos, crea una copia verificada en otra unidad. Arranca desde el USB de One OS, reinstala y vuelve a esta pantalla para recuperar la copia.'))
@@ -187,6 +188,14 @@ class RecoveryPanel(W.QWidget):
         self.verify = action(layout, tr('Verify a backup…', 'Verificar una copia…'), lambda: self.choose('verify'))
         self.restore = action(layout, tr('Restore to a new folder…', 'Recuperar en una carpeta nueva…'),
                               lambda: self.choose('restore'))
+        layout.addWidget(label(tr('Start over', 'Empezar desde cero'), 'widgetTitle'))
+        message(layout, tr(
+            'Boot from the One OS USB and choose Erase disk in the installer. The confirmation shows the exact disk.',
+            'Arranca desde el USB de One OS y elige Borrar disco en el instalador. La confirmación muestra el disco exacto.'))
+        storage = message(layout, '')
+        run_command(storage, ('lsblk', '-n', '-o', 'NAME,SIZE,TYPE,FSTYPE'),
+                    lambda text, ok: storage.setText(tr('Detected storage', 'Almacenamiento detectado') + '\n' + text if ok else ''),
+                    timeout=5000)
         if installer_command():
             self.backup.setEnabled(False)
             self.restore.setEnabled(False)
@@ -230,7 +239,12 @@ class RecoveryPanel(W.QWidget):
         run_command(self, (sys.executable, str(MODULES / 'one_recovery.py'), operation, folder), done, timeout=0)
 
 
-PORTABLE = ('appearance/', 'desktop/', 'dock/', 'keyboard/', 'notifications/', 'power/')
+PORTABLE = ('appearance/', 'desktop/', 'dock/', 'keyboard/', 'notifications/', 'power/', 'display/')
+
+
+def portable_value(value):
+    return type(value) in (str, bool, int) or (isinstance(value, list) and len(value) <= 64
+                                              and all(isinstance(item, str) and len(item) <= 4096 for item in value))
 
 
 def portable_preferences(layout):
@@ -240,7 +254,7 @@ def portable_preferences(layout):
         if path:
             preferences = appearance()
             data = {key: preferences.value(key) for key in preferences.allKeys()
-                    if key.startswith(PORTABLE) and type(preferences.value(key)) in (str, bool, int)}
+                    if key.startswith(PORTABLE) and portable_value(preferences.value(key))}
             output = C.QSaveFile(path)
             if not output.open(C.QIODevice.OpenModeFlag.WriteOnly):
                 status.setText(tr('Could not write the file.', 'No se pudo escribir el archivo.'))
@@ -265,7 +279,7 @@ def portable_preferences(layout):
                 raise ValueError('format')
             preferences = appearance()
             for key, value in data.items():
-                if key.startswith(PORTABLE) and type(value) in (str, bool, int):
+                if key.startswith(PORTABLE) and portable_value(value):
                     preferences.setValue(key, value)
             preferences.sync()
             status.setText(tr('Preferences imported.', 'Preferencias importadas.'))

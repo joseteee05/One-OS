@@ -67,15 +67,51 @@ def verify(package, bundle):
         str(package), timeout=180)
 
 
-def record(previous, version, status):
-    filename = STATE / 'history.json'
+def read_history():
     try:
-        log = json.loads(filename.read_text())
+        log = json.loads((STATE / 'history.json').read_text())
+        return log if isinstance(log, list) else []
     except (OSError, ValueError):
-        log = []
-    log = log[-19:] if isinstance(log, list) else []
+        return []
+
+
+def boot_id():
+    try:
+        return Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    except OSError:
+        return ''
+
+
+def reboot_pending():
+    return any(row.get('status') == 'installed' and row.get('boot') == boot_id() and boot_id()
+               for row in read_history()[-4:])
+
+
+def snapshot_if_supported(version):
+    if not Path('/usr/bin/btrfs').exists():
+        return None
+    filesystem = run('/usr/bin/findmnt', '-n', '-o', 'FSTYPE', '--target', '/', capture=True).stdout.strip()
+    if filesystem != 'btrfs':
+        return None
+    parent = Path('/.oneos-snapshots')
+    parent.mkdir(mode=0o700, exist_ok=True)
+    if parent.is_symlink() or parent.stat().st_uid != 0:
+        raise ValueError('Unsafe directory for system snapshots')
+    destination = parent / f'before-{version}'
+    if destination.exists():
+        return str(destination)
+    result = subprocess.run(('/usr/bin/btrfs', 'subvolume', 'snapshot', '-r', '/', str(destination)),
+                            check=False, env=ENV, capture_output=True, text=True, timeout=30)
+    # A top-level Btrfs filesystem cannot be snapshotted. Recovery still has the configuration archive.
+    return str(destination) if result.returncode == 0 else None
+
+
+def record(previous, version, status, snapshot=None):
+    filename = STATE / 'history.json'
+    log = read_history()[-19:]
     log.append({'time': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
-                'previous': previous, 'version': version, 'status': status})
+                'previous': previous, 'version': version, 'status': status, 'boot': boot_id(),
+                'snapshot': snapshot})
     with tempfile.NamedTemporaryFile(mode='w', dir=STATE, delete=False) as output:
         json.dump(log, output, indent=2)
         os.fchmod(output.fileno(), 0o644)
@@ -117,7 +153,8 @@ def install(source, signature):
                 run('/usr/bin/tar', '-cf', archive, *(path.lstrip('/') for path in configuration), cwd='/')
                 archive.chmod(0o600)
                 os.replace(archive, STATE / 'previous-configuration.tar')
-            record(current, version, 'installing')
+            snapshot = snapshot_if_supported(current)
+            record(current, version, 'installing', snapshot)
             try:
                 # APT validates dependencies, takes the package locks, and refuses removals.
                 folder_path = Path(folder)
@@ -131,7 +168,7 @@ def install(source, signature):
             except (OSError, subprocess.SubprocessError, ValueError):
                 record(current, version, 'interrupted')
                 raise
-            record(current, version, 'installed')
+            record(current, version, 'installed', snapshot)
 
 
 def repair():

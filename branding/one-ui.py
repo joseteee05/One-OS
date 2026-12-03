@@ -1375,6 +1375,8 @@ class Settings(Window):
  def build_notifications(self, page):
   preferences = self.card(page, settings_text('Notification delivery', 'Entrega de notificaciones'))
   self.option(preferences, settings_text('Show banners', 'Mostrar avisos emergentes'), 'notifications/banners', True)
+  self.option(preferences, settings_text('Application update notices', 'Avisos de actualizaciones de apps'),
+              'notifications/app_updates', True)
   preferences.addWidget(label(settings_text('The notification center keeps the current session’s history.',
                                             'El centro conserva el historial de la sesión actual.'), 'sub'))
   self.button(page, self.section_title('Focus'), lambda: self.select_section('Focus'))

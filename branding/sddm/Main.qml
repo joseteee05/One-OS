@@ -7,9 +7,10 @@ Item {
     width: 1440
     height: 900
     property date now: new Date()
+    property bool waiting: false
 
     component GlassField: TextField {
-        implicitHeight: 47
+        implicitHeight: screen.height < 670 ? 39 : 47
         leftPadding: 16
         rightPadding: 16
         font.pixelSize: 15
@@ -23,7 +24,8 @@ Item {
     }
 
     function authenticate() {
-        if (username.text.trim().length && password.text.length) {
+        if (!waiting && username.text.trim().length && password.text.length) {
+            waiting = true
             feedback.text = qsTr("Signing in…")
             sddm.login(username.text.trim(), password.text, sessions.currentIndex)
         }
@@ -39,6 +41,7 @@ Item {
     Connections {
         target: sddm
         function onLoginFailed() {
+            screen.waiting = false
             password.clear()
             feedback.text = qsTr("Sign-in failed. Check your username and password.")
             password.forceActiveFocus()
@@ -94,7 +97,7 @@ Item {
     Rectangle {
         id: card
         width: Math.min(474, screen.width - 44)
-        height: content.implicitHeight + 48
+        height: content.implicitHeight + (screen.height < 670 ? 28 : 48)
         anchors.verticalCenter: parent.verticalCenter
         x: screen.width >= 820 ? screen.width - width - Math.max(34, screen.width * 0.07) : (screen.width - width) / 2
         radius: 32
@@ -106,12 +109,12 @@ Item {
 
         ColumnLayout {
             id: content
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 24 }
-            spacing: 13
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: screen.height < 670 ? 14 : 24 }
+            spacing: screen.height < 670 ? 8 : 13
             Image {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: 132
-                Layout.preferredHeight: 103
+                Layout.preferredHeight: screen.height < 670 ? 70 : 103
                 source: "orbit.png"
                 fillMode: Image.PreserveAspectFit
             }
@@ -119,7 +122,7 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 text: "One OS"
                 color: "#292133"
-                font.pixelSize: 38
+                font.pixelSize: screen.height < 670 ? 31 : 38
                 font.weight: Font.DemiBold
             }
             Text {
@@ -157,7 +160,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 42
                 text: qsTr("Sign In")
-                enabled: username.text.trim().length > 0 && password.text.length > 0
+                enabled: !screen.waiting && username.text.trim().length > 0 && password.text.length > 0
                 onClicked: screen.authenticate()
                 background: Rectangle {
                     radius: 13
@@ -177,6 +180,7 @@ Item {
                 Layout.fillWidth: true
                 color: "#913d50"
                 wrapMode: Text.WordWrap
+                Accessible.name: text
                 visible: text.length > 0
             }
             ComboBox {

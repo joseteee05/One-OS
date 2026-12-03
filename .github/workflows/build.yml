@@ -181,6 +181,7 @@ jobs:
           mapfile -t parts < <(compgen -G "$parts_dir/$ONEOS_ARTIFACT.iso.part*" | sort)
           test "${#parts[@]}" -eq 3
           cat "${parts[@]}" | sha256sum | awk '{print $1}' | diff - <(cut -d' ' -f1 dist/SHA256SUMS.txt)
+          python3 scripts/release-downloads.py "$GITHUB_REPOSITORY" "$TAG" dist/SHA256SUMS.txt "${parts[@]}" > "$parts_dir/download.json"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --target "$GITHUB_SHA" --title 'One OS Native 1.0 Build 07' \
               --notes-file docs/BUILD-07-DOWNLOAD.md --draft --prerelease
@@ -192,6 +193,6 @@ jobs:
           /usr/bin/python3 -c "from PIL import Image; Image.open('dist/live-desktop.ppm').save('$display/qemu/iso-live-calamares.png')"
           (cd "$display" && zip -q -r "$RUNNER_TEMP/OneOS-B07-Capturas.zip" .)
           (cd branding && zip -q -r "$RUNNER_TEMP/OneOS-B07-Iconos.zip" icons)
-          gh release upload "$TAG" "${parts[@]}" dist/SHA256SUMS.txt dist/BUILD-REPORT.txt dist/PACKAGES.tsv dist/APT-SOURCES.txt dist/oneos-desktop_*_all.deb dist/oneos-desktop_*_all.deb.sigstore.json \
+          gh release upload "$TAG" "${parts[@]}" "$parts_dir/download.json" dist/SHA256SUMS.txt dist/BUILD-REPORT.txt dist/PACKAGES.tsv dist/APT-SOURCES.txt dist/oneos-desktop_*_all.deb dist/oneos-desktop_*_all.deb.sigstore.json \
             "$RUNNER_TEMP/OneOS-B07-Capturas.zip" "$RUNNER_TEMP/OneOS-B07-Iconos.zip" --clobber
           gh release edit "$TAG" --draft=false

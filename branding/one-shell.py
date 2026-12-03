@@ -470,6 +470,11 @@ class Shell:
         self.stats_timer = C.QTimer(app)
         self.stats_timer.timeout.connect(self.refresh)
         self.stats_timer.start(2000)
+        if not live and app.platformName() == 'xcb' and os.environ.get('ONEOS_PREFLIGHT') != '1':
+            self.updates_timer = C.QTimer(app, interval=3 * 60 * 60 * 1000)
+            self.updates_timer.timeout.connect(self.check_app_updates)
+            self.updates_timer.start()
+            C.QTimer.singleShot(90000, self.check_app_updates)
         self.refresh()
 
     def panel(self, title, radius):
@@ -852,6 +857,23 @@ class Shell:
                     start('xrandr', '--output', output.name, '--mode', mode.resolution, '--rate', mode.rate)
 
         self.display_query = read_command(self.app, ('xrandr', '--query', '--props'), done, timeout=5000)
+
+    def check_app_updates(self):
+        if not self.settings.value('notifications/app_updates', True, type=bool):
+            return
+
+        def flatpak(text):
+            available = tuple(sorted(set(text.splitlines())))
+            if available and available != getattr(self, 'reported_updates', ()):
+                self.reported_updates = available
+                self.notifications.publish('One Store', settings_text('Application updates available',
+                                                                      'Hay actualizaciones de aplicaciones'),
+                                           settings_text('Open Discover to review the available updates.',
+                                                         'Abre Discover para revisar las actualizaciones.'),
+                                           lambda: start('plasma-discover', '--mode', 'update'))
+
+        read_command(self.app, ('flatpak', 'remote-ls', '--updates', '--cached', '--columns=application'),
+                     flatpak, timeout=8000)
 
     def sync_idle(self):
         if self.app.platformName() != 'xcb' or os.environ.get('ONEOS_PREFLIGHT') == '1':

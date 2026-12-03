@@ -109,7 +109,7 @@ def verify_backup(folder):
         raise ValueError('Invalid One OS backup manifest')
     metadata = json.loads(raw)
     payload = folder / PAYLOAD
-    if (metadata.get('format') != 1 or payload.stat().st_size != metadata.get('bytes') or
+    if (not isinstance(metadata, dict) or metadata.get('format') != 1 or payload.stat().st_size != metadata.get('bytes') or
             sha256(payload) != metadata.get('sha256')):
         raise ValueError('The backup checksum does not match')
     return metadata

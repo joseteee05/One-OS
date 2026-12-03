@@ -64,6 +64,39 @@ def store_sources(layout):
     status = message(layout, '')
     button = action(layout, tr('Enable Flathub for my account', 'Activar Flathub para mi cuenta'), lambda: enable())
     action(layout, tr('Check software sources', 'Comprobar fuentes de software'), lambda: check())
+    action(layout, tr('Diagnose Discover', 'Diagnosticar Discover'), lambda: diagnose())
+    diagnostics_status = message(layout, '')
+
+    def diagnose():
+        diagnostics_status.setText(tr('Diagnosing…', 'Ejecutando diagnóstico…'))
+
+        def network(state, ok):
+            if ok and state in ('none', 'portal', 'limited'):
+                diagnostics_status.setText(tr('The network is offline, limited or behind a sign-in page.',
+                                              'La red está desconectada, limitada o requiere iniciar sesión.'))
+                return
+
+            def backend(_, ready):
+                if not ready:
+                    diagnostics_status.setText(tr('PackageKit did not respond.', 'PackageKit no respondió.'))
+                    return
+
+                def catalog(text, ok):
+                    if not ok or not text:
+                        diagnostics_status.setText(tr('PackageKit responded. Refresh the application catalog in Discover.',
+                                                      'PackageKit respondió. Actualiza el catálogo de aplicaciones en Discover.'))
+                    else:
+                        diagnostics_status.setText(tr('PackageKit and the local catalog responded. Installing software can request an administrator password.',
+                                                      'PackageKit y el catálogo local respondieron. Instalar software puede requerir la contraseña de un administrador.'))
+
+                run_command(button, ('appstreamcli', 'status'), catalog, timeout=8000)
+
+            run_command(button, ('gdbus', 'call', '--system', '--dest', 'org.freedesktop.PackageKit',
+                                 '--object-path', '/org/freedesktop/PackageKit', '--method',
+                                 'org.freedesktop.DBus.Properties.Get', 'org.freedesktop.PackageKit', 'BackendName'),
+                        backend, timeout=8000)
+
+        run_command(button, ('nmcli', 'networking', 'connectivity'), network, timeout=5000)
 
     def check():
         status.setText(tr('Checking…', 'Comprobando…'))

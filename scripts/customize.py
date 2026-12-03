@@ -136,7 +136,7 @@ for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One
  put(f'/usr/share/applications/one-ui-{mode}.desktop',
      f'[Desktop Entry]\nType=Application\nName={label}\n{metadata}'
      f'Exec=/usr/bin/one-ui {mode}\nIcon=oneos-{mode if mode != "dashboard" else "welcome"}\nCategories={categories}\nTerminal=false\n')
-for name in ('INSTALL.md', 'CHANGELOG.md', 'docs/GETTING-STARTED.md'):
+for name in ('INSTALL.md', 'CHANGELOG.md', 'RECOVERY.md', 'docs/BUILD-07.md', 'docs/GETTING-STARTED.md'):
  document = brand.parent / name
  copy(document, '/usr/share/doc/oneos-native/' + document.name)
 copy(brand/'one-settings.svg','/usr/share/icons/hicolor/scalable/apps/one-settings.svg')

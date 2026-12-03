@@ -30,6 +30,7 @@ class Notifications(QtCore.QObject):
     def __init__(self, app):
         super().__init__(app)
         self.messages = {}
+        self.actions = {}
         self.sequence = 0
         self.dialog = None
         self.button = None
@@ -90,10 +91,31 @@ class Notifications(QtCore.QObject):
             invocation.return_value(GLib.Variant('()', ()))
             self.refresh()
 
+    def publish(self, name, title, body, action=None):
+        self.sequence = self.sequence % 4_294_967_295 + 1
+        identifier = self.sequence
+        self.messages[identifier] = (name, title, body, QtCore.QTime.currentTime())
+        if action:
+            self.actions[identifier] = action
+        if len(self.messages) > 40:
+            self.close_message(next(iter(self.messages)), 1)
+        self.refresh()
+        self.settings.sync()
+        if self.settings.value('notifications/banners', True, type=bool) and not self.settings.value('notifications/quiet', False, type=bool):
+            self.show_banner(identifier, self.messages[identifier])
+
+    def invoke(self, identifier):
+        action = self.actions.get(identifier)
+        if action:
+            action()
+            if self.banner:
+                self.banner.hide()
+
     def close_message(self, identifier, reason):
         if self.banner is not None and identifier == self.banner_identifier:
             self.banner.hide()
-        if self.messages.pop(identifier, None) is not None:
+        self.actions.pop(identifier, None)
+        if self.messages.pop(identifier, None) is not None and self.bus:
             self.bus.emit_signal(None, OBJECT, INTERFACE, 'NotificationClosed',
                                  GLib.Variant('(uu)', (identifier, reason)))
 
@@ -120,6 +142,9 @@ class Notifications(QtCore.QObject):
             for widget in (self.banner_app, self.banner_title, self.banner_body):
                 widget.setWordWrap(True)
                 layout.addWidget(widget)
+            self.banner_action = QtWidgets.QPushButton(settings_text('Open', 'Abrir'))
+            self.banner_action.clicked.connect(lambda: self.invoke(self.banner_identifier))
+            layout.addWidget(self.banner_action)
             self.banner_timer = QtCore.QTimer(self)
             self.banner_timer.setSingleShot(True)
             self.banner_timer.timeout.connect(self.banner.hide)
@@ -129,6 +154,7 @@ class Notifications(QtCore.QObject):
         self.banner_title.setText(title)
         self.banner_body.setText(body[:180])
         self.banner_body.setVisible(bool(body))
+        self.banner_action.setVisible(identifier in self.actions)
         self.banner.adjustSize()
         geometry = screen.geometry()
         self.banner.move(geometry.right() - self.banner.width() - 13, geometry.top() + 42)
@@ -157,6 +183,7 @@ class Notifications(QtCore.QObject):
             self.items = QtWidgets.QListWidget()
             self.items.setWordWrap(True)
             layout.addWidget(self.items, 1)
+            self.items.itemActivated.connect(lambda item: self.invoke(item.data(QtCore.Qt.ItemDataRole.UserRole)))
             self.clear_button = QtWidgets.QPushButton(settings_text('Clear all', 'Borrar todas'))
             self.clear_button.clicked.connect(self.clear)
             layout.addWidget(self.clear_button)
@@ -182,8 +209,8 @@ class Notifications(QtCore.QObject):
         self.clear_button.setEnabled(count > 0)
         self.items.clear()
         grouped = {}
-        for notice in reversed(tuple(self.messages.values())):
-            grouped.setdefault(notice[0] or 'One OS', []).append(notice)
+        for identifier, notice in reversed(tuple(self.messages.items())):
+            grouped.setdefault(notice[0] or 'One OS', []).append((identifier, notice))
         for name, notices in grouped.items():
             group = QtWidgets.QListWidgetItem(name)
             font = group.font()
@@ -191,8 +218,11 @@ class Notifications(QtCore.QObject):
             group.setFont(font)
             group.setFlags(QtCore.Qt.ItemFlag.NoItemFlags)
             self.items.addItem(group)
-            for _, title, body, time in notices:
+            for identifier, (_, title, body, time) in notices:
                 details = time.toString('HH:mm')
                 item = QtWidgets.QListWidgetItem(f'{title}\n{body}\n{details}' if body else f'{title}\n{details}')
+                item.setData(QtCore.Qt.ItemDataRole.UserRole, identifier)
+                if identifier in self.actions:
+                    item.setToolTip(settings_text('Open with Enter', 'Abrir con Intro'))
                 item.setSizeHint(QtCore.QSize(0, 76))
                 self.items.addItem(item)
