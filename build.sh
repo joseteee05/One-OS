@@ -121,26 +121,23 @@ KERNEL_VERSION=${versioned_initrd[0]#initrd.img-}
   exit 1
 }
 chroot "$TMP/rootfs" plymouth-set-default-theme oneos
-(
-  mounted=()
-  unmount_boot_paths() {
-    for ((i=${#mounted[@]} - 1; i >= 0; i--)); do umount "${mounted[i]}"; done
-  }
-  trap unmount_boot_paths EXIT
+# Keep the initramfs hooks' mounts out of the builder and the SquashFS source.
+unshare --mount --propagation private -- bash -s -- "$TMP/rootfs" "$KERNEL_VERSION" <<'INITRAMFS'
+  set -Eeuo pipefail
+  root=$1
   for source in /dev /proc /sys; do
-    target="$TMP/rootfs$source"
+    target="$root$source"
     mkdir -p "$target"
     mount --bind "$source" "$target"
-    mounted+=("$target")
   done
-  mkdir -p "$TMP/rootfs/tmp"
-  chroot "$TMP/rootfs" mkinitramfs -o /tmp/oneos-live-initrd "$KERNEL_VERSION"
-)
+  mkdir -p "$root/tmp"
+  chroot "$root" mkinitramfs -o /tmp/oneos-live-initrd "$2"
+INITRAMFS
 mv "$TMP/rootfs/tmp/oneos-live-initrd" "$TMP/live-initrd"
 install -D -m 644 "$TMP/live-initrd" "$TMP/rootfs/boot/initrd.img-$KERNEL_VERSION"
 lsinitramfs "$TMP/live-initrd" > "$TMP/live-initrd.paths"
-grep -q 'themes/oneos/oneos.script$' "$TMP/live-initrd.paths"
-grep -q 'scripts/live$' "$TMP/live-initrd.paths"
+grep -q 'themes/oneos/oneos.script$' "$TMP/live-initrd.paths" || { echo 'One OS theme is missing from the initrd' >&2; exit 1; }
+grep -q 'scripts/live$' "$TMP/live-initrd.paths" || { echo 'Live boot hooks are missing from the initrd' >&2; exit 1; }
 media_maps=()
 manifest_maps=()
 for name in "${initrd_names[@]}"; do
