@@ -23,4 +23,4 @@ La prueba de migración de `45602bc` incluye una reinstalación desde la ISO en 
 - La traducción al catalán cubre los controles principales y la pantalla de bloqueo. Queda por completar la traducción de todas las aplicaciones y del asistente.
 - Las funciones avanzadas de la tienda, parte del catálogo de aplicaciones originales y los servicios que requieren infraestructura siguen abiertos en la auditoría.
 
-[Roadmap](../ROADMAP.md) · [Auditoría de partida](BUILD-08-AUDIT.md) · [Instalación](../INSTALL.md)
+[Roadmap](../ROADMAP.md) · [Matriz de requisitos](BUILD-08-REQUIREMENTS.md) · [Auditoría de partida](BUILD-08-AUDIT.md) · [Instalación](../INSTALL.md)
