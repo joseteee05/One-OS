@@ -14,7 +14,7 @@
 | Paquete firmado `45602bc` | Certificado del flujo oficial de Beta 8 y emisor OIDC verificados por Cosign | [Paquete y firma](https://github.com/joseteee05/One-OS/actions/runs/47170861679/artifacts/15759539186) |
 | One Store con Flathub | La prueba local usó Flatpak de Debian 13 y un bus D-Bus aislado. Encontró e instaló GNOME Calculator, comprobó que estaba al día y lo desinstaló | [Prueba de transacción](../tests/store-transaction.py) |
 
-La prueba de migración de `45602bc` incluye una reinstalación desde la ISO en un disco virtual distinto, la restauración de copias de dos cuentas y transacciones de One Store con PackageKit y Flatpak. La comprobación de Flatpak se relanzó usando la misma ISO tras corregir dónde añadía el catálogo el entorno de pruebas. [Verificación en curso](https://github.com/joseteee05/One-OS/actions/runs/47179837844/job/144515722784)
+La prueba original de migración de `45602bc` agotó su plazo de espera antes de ejecutar el paso de actualización. La captura mostró que la automatización de QEMU perdió la primera letra del comando después de montar el CD de pruebas. Se corrigió el envío del comando y el aislamiento del catálogo Flatpak. La comprobación se relanzó con la misma ISO y el mismo paquete firmado. [Evidencia del fallo de automatización](https://github.com/joseteee05/One-OS/actions/runs/47170861679/artifacts/15764691701) · [Nueva comprobación](https://github.com/joseteee05/One-OS/actions/runs/47183385794)
 
 ## Pendientes para el cierre
 
