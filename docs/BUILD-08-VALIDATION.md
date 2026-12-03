@@ -16,6 +16,8 @@
 
 La prueba original de migración de `45602bc` agotó su plazo de espera antes de ejecutar el paso de actualización. La captura mostró que la automatización de QEMU perdió la primera letra del comando después de montar el CD de pruebas. Se corrigió el envío del comando y el aislamiento del catálogo Flatpak. La comprobación se relanzó con la misma ISO y el mismo paquete firmado. [Evidencia del fallo de automatización](https://github.com/joseteee05/One-OS/actions/runs/47170861679/artifacts/15764691701) · [Nueva comprobación](https://github.com/joseteee05/One-OS/actions/runs/47183385794)
 
+Otra ejecución de `45602bc` rechazó el paquete alterado, aplicó la actualización auténtica, verificó las dos copias externas e instaló y desinstaló Zim con PackageKit. La prueba posterior de Flatpak se quedó sin espacio al instalar el entorno de GNOME en su carpeta temporal. La prueba se relanzó con sus archivos temporales y el catálogo en el disco instalado de 40 GB. [Registro de migración y espacio](https://github.com/joseteee05/One-OS/actions/runs/47179837844/artifacts/15763778614) · [Verificación sobre disco](https://github.com/joseteee05/One-OS/actions/runs/47187097495)
+
 ## Pendientes para el cierre
 
 - One Browser original necesita el proyecto o paquete Linux del propietario. La edición de ensayo conserva el navegador de respaldo identificado con su nombre.
