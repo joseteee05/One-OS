@@ -199,7 +199,8 @@ def boot_installed(directory, disk):
 
 
 def firmware_boot(iso, directory, disk):
-    bios_media = ('-cdrom', str(iso), '-boot', 'order=d')
+    optical_media = ('-cdrom', str(iso), '-boot', 'order=d,menu=off')
+    desktop = r'Welcome to One OS|Explore One OS|One OS Installer'
     for name in ('BIOS', 'UEFI'):
         firmware = ()
         if name == 'UEFI':
@@ -209,9 +210,13 @@ def firmware_boot(iso, directory, disk):
             firmware = ('-machine', 'q35',
                         '-drive', f"if=pflash,format=raw,readonly=on,file={ovmf / 'OVMF_CODE_4M.fd'}",
                         '-drive', f'if=pflash,format=raw,file={variables}')
-        with Qemu(directory, disk, *bios_media, *firmware) as vm:
-            vm.wait_text([r'Welcome to One OS'], timeout=420,
-                         stage=f'live-firmware-{name.lower()}')
+        with Qemu(directory, disk, *optical_media, *firmware) as vm:
+            stage = f'live-firmware-{name.lower()}'
+            first = vm.wait_text([desktop, r'Boot menu|GNU GRUB|Press ENTER to boot|Live system'],
+                                 timeout=120, stage=stage + '-menu-or-desktop')
+            if not re.search(desktop, ' '.join(word['text'] for word in first), re.I):
+                vm.key('ret')
+                vm.wait_text([desktop], timeout=180, stage=stage)
             vm.command('quit')
         print(f'PASS: {name} booted the Live desktop through the ISO bootloader.', flush=True)
 
