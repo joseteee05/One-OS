@@ -1,0 +1,109 @@
+name: Verify and publish the compiled Build 07
+on:
+  push:
+    branches: [beta-7]
+    paths:
+      - '.github/workflows/validate-build-07.yml'
+
+permissions:
+  actions: read
+  contents: write
+
+env:
+  ARTIFACT: OneOS-1.0-B07-x86_64
+  BUILD_RUN: 47095222150
+  BUILD_COMMIT: 8e541057c717a54850f36cda330f76ac1da27aa4
+  TAG: v1.0-b07
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm the source of the compiled ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh run view "$BUILD_RUN" --json headSha --jq .headSha)" = "$BUILD_COMMIT"
+      - name: Prepare the verification runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso tesseract-ocr python3-pil
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: image
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-update-signature
+          path: image
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify the original ISO SHA-256
+        run: cd image && sha256sum --check SHA256SUMS.txt
+      - name: Install in UEFI and validate the installed system
+        run: |
+          package=(image/oneos-desktop_*_all.deb)
+          test "${#package[@]}" -eq 1
+          media="$RUNNER_TEMP/oneos-maintenance"
+          mkdir -p "$media"
+          cp "${package[0]}" "$media/update.deb"
+          cp "${package[0]}.sigstore.json" "$media/update.deb.sigstore.json"
+          cp tests/installed-maintenance.sh "$media/"
+          xorriso -as mkisofs -r -J -o "$RUNNER_TEMP/oneos-maintenance.iso" "$media"
+          sudo /usr/bin/python3 tests/install-in-qemu.py "image/$ARTIFACT.iso" --uefi-install --update-media "$RUNNER_TEMP/oneos-maintenance.iso"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OneOS-B07-installed-system
+          path: evidence
+          if-no-files-found: ignore
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-desktop-preflight
+          path: preflight
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-boot-diagnostics
+          path: live
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-firmware-and-installation
+          path: firmware
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Publish the verified ISO
+        if: github.repository == 'joseteee05/One-OS'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -Fxq false; then
+            echo 'Build 07 has already been published.'
+            exit 0
+          fi
+          mkdir -p gallery/qemu
+          find preflight -name '*.png' -exec cp --parents '{}' gallery \;
+          cp evidence/*.png firmware/live-firmware*.png gallery/qemu/
+          /usr/bin/python3 -c "from PIL import Image; Image.open('live/live-desktop.ppm').save('gallery/qemu/iso-live-installer.png')"
+          (cd gallery && zip -q -r ../OneOS-B07-Capturas.zip .)
+          (cd branding && zip -q -r ../OneOS-B07-Iconos.zip icons)
+          split -b 1500M -d -a 2 "image/$ARTIFACT.iso" "image/$ARTIFACT.iso.part"
+          parts=(image/"$ARTIFACT".iso.part*)
+          test "${#parts[@]}" -eq 3
+          cat "${parts[@]}" | sha256sum | awk '{print $1}' | diff - <(cut -d' ' -f1 image/SHA256SUMS.txt)
+          python3 scripts/release-downloads.py "$GITHUB_REPOSITORY" "$TAG" image/SHA256SUMS.txt "${parts[@]}" > image/download.json
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$BUILD_COMMIT" \
+              --title 'One OS Native 1.0 Build 07' --notes-file docs/BUILD-07-DOWNLOAD.md --draft --prerelease
+          fi
+          gh release upload "$TAG" "${parts[@]}" image/SHA256SUMS.txt image/BUILD-REPORT.txt image/PACKAGES.tsv \
+            image/APT-SOURCES.txt image/download.json image/oneos-desktop_*_all.deb image/oneos-desktop_*_all.deb.sigstore.json \
+            OneOS-B07-Capturas.zip OneOS-B07-Iconos.zip --clobber
+          gh release edit "$TAG" --draft=false
