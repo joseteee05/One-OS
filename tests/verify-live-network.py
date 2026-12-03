@@ -17,7 +17,11 @@ with tempfile.TemporaryDirectory(prefix='oneos-network-') as scratch:
     disk = path / 'test.qcow2'
     module.run('qemu-img', 'create', '-f', 'qcow2', str(disk), '16G')
     with module.Qemu(path, disk, '-cdrom', str(iso), '-boot', 'order=d', network=True) as guest:
-        guest.wait_text([r'Welcome to One OS'], timeout=420, stage='network-live')
+        first = guest.wait_text([r'Welcome to One OS', r'Boot menu', r'Press ENTER to boot', r'Live system'],
+                                timeout=120, stage='network-boot')
+        if 'welcome to one os' not in ' '.join(word['text'].lower() for word in first):
+            guest.key('ret')
+            guest.wait_text([r'Welcome to One OS'], timeout=240, stage='network-live')
         guest.key('alt', 'f4')
         time.sleep(1)
         guest.key('meta_l', 'spc')
@@ -25,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix='oneos-network-') as scratch:
         guest.text('firefox')
         guest.wait_text([r'One Browser|Firefox ESR|Firefox Web Browser'], timeout=30, stage='network-browser-result')
         guest.key('ret')
-        guest.wait_text([r'Firefox|Search with', r'New Tab'], timeout=120, stage='network-firefox')
+        guest.wait_text([r'Welcome to Firefox', r'Search with', r'Search or enter address', r'New Tab'], timeout=120, stage='network-firefox')
         guest.key('ctrl', 'l')
         for character in 'https://www.debian.org':
             mapped = {':': ('shift', 'semicolon'), '/': ('slash',), '.': ('dot',)}
