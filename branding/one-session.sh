@@ -65,7 +65,9 @@ if [[ "${ONEOS_SAFE_GRAPHICS:-0}" != 1 && -n "${XDG_RUNTIME_DIR:-}" ]] && comman
   fi
 fi
 if [[ "${ONEOS_PREFLIGHT:-0}" != 1 ]]; then
-  if command -v xss-lock >/dev/null; then
+  # Live installation can run for a long time without input. Locking a
+  # temporary session can hide the installer and prevent resuming it.
+  if command -v xss-lock >/dev/null && ! grep -Eq '(^|[[:space:]])boot=live($|[[:space:]])' /proc/cmdline; then
     xss-lock --transfer-sleep-lock -- /usr/bin/one-lock &
     lock_pid=$!
   fi
