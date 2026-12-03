@@ -183,7 +183,14 @@ def install(iso, directory, disk, firmware=()):
                                  timeout=180, stage='installed-uefi-live-entry')
             if re.search(r'Live Boot Menu|Live system', ' '.join(word['text'] for word in first), re.I):
                 vm.key('ret')
-            vm.click_text(r'^Install One OS$', 'installed-uefi-start-installer', timeout=180)
+            # The purple install button sits directly above the secondary action.
+            # Tesseract can skip light text on the primary button at this resolution.
+            explore = vm.wait_text([r'^Explore the desktop$'], timeout=180, stage='installed-uefi-welcome')
+            left = min(int(row['left']) for row in explore)
+            right = max(int(row['left']) + int(row['width']) for row in explore)
+            top = min(int(row['top']) for row in explore)
+            bottom = max(int(row['top']) + int(row['height']) for row in explore)
+            vm.click((left + right) / 4, (top + bottom) / 4 - 36)
         vm.wait_text([r'Welcome to the .* installer', r'One OS Installer'], timeout=420, stage='01-installer')
         for _ in range(3):
             vm.key('alt', 'n')
