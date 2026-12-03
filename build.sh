@@ -47,11 +47,12 @@ python3 "$HERE/scripts/customize.py" "$TMP/rootfs" "$HERE/branding" "$TMP/grub.c
 # Install Qt in the extracted Debian root with temporary, signed network sources.
 # Keep the original Live APT configuration and resolver unchanged in the output.
 if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; from gi.repository import Gio" && command -v openbox && command -v wmctrl && command -v xrandr && command -v wpctl && command -v pactl && command -v pkcon && command -v brightnessctl && command -v powerprofilesctl && command -v blueman-manager && command -v lpstat && command -v xinput && command -v lsusb && command -v lspci && command -v mokutil && command -v picom && command -v feh && command -v glxinfo && command -v flatpak && command -v xsecurelock && command -v mpv && command -v plymouth-set-default-theme && command -v plasma-discover && command -v nmcli && command -v setxkbmap && dpkg-query -W plymouth-themes kde-config-flatpak fonts-inter qt6-svg-plugins polkit-kde-agent-1 plasma-discover-backend-flatpak >/dev/null 2>&1' ; then
-  unshare --mount --propagation private -- bash -s -- "$TMP/rootfs" <<'PACKAGES'
+  unshare --mount --propagation private -- bash -s -- "$TMP" <<'PACKAGES'
     set -Eeuo pipefail
-    ROOT=$1
-    RESOLVER="$TMP/resolv.conf.upstream"
-    POLICY="$TMP/policy-rc.d.upstream"
+    work=$1
+    ROOT="$work/rootfs"
+    RESOLVER="$work/resolv.conf.upstream"
+    POLICY="$work/policy-rc.d.upstream"
     [[ -e "$ROOT/etc/resolv.conf" || -L "$ROOT/etc/resolv.conf" ]] && cp -a "$ROOT/etc/resolv.conf" "$RESOLVER"
     [[ -e "$ROOT/usr/sbin/policy-rc.d" || -L "$ROOT/usr/sbin/policy-rc.d" ]] && cp -a "$ROOT/usr/sbin/policy-rc.d" "$POLICY"
     cleanup_apt() {
