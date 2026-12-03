@@ -40,9 +40,11 @@ else:
     assert PACKAGE, 'At least one desktop package fixture must be absent before the test'
 sys.path.insert(0, os.environ.get('ONEOS_STORE_MODULES', str(Path(__file__).resolve().parents[1] / 'branding')))
 
-with TemporaryDirectory() as directory:
+# Flatpak runtimes need the installed disk rather than the guest's limited /tmp.
+with TemporaryDirectory(prefix='oneos-store-test-', dir=Path.home() if flatpak else None) as directory:
     os.environ['XDG_DATA_HOME'] = directory
     if flatpak:
+        os.environ['TMPDIR'] = directory
         assert not installed(PACKAGE), f'{PACKAGE} must be absent before the test'
         subprocess.run(('flatpak', 'remote-add', '--user', '--if-not-exists', 'flathub',
                         'https://flathub.org/repo/flathub.flatpakrepo'), check=True, timeout=100)
