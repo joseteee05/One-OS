@@ -252,7 +252,8 @@ def open_maintenance_terminal(vm, stage):
     vm.wait_text([r'bash.*Konsole|\bKonsole\b'], timeout=35, stage=f'{stage}-terminal')
     vm.text('sudo -p ENTER-PASSWORD-NOW -v')
     vm.key('ret')
-    vm.wait_text([r'^enter.password.now\s*$'], timeout=25, stage=f'{stage}-authentication')
+    vm.wait_text([r'\bsudo\b.*\bKonsole\b', r'^enter\W*password\W*now\W*$'],
+                 timeout=25, stage=f'{stage}-authentication')
     vm.text(PASSWORD)
     vm.key('ret')
 
