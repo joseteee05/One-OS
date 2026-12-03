@@ -97,12 +97,12 @@ display_manager = p('/etc/calamares/modules/displaymanager.conf')
 if display_manager.is_file() and not re.search(r'^defaultDesktopEnvironment:', display_manager.read_text(), re.M):
  with display_manager.open('a') as config:
   config.write('\ndefaultDesktopEnvironment:\n  executable: "/usr/local/bin/one-session"\n  desktopFile: "oneos"\n')
-# Do not change GRUB paths, live label, kernel options or any signed boot binaries.
+# Keep GRUB paths, recovery flags and signed boot binaries from the upstream image.
 raw=grub.read_text()
 raw=re.sub(r'(?m)^(\s*menuentry\s+[\'\"])([^\'\"\n]*)([\'\"])',lambda m:m[1]+m[2].replace('Debian GNU/Linux','One OS').replace('Debian Live','One OS').replace('Debian','One OS')+m[3],raw)
 def live_splash(match):
  line=match[0]
- if 'boot=live' not in line:
+ if 'boot=live' not in line or {'nosplash', 'verify-checksums'}.intersection(line.split()):
   return line
  flags=' '.join(flag for flag in ('quiet','splash') if flag not in line.split())
  if not flags:

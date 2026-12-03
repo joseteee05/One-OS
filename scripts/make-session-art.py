@@ -37,15 +37,16 @@ def background(width, height):
     return small.resize((width, height), Image.Resampling.BICUBIC)
 
 
-def scene(width, height, hint=None):
+def scene(width, height, hint=None, *, boot_menu=False):
     image = background(width, height)
     draw = ImageDraw.Draw(image)
     for position in range(3):
         offset = position * width // 18
         draw.arc((width * .3 + offset, -height * .38, width * 1.10 + offset, height * 1.54),
                  184, 333, fill=('#443665', '#66568e', '#433960')[position], width=max(2, height // 183))
-    orbit(draw, (width // 2, int(height * .42)), round(height * .103))
-    word(draw, (width // 2, int(height * .60)), 'One OS', BOLD, round(height * .083), '#f7f4ff')
+    emblem_at, name_at = (.24, .39) if boot_menu else (.42, .60)
+    orbit(draw, (width // 2, int(height * emblem_at)), round(height * .103))
+    word(draw, (width // 2, int(height * name_at)), 'One OS', BOLD, round(height * .083), '#f7f4ff')
     if hint:
         word(draw, (width // 2, int(height * .78)), hint, SANS, round(height * .029), '#ded6ff')
     return image
@@ -55,7 +56,7 @@ if __name__ == '__main__':
     scene(1600, 1000, 'Session locked').save(BRAND/'lock.png', optimize=True)
     scene(1600, 1000, 'Sesión bloqueada').save(BRAND/'lock-es.png', optimize=True)
     scene(960, 520).save(BRAND/'installer/oneos-welcome.png', optimize=True)
-    scene(640, 480).save(BRAND/'installer/boot-menu.png', optimize=True)
+    scene(640, 480, boot_menu=True).save(BRAND/'installer/boot-menu.png', optimize=True)
     logo = Image.new('RGBA', (288, 220))
     draw = ImageDraw.Draw(logo)
     orbit(draw, (144, 78), 57)

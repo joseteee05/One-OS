@@ -108,11 +108,16 @@ install -m 755 "$HERE/branding/ci-probe.sh" "$TMP/rootfs/usr/local/sbin/oneos-ci
 mkdir -p "$TMP/rootfs/etc/systemd/system/graphical.target.wants"
 ln -sf ../oneos-ci-probe.service "$TMP/rootfs/etc/systemd/system/graphical.target.wants/oneos-ci-probe.service"
 # Generate Plymouth into the same signed-kernel path the upstream Live medium uses.
-LIVE_INITRD=$(xorriso -indev "$ISO" -find /live -type f -exec echo 2>/dev/null | sed -n "s|^'/live/\(initrd[^']*\)'$|\1|p")
-[[ $(printf '%s\n' "$LIVE_INITRD" | wc -l) == 1 && -n "$LIVE_INITRD" ]]
-KERNEL_VERSION=${LIVE_INITRD#initrd.img-}
+mapfile -t initrd_names < <(xorriso -indev "$ISO" -find /live -type f -exec echo 2>/dev/null |
+  sed -n "s|^'/live/\(initrd\.img\(-[^']*\)\?\)'$|\1|p")
+versioned_initrd=()
+for name in "${initrd_names[@]}"; do
+  if [[ "$name" == initrd.img-* ]]; then versioned_initrd+=("$name"); fi
+done
+[[ ${#versioned_initrd[@]} == 1 ]] || { echo 'Expected one Debian Live kernel version' >&2; exit 1; }
+KERNEL_VERSION=${versioned_initrd[0]#initrd.img-}
 [[ -d "$TMP/rootfs/lib/modules/$KERNEL_VERSION" ]] || {
-  echo "No module tree for $LIVE_INITRD" >&2
+  echo "No module tree for $KERNEL_VERSION" >&2
   exit 1
 }
 chroot "$TMP/rootfs" plymouth-set-default-theme oneos
@@ -136,20 +141,28 @@ install -D -m 644 "$TMP/live-initrd" "$TMP/rootfs/boot/initrd.img-$KERNEL_VERSIO
 lsinitramfs "$TMP/live-initrd" > "$TMP/live-initrd.paths"
 grep -q 'themes/oneos/oneos.script$' "$TMP/live-initrd.paths"
 grep -q 'scripts/live$' "$TMP/live-initrd.paths"
-media_maps=(-map "$TMP/live-initrd" "/live/$LIVE_INITRD")
-manifest_maps=("/live/$LIVE_INITRD" "$TMP/live-initrd")
+media_maps=()
+manifest_maps=()
+for name in "${initrd_names[@]}"; do
+  media_maps+=(-map "$TMP/live-initrd" "/live/$name")
+  manifest_maps+=("/live/$name" "$TMP/live-initrd")
+done
 if xorriso -indev "$ISO" -osirrox on -extract /isolinux "$TMP/isolinux" >/dev/null 2>&1; then
   while IFS= read -r -d '' cfg; do
-    sed -E -i '/^[[:space:]]*menu (title|label)[[:space:]]/I s/Debian( GNU\/Linux)?( Live)?( [0-9.]+)?/One OS/g; /^[[:space:]]*append .*boot=live/ { /[[:space:]]splash([[:space:]]|$)/! s/$/ splash/; }' "$cfg"
+    sed -E -i '/^[[:space:]]*menu (title|label)[[:space:]]/I s/Debian( GNU\/Linux)?( Live)?( [0-9.]+)?/One OS/g; /^[[:space:]]*append .*boot=live/ { /[[:space:]](no)?splash([[:space:]]|$)/! s/$/ splash/; }' "$cfg"
     iso_path="/isolinux/${cfg##*/}"
     media_maps+=(-map "$cfg" "$iso_path")
     manifest_maps+=("$iso_path" "$cfg")
   done < <(find "$TMP/isolinux" -maxdepth 1 -name '*.cfg' -type f -print0)
-  if [[ -f "$TMP/isolinux/splash.png" ]]; then
-    media_maps+=(-map "$HERE/branding/installer/boot-menu.png" /isolinux/splash.png)
-    manifest_maps+=(/isolinux/splash.png "$HERE/branding/installer/boot-menu.png")
-  fi
 fi
+for background in /isolinux/splash.png /boot/grub/splash.png; do
+  if xorriso -indev "$ISO" -osirrox on -extract "$background" "$TMP/upstream-splash.png" >/dev/null 2>&1; then
+    boot_art="$HERE/branding/installer/boot-menu.png"
+    media_maps+=(-map "$boot_art" "$background")
+    manifest_maps+=("$background" "$boot_art")
+    rm "$TMP/upstream-splash.png"
+  fi
+done
 # Compress preserving xattrs, permissions and filesystem owners.
 mksquashfs "$TMP/rootfs" "$TMP/filesystem.squashfs" -comp xz -noappend -processors "${ONEOS_JOBS:-2}"
 rm -rf -- "$TMP/rootfs"
