@@ -13,6 +13,8 @@ env:
   ARTIFACT: OneOS-1.0-B07-x86_64
   BUILD_RUN: 47126737943
   BUILD_COMMIT: 85bd855dc6bf5a733bbe0716c3b32868bce20330
+  VERIFY_RUN: 47134514865
+  VERIFY_COMMIT: 4b24e85b05ae3a9536750ea9b4d3f503723f5788
   TAG: v1.0-b07
 
 jobs:
@@ -21,15 +23,19 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Confirm the source of the compiled ISO
+      - name: Confirm the source, verified installation and release tag
         env:
           GH_TOKEN: ${{ github.token }}
-        run: test "$(gh run view "$BUILD_RUN" --json headSha --jq .headSha)" = "$BUILD_COMMIT"
-      - name: Prepare the verification runner
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          test "$(gh run view "$BUILD_RUN" --json headSha --jq .headSha)" = "$BUILD_COMMIT"
+          test "$(gh run view "$VERIFY_RUN" --json headSha --jq .headSha)" = "$VERIFY_COMMIT"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFY_RUN/jobs" --jq '.jobs[].steps[] | select(.name == "Verify the signed update and independent backup disk after UEFI installation") | .conclusion')" = success
+          git fetch origin "refs/tags/$TAG"
+          test "$(git rev-parse "FETCH_HEAD^{commit}")" = "$BUILD_COMMIT"
+      - name: Prepare the gallery tools
+        run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso tesseract-ocr python3-pil
+          sudo apt-get install -y --no-install-recommends python3-pil
       - uses: actions/download-artifact@v4
         with:
           name: ${{ env.ARTIFACT }}
@@ -44,23 +50,12 @@ jobs:
           github-token: ${{ github.token }}
       - name: Verify the original ISO SHA-256
         run: cd image && sha256sum --check SHA256SUMS.txt
-      - name: Verify the signed update and independent backup disk after UEFI installation
-        run: |
-          package=(image/oneos-desktop_*_all.deb)
-          test "${#package[@]}" -eq 1
-          media="$RUNNER_TEMP/oneos-maintenance"
-          mkdir -p "$media"
-          cp "${package[0]}" "$media/update.deb"
-          cp "${package[0]}.sigstore.json" "$media/update.deb.sigstore.json"
-          cp tests/installed-maintenance.sh "$media/"
-          xorriso -as mkisofs -r -J -o "$RUNNER_TEMP/oneos-maintenance.iso" "$media"
-          sudo /usr/bin/python3 tests/install-in-qemu.py "image/$ARTIFACT.iso" --uefi-install --update-media "$RUNNER_TEMP/oneos-maintenance.iso"
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/download-artifact@v4
         with:
           name: OneOS-B07-installed-system
           path: evidence
-          if-no-files-found: ignore
+          run-id: ${{ env.VERIFY_RUN }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
           name: OneOS-desktop-preflight
@@ -100,7 +95,7 @@ jobs:
           cat "${parts[@]}" | sha256sum | awk '{print $1}' | diff - <(cut -d' ' -f1 image/SHA256SUMS.txt)
           python3 scripts/release-downloads.py "$GITHUB_REPOSITORY" "$TAG" image/SHA256SUMS.txt "${parts[@]}" > image/download.json
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$BUILD_COMMIT" \
+            gh release create "$TAG" --verify-tag \
               --title 'One OS Native 1.0 Build 07' --notes-file docs/BUILD-07-DOWNLOAD.md --draft --prerelease
           fi
           gh release upload "$TAG" "${parts[@]}" image/SHA256SUMS.txt image/BUILD-REPORT.txt image/PACKAGES.tsv \
