@@ -25,4 +25,4 @@
 | Rendimiento y hardware | Implementada parcialmente | Cinco muestras por versión de arranque y memoria de One Shell en Xvfb. Sin mediciones físicas de GPU, autonomía, suspensión o reanudación. |
 | One Services y One UI Framework | Implementada parcialmente | Componentes Qt compartidos y servidor de notificaciones. Sin SDK público ni servicios privados de iOne. |
 | One Account, Cloud e Intelligence | No implementada | Servicios desactivados hasta que exista infraestructura funcional. |
-| ISO, firmware y descarga | Pendiente de validación | Construcción y pruebas de firmware definidas para GitHub Actions. |
+| ISO, firmware y descarga | Implementada parcialmente | ISO generada, SHA-256 verificado y sesión Live con Ajustes y Calamares confirmada en QEMU. Las pruebas de firmware y la publicación pública se ejecutan con el mismo archivo. |

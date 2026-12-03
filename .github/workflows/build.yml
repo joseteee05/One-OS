@@ -76,6 +76,7 @@ jobs:
         run: cd dist && sha256sum --check SHA256SUMS.txt
 
       - name: Test live graphical session
+        id: live
         run: sudo bash tests/boot-smoke.sh "dist/${{ steps.release.outputs.artifact }}.iso"
 
       - name: Upload boot diagnostics
@@ -127,8 +128,10 @@ jobs:
             echo 'Build 05 already has a published release.'
             exit 0
           fi
-          split -b 1500M -d -a 2 "dist/$ONEOS_ARTIFACT.iso" "dist/$ONEOS_ARTIFACT.iso.part"
-          mapfile -t parts < <(compgen -G "dist/$ONEOS_ARTIFACT.iso.part*" | sort)
+          parts_dir="$RUNNER_TEMP/oneos-release"
+          mkdir -p "$parts_dir"
+          split -b 1500M -d -a 2 "dist/$ONEOS_ARTIFACT.iso" "$parts_dir/$ONEOS_ARTIFACT.iso.part"
+          mapfile -t parts < <(compgen -G "$parts_dir/$ONEOS_ARTIFACT.iso.part*" | sort)
           test "${#parts[@]}" -eq 3
           cat "${parts[@]}" | sha256sum | awk '{print $1}' | diff - <(cut -d' ' -f1 dist/SHA256SUMS.txt)
           if ! gh release view "$TAG" >/dev/null 2>&1; then
@@ -139,9 +142,11 @@ jobs:
           gh release edit "$TAG" --draft=false
 
       - name: Boot the ISO with BIOS and UEFI
+        if: ${{ !cancelled() && steps.live.outcome == 'success' }}
         run: sudo /usr/bin/python3 tests/install-in-qemu.py "dist/${{ steps.release.outputs.artifact }}.iso" --firmware
 
       - name: Install with Calamares and sign in from disk
+        if: ${{ !cancelled() && steps.live.outcome == 'success' }}
         run: sudo /usr/bin/python3 tests/install-in-qemu.py "dist/${{ steps.release.outputs.artifact }}.iso"
 
       - name: Upload firmware and installation evidence
