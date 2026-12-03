@@ -278,16 +278,8 @@ def run_guest_fixture(vm, script):
     vm.key('ret')
 
 
-def verify_browser(vm, stage, *, live=False):
-    if live:
-        vm.click_text(r'^Explore the desktop$', stage + '-welcome')
-        vm.click_text(r'\bSearch\b', stage + '-search-button')
-        vm.wait_text([r'^One Search$|Search applications, files'], timeout=25, stage=stage + '-search')
-        vm.text('Konsole')
-        vm.wait_text([r'Application.*Konsole'], timeout=20, stage=stage + '-terminal-result')
-        vm.key('ret')
-    else:
-        vm.key('meta_l', 'ret')
+def verify_browser(vm, stage):
+    vm.key('meta_l', 'ret')
     vm.wait_text([r'\bbash\b.*\bKonsole\b'], timeout=40, stage=stage + '-terminal')
     vm.text('mkdir -p /tmp/oneos-browser-qa && echo egap noitacifirev resworB enO | rev > /tmp/oneos-browser-qa/index.html '
             '&& python3 -m http.server 18743 --bind 127.0.0.1 --directory /tmp/oneos-browser-qa '
@@ -355,7 +347,7 @@ def restore_after_reinstall(iso, directory, backup, media):
         vm.wait_report(report, 'one os recovery after reinstall verified', stage='20-restored-two-accounts')
         vm.command('quit')
     print('PASS: Reinstalled Beta 8 and verified both independent backups from the read-only disk.', flush=True)
-def firmware_boot(iso, directory, disk, browser=False):
+def firmware_boot(iso, directory, disk):
     optical_media = ('-cdrom', str(iso), '-boot', 'order=d,menu=off')
     desktop = r'Welcome to One OS|Explore One OS|One OS Installer'
     for name in ('BIOS', 'UEFI'):
@@ -367,8 +359,6 @@ def firmware_boot(iso, directory, disk, browser=False):
             if not re.search(desktop, ' '.join(word['text'] for word in first), re.I):
                 vm.key('ret')
                 vm.wait_text([desktop], timeout=180, stage=stage)
-            if browser and name == 'UEFI':
-                verify_browser(vm, 'live-one-browser', live=True)
             vm.command('quit')
         print(f'PASS: {name} booted the Live desktop through the ISO bootloader.', flush=True)
 
@@ -391,7 +381,7 @@ if __name__ == '__main__':
         disk = directory / 'disposable.qcow2'
         run('qemu-img', 'create', '-f', 'qcow2', str(disk), '40G')
         if args.firmware:
-            firmware_boot(image, directory, disk, browser=args.one_browser)
+            firmware_boot(image, directory, disk)
         else:
             firmware = uefi_options(directory) if args.uefi_install else ()
             update = args.update_media.resolve(strict=True) if args.update_media else None

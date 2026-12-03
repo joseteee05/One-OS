@@ -133,6 +133,9 @@ ExecStart=/usr/local/sbin/oneos-ci-probe
 WantedBy=graphical.target
 UNIT
 install -m 755 "$HERE/branding/ci-probe.sh" "$TMP/rootfs/usr/local/sbin/oneos-ci-probe"
+if [[ -n "$browser_deb" ]]; then
+  install -m 755 "$HERE/branding/ci-browser.sh" "$TMP/rootfs/usr/local/sbin/oneos-ci-browser"
+fi
 mkdir -p "$TMP/rootfs/etc/systemd/system/graphical.target.wants"
 ln -sf ../oneos-ci-probe.service "$TMP/rootfs/etc/systemd/system/graphical.target.wants/oneos-ci-probe.service"
 # Generate Plymouth into the same signed-kernel path the upstream Live medium uses.

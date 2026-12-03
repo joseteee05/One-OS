@@ -138,7 +138,10 @@ jobs:
 
       - name: Test live graphical session
         id: live
-        run: sudo bash tests/boot-smoke.sh "dist/${{ steps.release.outputs.artifact }}.iso"
+        run: |
+          options=()
+          if [[ -n "${ONEOS_BROWSER_DEB:-}" ]]; then options+=(--one-browser); fi
+          sudo bash tests/boot-smoke.sh "dist/${{ steps.release.outputs.artifact }}.iso" "${options[@]}"
 
       - name: Upload boot diagnostics
         if: always()
@@ -211,10 +214,7 @@ jobs:
 
       - name: Boot the ISO with BIOS and UEFI
         if: ${{ !cancelled() && steps.live.outcome == 'success' }}
-        run: |
-          options=(--firmware)
-          if [[ -n "${ONEOS_BROWSER_DEB:-}" ]]; then options+=(--one-browser); fi
-          sudo /usr/bin/python3 tests/install-in-qemu.py "dist/${{ steps.release.outputs.artifact }}.iso" "${options[@]}"
+        run: sudo /usr/bin/python3 tests/install-in-qemu.py "dist/${{ steps.release.outputs.artifact }}.iso" --firmware
 
       - name: Install in UEFI and validate the installed system
         if: ${{ !cancelled() && steps.live.outcome == 'success' }}

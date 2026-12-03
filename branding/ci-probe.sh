@@ -10,7 +10,15 @@ echo 'ONEOS_PROBE_STARTED'
 for attempt in $(seq 1 240); do
  for f in /home/*/.oneos-shell-ready; do
   if [[ -f "$f" ]] && pgrep -x openbox >/dev/null && pgrep -f '^/usr/bin/python3 /usr/lib/oneos/one-shell' >/dev/null; then
-   printf '\nONEOS_SHELL_READY\n'; exit 0
+   printf '\nONEOS_SHELL_READY\n'
+   if grep -qw oneos-ci-browser /proc/cmdline; then
+    account=$(stat -c '%U' "$f")
+    if ! /usr/local/sbin/oneos-ci-browser "$account"; then
+     echo 'ONEOS_BROWSER_FAILED'
+     exit 1
+    fi
+   fi
+   exit 0
   fi
  done
  if (( attempt % 10 == 1 )); then
