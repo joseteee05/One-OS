@@ -1,10 +1,12 @@
 # One OS Native 1.0 Beta 8
 
-Imágenes de desarrollo x86‑64 y resultados de pruebas en [GitHub Actions](https://github.com/joseteee05/One-OS/actions/workflows/build.yml?query=branch%3Abeta-8). La ISO y su archivo `SHA256SUMS.txt` se entregan juntos. El paquete `oneos-desktop_beta8.0_all.deb` y su firma se pueden distribuir aparte una vez validada la migración.
+Las imágenes de desarrollo x86‑64 incluyen la ISO y su archivo `SHA256SUMS.txt`. GitHub pide iniciar sesión para descargar el artefacto de este repositorio público. El paquete `oneos-desktop_beta8.0_all.deb` y su firma se pueden distribuir aparte una vez validada la migración. [GitHub Actions](https://github.com/joseteee05/One-OS/actions/workflows/build.yml?query=branch%3Abeta-8)
 
 ## Actualización
 
 La Build 07 puede comprobar una actualización firmada desde **Ajustes → Actualizaciones**, o instalar un archivo local si dispone de su firma. El paquete de Beta 8 mantiene las dependencias de escritorio de Beta 7 para respetar el comportamiento de su actualizador. El canal Estable de Beta 8 reserva la versión 1.0 para la firma del flujo oficial en la etiqueta `v1.0`.
+
+Para probar la actualización local, extrae el `.deb` y el `.sigstore.json` en la misma carpeta. Desde una Beta 7 instalada, abre **Ajustes → Actualizaciones → Instalar una actualización firmada** y selecciona el `.deb`. El actualizador comprobará la firma antes de instalar. Reinicia cuando finalice y confirma la versión en Ajustes. [Paquete de ensayo firmado](https://github.com/joseteee05/One-OS/actions/runs/47170861679/artifacts/15759539186)
 
 ## Iconos
 

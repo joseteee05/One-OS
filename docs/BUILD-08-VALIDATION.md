@@ -12,7 +12,7 @@
 | ISO de prueba `45602bc` | SHA-256, modo Live en BIOS/UEFI, instalación UEFI, inicio desde disco y bloqueo de sesión comprobados en QEMU | [Compilación](https://github.com/joseteee05/One-OS/actions/runs/47170861679/job/144483509076) · [ISO y SHA-256](https://github.com/joseteee05/One-OS/actions/runs/47170861679/artifacts/15759539161) |
 | Paquete firmado `45602bc` | Certificado del flujo oficial de Beta 8 y emisor OIDC verificados por Cosign | [Paquete y firma](https://github.com/joseteee05/One-OS/actions/runs/47170861679/artifacts/15759539186) |
 
-La prueba de migración de `45602bc` está en curso. Incluye una reinstalación desde la ISO en un disco virtual distinto, la restauración de copias de dos cuentas y transacciones de One Store con PackageKit y Flatpak. [Ejecución](https://github.com/joseteee05/One-OS/actions/runs/47170861679/job/144505789820)
+La prueba de migración de `45602bc` incluye una reinstalación desde la ISO en un disco virtual distinto, la restauración de copias de dos cuentas y transacciones de One Store con PackageKit y Flatpak. La comprobación de Flatpak se relanzó usando la misma ISO tras corregir dónde añadía el catálogo el entorno de pruebas. [Verificación en curso](https://github.com/joseteee05/One-OS/actions/runs/47179837844/job/144515722784)
 
 ## Pendientes para el cierre
 

@@ -1,14 +1,18 @@
-# Recuperación de One OS Build 07
+# Recuperación de One OS
 
 ## Restablecer conservando archivos
 
 1. Conecta una unidad externa y abre **Ajustes → Restablecimiento** desde la cuenta que deseas recuperar.
 2. Cierra las aplicaciones que estén cambiando tus documentos. Elige **Crear copia en otra unidad** y selecciona una carpeta de la unidad externa montada.
-3. Usa **Verificar una copia** sobre la carpeta de respaldo. Para cuentas adicionales, crea una copia desde cada una.
+3. Usa **Verificar una copia** sobre la carpeta que creó One OS. Para cuentas adicionales, crea y verifica una copia desde cada una.
 4. Arranca con el USB de One OS. Revisa el disco de destino en el instalador. Desconecta la unidad de copia antes de confirmar cualquier borrado.
-5. Tras reinstalar, conecta la unidad de copia y usa **Recuperar en una carpeta nueva**. One OS verifica la copia y crea una carpeta de recuperación en la cuenta actual. Desde allí puedes volver a colocar tus documentos y los ajustes que quieras recuperar.
+5. Tras reinstalar, crea las cuentas que vayas a recuperar. Conecta la unidad de copia, entra en cada cuenta y usa **Recuperar en una carpeta nueva** con su copia. One OS comprueba la copia antes de extraerla. Desde la nueva carpeta puedes volver a colocar tus documentos y los ajustes que quieras recuperar.
 
 La copia incluye archivos y ajustes del usuario. Omite cachés, papelera, enlaces externos y volúmenes montados dentro de la carpeta personal. Las aplicaciones instaladas tienen su propio procedimiento de instalación. Protege la unidad de copia como protegerías tus documentos.
+
+## Copiar solo una carpeta en Beta 8
+
+En **Ajustes → Restablecimiento → Copiar una carpeta personal**, elige una carpeta de tu cuenta y una unidad externa montada. Puedes verificarla y recuperarla con los mismos controles. Las copias verificadas de Beta 8 también incluyen `installed-applications.txt`, con los paquetes APT y las aplicaciones Flatpak detectados, para ayudarte a reinstalarlos.
 
 ## Restablecer borrando todo
 
