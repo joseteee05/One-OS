@@ -98,10 +98,19 @@ for window in "${chrome[@]:1}"; do
 done
 wmctrl -s 0
 sleep .3
+managed_window() {
+ wmctrl -l | awk -v title="$1" '{
+   id = $1
+   sub(/^[^ ]+ +[^ ]+ +[^ ]+ +/, "")
+   if ($0 == title) { print id; exit }
+ }'
+}
+
 wait_for_window() {
- local name=$1
+ local name=$1 id
  for attempt in $(seq 1 50); do
-  if xwininfo -name "$name" 2>/dev/null | awk '/Map State: IsViewable/ { visible = 1 } END { exit !visible }'; then return 0; fi
+  id=$(managed_window "$name")
+  if [[ -n "$id" ]] && xwininfo -id "$id" 2>/dev/null | awk '/Map State: IsViewable/ { visible = 1 } END { exit !visible }'; then return 0; fi
   sleep .1
  done
  echo "FAIL: missing application window $name" >&2
@@ -145,7 +154,7 @@ else
 fi
 /usr/bin/python3 branding/one-ui.py welcome &
 wait_for_window 'Welcome to One OS'
-settings_id=$(xdotool search --onlyvisible --name '^One Settings$' | head -n 1)
+settings_id=$(managed_window 'One Settings')
 xdotool windowactivate --sync "$settings_id"
 sleep .3
 capture "$OUT/settings.png"
@@ -159,7 +168,7 @@ xdotool mousemove "$((width - 10))" "$((height - 10))"
 sleep 3
 wmctrl -lG > "$OUT/app-geometry.txt"
 capture "$OUT/workspace.png"
-welcome_id=$(xdotool search --onlyvisible --name '^Welcome to One OS$' | head -n 1)
+welcome_id=$(managed_window 'Welcome to One OS')
 xdotool windowactivate --sync "$welcome_id"
 # Openbox decorates both native and external applications. Verify actual titlebar input.
 top=$(xprop -id "$welcome_id" _NET_FRAME_EXTENTS | awk -F '[, ]+' '{ print $(NF-1) }')
