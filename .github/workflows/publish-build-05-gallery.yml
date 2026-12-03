@@ -1,0 +1,59 @@
+name: Publish Build 05 captures and icons
+on:
+  push:
+    branches: [validation/b05-gallery]
+    paths:
+      - '.github/workflows/publish-build-05-gallery.yml'
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  gallery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-desktop-preflight
+          path: preflight
+          run-id: 47001039178
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: OneOS-boot-diagnostics
+          path: vm
+          run-id: 47001039178
+          github-token: ${{ github.token }}
+      - name: Package the real captures and One OS artwork
+        run: |
+          sudo apt-get install -y --no-install-recommends python3-pil
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image
+          with Image.open('vm/live-desktop.ppm') as screen:
+              screen.save('vm/iso-live-calamares.png')
+          PY
+          mkdir gallery
+          mv preflight/reference gallery/claro
+          mv preflight/compact gallery/oscuro
+          mv preflight/taskbar gallery/barra-inferior
+          mkdir gallery/validacion-tienda gallery/vm
+          cp preflight/store-*-result.png gallery/validacion-tienda/
+          cp vm/iso-live-calamares.png gallery/vm/
+          printf '%s\n' 'Capturas reales de One OS Build 05 en GitHub Actions.' \
+            'claro, oscuro y barra-inferior corresponden a sesiones X11.' \
+            'validacion-tienda registra las operaciones de PackageKit en un sistema desechable.' \
+            'vm contiene la captura de Calamares al ejecutar la ISO compilada en QEMU.' > gallery/LEEME.txt
+          (cd gallery && zip -q -r ../OneOS-B05-Capturas.zip . -i '*.png' 'LEEME.txt')
+          (cd branding && zip -q -r ../OneOS-B05-Iconos.zip icons)
+          unzip -tq OneOS-B05-Capturas.zip
+          unzip -tq OneOS-B05-Iconos.zip
+      - name: Add them to the public Build 05 prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload v1.0-b05 OneOS-B05-Capturas.zip OneOS-B05-Iconos.zip
+          gh release view v1.0-b05 --json assets --jq '.assets[] |
+            select(.name == "OneOS-B05-Capturas.zip" or .name == "OneOS-B05-Iconos.zip") | .url'
