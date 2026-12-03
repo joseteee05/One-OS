@@ -44,7 +44,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Verify the original ISO SHA-256
         run: cd image && sha256sum --check SHA256SUMS.txt
-      - name: Install in UEFI and validate the installed system
+      - name: Install in UEFI and verify update, recovery and restart
         run: |
           package=(image/oneos-desktop_*_all.deb)
           test "${#package[@]}" -eq 1
