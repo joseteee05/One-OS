@@ -412,6 +412,7 @@ class MediaCard(GlassSurface):
 class Shell:
     def __init__(self, app, *, live):
         self.app = app
+        self.live = live
         self.settings = appearance()
         self.notifications = Notifications(app)
         self.wallpaper = Wallpaper()
@@ -885,6 +886,12 @@ class Shell:
 
     def sync_idle(self):
         if self.app.platformName() != 'xcb' or os.environ.get('ONEOS_PREFLIGHT') == '1':
+            return
+        if self.live:
+            if self.power_state != 'live':
+                self.power_state = 'live'
+                start('xset', 's', 'off')
+                start('xset', '-dpms')
             return
         lock = self.settings.value('power/lock_minutes', 10, type=int)
         dim = self.settings.value('power/screen_minutes', 15, type=int)
