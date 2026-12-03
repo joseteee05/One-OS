@@ -122,6 +122,7 @@ def create_backup(home, destination, selected=None):
             os.fsync(handle.fileno())
         with (folder / MANIFEST).open('rb') as handle:
             os.fsync(handle.fileno())
+        verify_backup(folder)
         folder.rename(final)
         directory = os.open(destination, os.O_DIRECTORY)
         try:

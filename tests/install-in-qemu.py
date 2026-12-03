@@ -296,8 +296,10 @@ def boot_installed(directory, disk, update=None, firmware=()):
         vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=35, stage='13-desktop-unlocked')
         if update:
             open_maintenance_terminal(vm, '14-maintenance')
+            vm.text('xset s off && xset -dpms')
+            vm.key('ret')
             run_guest_fixture(vm, 'installed-maintenance.sh')
-            vm.wait_report(report, 'one os update verified', timeout=540, stage='16-update-and-recovery-verified')
+            vm.wait_report(report, 'one os update verified', timeout=1140, stage='16-update-and-recovery-verified')
             print('PASS: Rejected a modified update, installed the signed update and restored a verified backup.', flush=True)
             vm.text('sudo reboot')
             vm.key('ret')

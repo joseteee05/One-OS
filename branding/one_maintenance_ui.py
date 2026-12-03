@@ -194,6 +194,7 @@ class UpdatePanel(W.QWidget):
 class RecoveryPanel(W.QWidget):
     def __init__(self):
         super().__init__()
+        self.busy = False
         layout = W.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(label(tr('Keep personal files', 'Conservar archivos personales'), 'widgetTitle'))
@@ -241,6 +242,7 @@ class RecoveryPanel(W.QWidget):
         folder = W.QFileDialog.getExistingDirectory(self, tr('Select a folder on your drive', 'Elige una carpeta en la unidad'))
         if not folder:
             return
+        self.busy = True
         self.progress.show()
         self.status.setText(tr('Working…', 'Procesando…'))
         buttons = (self.backup, self.selected, self.verify, self.restore)
@@ -249,6 +251,7 @@ class RecoveryPanel(W.QWidget):
             button.setEnabled(False)
 
         def done(output, ok):
+            self.busy = False
             self.progress.hide()
             for button, active in zip(buttons, enabled):
                 button.setEnabled(active)

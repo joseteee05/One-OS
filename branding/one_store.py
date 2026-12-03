@@ -158,7 +158,13 @@ class Store(W.QWidget):
 
         self.progress = W.QProgressBar()
         self.progress.hide()
-        layout.addWidget(self.progress)
+        progress_row = W.QHBoxLayout()
+        progress_row.addWidget(self.progress, 1)
+        self.cancel = W.QPushButton(tr('Cancel', 'Cancelar'))
+        self.cancel.hide()
+        self.cancel.clicked.connect(self.cancel_download)
+        progress_row.addWidget(self.cancel)
+        layout.addLayout(progress_row)
         self.status = label(role='sub')
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
@@ -498,6 +504,9 @@ class Store(W.QWidget):
         environment.insert('LC_ALL', 'C.UTF-8')
         self.process.setProcessEnvironment(environment)
         self.tail = ''
+        self.cancelled = False
+        self.cancel.setEnabled(True)
+        self.cancel.setVisible(command[0] == 'flatpak' and action in ('install', 'update'))
         self.progress.setRange(0, 0)
         self.progress.show()
         self.status.setText(f'{package} · {action}')
@@ -521,7 +530,9 @@ class Store(W.QWidget):
             self.process.deleteLater()
             self.process = None
             self.progress.hide()
-            state = tr('Completed', 'Completado') if success else tr('Failed', 'Error')
+            self.cancel.hide()
+            state = (tr('Completed', 'Completado') if success else
+                     tr('Interrupted', 'Interrumpido') if self.cancelled else tr('Failed', 'Error'))
             self.history.append({'time': C.QDateTime.currentDateTime().toString(C.Qt.DateFormat.ISODate),
                                  'package': package, 'action': action, 'result': f'{state}\n\n{result}'})
             record = C.QSaveFile(str(self.history_path))
@@ -541,6 +552,13 @@ class Store(W.QWidget):
         self.process.errorOccurred.connect(
             lambda error: finish(False) if error == C.QProcess.ProcessError.FailedToStart else None)
         self.process.start(command[0], list(command[1:]))
+
+    def cancel_download(self):
+        if self.process is not None and not self.cancel.isHidden():
+            self.cancelled = True
+            self.cancel.setEnabled(False)
+            self.status.setText(tr('Requesting cancellation…', 'Solicitando cancelación…'))
+            self.process.terminate()
 
     def set_status(self, value):
         if self.process is None:

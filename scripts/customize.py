@@ -8,7 +8,9 @@ root,brand,grub=map(Path,sys.argv[1:4])
 native_root=Path(sys.argv[4]) if len(sys.argv) > 4 else root
 release_source = brand / 'oneos-release'
 build = dict(line.split('=', 1) for line in release_source.read_text().splitlines() if line)
-version_label = f"One OS {build['ONEOS_VERSION']} Beta {build['ONEOS_BUILD']}"
+version_label = f"One OS {build['ONEOS_VERSION']}"
+if build['ONEOS_CHANNEL'] == 'beta':
+ version_label += f" Beta {build['ONEOS_BUILD']}"
 def p(name): return root/name.lstrip('/')
 def put(name,text):
  target=p(name); target.parent.mkdir(parents=True,exist_ok=True); target.write_text(text); return target
@@ -117,7 +119,8 @@ copy(brand/'session-check.sh','/usr/bin/oneos-session-check')
 p('/usr/bin/oneos-session-check').chmod(0o755)
 put('/etc/xdg/autostart/oneos-session-check.desktop','[Desktop Entry]\nType=Application\nName=One OS session check\nExec=/usr/bin/oneos-session-check\nOnlyShowIn=KDE;\nNoDisplay=true\n')
 # Default configuration; avoid hard disabling users' chosen themes or capabilities.
-put('/etc/xdg/oneosrc', f"[General]\nVersion={build['ONEOS_VERSION']}\nChannel=Beta\nBuild={build['ONEOS_BUILD']}\n")
+put('/etc/xdg/oneosrc', f"[General]\nVersion={build['ONEOS_VERSION']}\n"
+    f"Channel={build['ONEOS_CHANNEL'].title()}\nBuild={build['ONEOS_BUILD']}\n")
 # Add a native About application with live OS/kernel data. No external service.
 about = put('/usr/bin/oneos-about', '#!/bin/sh\nexec /usr/bin/one-ui about\n')
 about.chmod(0o755)
@@ -126,7 +129,7 @@ copy(brand/'one-ui.py','/usr/lib/oneos/one-ui')
 p('/usr/lib/oneos/one-ui').chmod(0o755)
 p('/usr/bin').mkdir(parents=True, exist_ok=True)
 if not p('/usr/bin/one-ui').is_symlink(): p('/usr/bin/one-ui').symlink_to('../lib/oneos/one-ui')
-for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py','one_store.py','one_clipboard.py','one_text.py'):
+for module in ('silver_glass.py','one_locale.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py','one_store.py','one_clipboard.py','one_text.py'):
  copy(brand/module,'/usr/lib/oneos/'+module)
 put('/usr/share/applications/one-ui-text.desktop',
     '[Desktop Entry]\nType=Application\nName=One Text\nGenericName=Text Editor\nGenericName[es]=Editor de texto\n'

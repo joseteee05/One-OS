@@ -15,7 +15,13 @@ if args.revision < 0:
     parser.error('revision must be non-negative')
 
 release = dict(line.split('=', 1) for line in (args.stage / 'etc/oneos-release').read_text().splitlines())
-version = f"{release['ONEOS_VERSION']}~{release['ONEOS_CHANNEL']}{release['ONEOS_BUILD']}.{args.revision}"
+channel = release['ONEOS_CHANNEL']
+if channel == 'beta':
+    version = f"{release['ONEOS_VERSION']}~beta{release['ONEOS_BUILD']}.{args.revision}"
+elif channel == 'stable' and args.revision == 0:
+    version = release['ONEOS_VERSION']
+else:
+    parser.error('use the beta channel with a revision, or the stable channel without one')
 control = args.stage / 'DEBIAN'
 control.mkdir(exist_ok=True)
 (control / 'control').write_text(f"""Package: oneos-desktop

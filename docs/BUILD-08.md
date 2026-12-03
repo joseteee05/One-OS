@@ -29,6 +29,15 @@ La galería renderiza los SVG con Qt y conserva originales editables. La opción
 | One ID, One Cloud, One Connect, Continuity e Intelligence | Su integración completa depende de proyectos, servicios o modelos funcionales. |
 | Actualizador estable | El cliente ya comprueba canal, versión y firmante. La transición con el paquete 1.0 firmado se valida al preparar su etiqueta oficial. |
 
+## Medición de escritorio y resoluciones
+
+| Prueba | Beta 7 | Beta 8 |
+|---|---:|---:|
+| Tiempo hasta escritorio, mediana | 1.966 ms | 1.963 ms |
+| Memoria residente de One Shell, mediana | 78.044 KiB | 75.728 KiB |
+
+Tres ejecuciones alternas por versión en el mismo X11 virtual a 1280 × 720, con XRender. La medida empieza al lanzar One Shell y termina al declarar su sesión lista. No incluye el arranque del kernel ni mide la autonomía. El escritorio y sus aplicaciones principales también se abrieron en X11 a 1920 × 1080, 2560 × 1440 y 3840 × 2160.
+
 ## Validación física
 
 Prueba los pasos primero en modo Live y repítelos después de la instalación. Anota el modelo, la conexión utilizada y qué ocurre.

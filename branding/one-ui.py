@@ -1161,6 +1161,7 @@ class Settings(Window):
   self.preference_widgets = {}
   self.display_panel = None
   self.backup_panel = None
+  self.recovery_panel = None
   self.system_pages = SystemPages(self, application_mode, command_button)
   self.pages = {}
   body = W.QHBoxLayout()
@@ -1481,7 +1482,8 @@ class Settings(Window):
                     [(100, '100 %'), (110, '110 %'), (125, '125 %'), (140, '140 %')], 100)
 
  def build_recovery(self, page):
-  self.card(page, settings_text('Reset this PC', 'Restablecer este equipo')).addWidget(RecoveryPanel())
+  self.recovery_panel = RecoveryPanel()
+  self.card(page, settings_text('Reset this PC', 'Restablecer este equipo')).addWidget(self.recovery_panel)
   portable_preferences(self.card(page, settings_text('Portable preferences', 'Preferencias portátiles')))
 
  def build_updates(self, page):
@@ -1523,7 +1525,8 @@ class Settings(Window):
   layout.addWidget(toggle)
 
  def closeEvent(self, event):
-  if (self.display_panel and self.display_panel.busy) or (self.backup_panel and self.backup_panel.process):
+  if ((self.display_panel and self.display_panel.busy) or (self.backup_panel and self.backup_panel.process)
+          or (self.recovery_panel and self.recovery_panel.busy)):
    event.ignore()
    return
   super().closeEvent(event)

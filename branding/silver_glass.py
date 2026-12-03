@@ -5,12 +5,16 @@ from pathlib import Path
 from functools import lru_cache
 
 from PyQt6 import QtCore, QtGui, QtSvg, QtWidgets, sip
+from one_locale import CATALAN
 
 WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'
 
 
 def settings_text(english, spanish):
-    return spanish if QtCore.QLocale().language() == QtCore.QLocale.Language.Spanish else english
+    language = QtCore.QLocale().language()
+    if language == QtCore.QLocale.Language.Catalan:
+        return CATALAN.get(english, english)
+    return spanish if language == QtCore.QLocale.Language.Spanish else english
 
 
 def watch_palette(app):
@@ -37,7 +41,10 @@ def build_label():
     bundled = Path(__file__).with_name('oneos-release')
     source = bundled if bundled.is_file() else Path('/etc/oneos-release')
     release = dict(line.split('=', 1) for line in source.read_text().splitlines() if '=' in line)
-    return f"One OS {release['ONEOS_VERSION']} Beta {release['ONEOS_BUILD']}/{release['ONEOS_BUILD_TOTAL']}"
+    version = f"One OS {release['ONEOS_VERSION']}"
+    if release['ONEOS_CHANNEL'] == 'beta':
+        version += f" Beta {release['ONEOS_BUILD']}/{release['ONEOS_BUILD_TOTAL']}"
+    return version
 
 
 def run_command(owner, command, callback, timeout=1500, *, input_data=None):

@@ -65,6 +65,16 @@ with tempfile.TemporaryDirectory() as td:
  assert hashlib.md5(b'fixture').hexdigest() in manifest.read_text()
  assert '1'*32+'  ./unchanged' in manifest.read_text()
  assert hashlib.md5(grub.read_bytes()).hexdigest() in manifest.read_text()
+ stage = p/'stable-package'
+ (stage/'etc').mkdir(parents=True)
+ (stage/'etc/oneos-release').write_text('ONEOS_VERSION=1.0\nONEOS_CHANNEL=stable\nONEOS_BUILD=8\n')
+ for config in ('etc/default/grub.d/60-oneos-splash.cfg','etc/sddm.conf.d/99-oneos-session.conf'):
+  file = stage/config
+  file.parent.mkdir(parents=True, exist_ok=True)
+  file.touch()
+ package = p/'oneos-desktop_1.0_all.deb'
+ subprocess.run(['python3','scripts/package-oneos.py',str(stage),str(package)],check=True,stdout=subprocess.DEVNULL)
+ assert subprocess.check_output(['dpkg-deb','-f',str(package),'Version'],text=True).strip() == '1.0'
 print('PASS: shell syntax, Python syntax, SVG XML, branding/manifest fixture checks.')
 PY
 if command -v node >/dev/null; then node --check branding/layout.js; fi

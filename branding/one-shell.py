@@ -419,6 +419,9 @@ class Shell:
         self.app = app
         self.live = live
         self.settings = appearance()
+        apply_palette(app, dark_appearance(self.settings),
+                      self.settings.value('appearance/accent', '#6879df', type=str),
+                      self.settings.value('appearance/text_scale', 100, type=int), icon_variant(self.settings))
         self.notifications = Notifications(app)
         self.wallpaper = Wallpaper()
         self.desktop = Desktop(self.wallpaper)

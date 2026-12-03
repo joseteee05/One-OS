@@ -70,5 +70,8 @@ if [[ -f "$updates/store-transaction.py" ]]; then
   apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 update
   QT_QPA_PLATFORM=offscreen ONEOS_TEST_DISPOSABLE_APT=1 ONEOS_STORE_MODULES=/usr/lib/oneos \
     /usr/bin/python3 "$updates/store-transaction.py"
+  runuser -u "$account" -- dbus-run-session -- env QT_QPA_PLATFORM=offscreen \
+    ONEOS_TEST_DISPOSABLE_APT=1 ONEOS_STORE_MODULES=/usr/lib/oneos \
+    /usr/bin/python3 "$updates/store-transaction.py" --flatpak
 fi
 printf 'one os update verified\n'
