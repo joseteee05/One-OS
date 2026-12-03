@@ -288,7 +288,7 @@ def verify_browser(vm, stage, *, live=False):
         vm.key('ret')
     else:
         vm.key('meta_l', 'ret')
-    vm.wait_text([r'\bKonsole\b'], timeout=35, stage=stage + '-terminal')
+    vm.wait_text([r'\bbash\b.*\bKonsole\b'], timeout=40, stage=stage + '-terminal')
     vm.text('mkdir -p /tmp/oneos-browser-qa && echo egap noitacifirev resworB enO | rev > /tmp/oneos-browser-qa/index.html '
             '&& python3 -m http.server 18743 --bind 127.0.0.1 --directory /tmp/oneos-browser-qa '
             '& sleep 1 && gio launch /usr/share/applications/com.ione.onebrowser.desktop http://127.0.0.1:18743')
