@@ -17,6 +17,18 @@ python3 scripts/one_icons.py /tmp/one-icons
 
 La galería renderiza los SVG con Qt y conserva originales editables. La opción de PNG admite tamaños hasta 1024 px. En **Ajustes → Apariencia** se selecciona el perfil gráfico y la variante de iconos.
 
+## Alcance actual
+
+| Componente | Evidencia o dependencia |
+|---|---|
+| One Browser original | La edición con el navegador requiere su repositorio, el ZIP del proyecto o un paquete Linux verificable del propietario. |
+| One Store | Catálogo y controles Qt conectados a APT/PackageKit y Flatpak. La instalación/desinstalación de APT se comprueba en un disco virtual. Flatpak y sus permisos necesitan validación en One OS instalado. |
+| Portapapeles | Historial en memoria, desactivado inicialmente. Omite las marcas estándar de contenidos secretos y los recortes de archivos. |
+| Gráficos | Essential reduce animaciones y desactiva el compositor al iniciar sesión. Ultra usa transparencias más intensas cuando el compositor GLX está disponible. |
+| Secure Boot, multiboot, suspensión y GPU | Requieren pruebas específicas en hardware físico. |
+| One ID, One Cloud, One Connect, Continuity e Intelligence | Su integración completa depende de proyectos, servicios o modelos funcionales. |
+| Actualizador estable | El cliente ya comprueba canal, versión y firmante. La transición con el paquete 1.0 firmado se valida al preparar su etiqueta oficial. |
+
 ## Validación física
 
 Prueba los pasos primero en modo Live y repítelos después de la instalación. Anota el modelo, la conexión utilizada y qué ocurre.

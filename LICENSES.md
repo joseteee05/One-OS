@@ -6,6 +6,10 @@ Antes de distribuir una ISO públicamente, revisa las condiciones de cada paquet
 
 Los scripts y assets originales de esta entrega pueden usarse, modificarse y distribuirse bajo MIT, cuyo texto se incluye en LICENSE. No se incluyen recursos visuales de Apple.
 
+## Beta 8
+
+Las formas de One Icons y la herramienta que genera los temas SVG son recursos originales de One OS con licencia MIT. Los temas pueden heredar recursos de Breeze y hicolor, y las aplicaciones externas conservan sus propios iconos. One Store consulta los catálogos configurados y entrega las transacciones a PackageKit y Flatpak.
+
 ## Build 05
 
 Los binarios añadidos se descargan de los repositorios Debian 13 firmados. Los avisos de cada paquete están en su directorio de documentación dentro de la ISO. Inter se distribuye bajo la licencia SIL Open Font License 1.1. El catálogo de One Store consulta las fuentes configuradas por el usuario. El catálogo no empaqueta ni redistribuye los programas que muestra.
