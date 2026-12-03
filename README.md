@@ -4,9 +4,9 @@ Quinta de las ocho compilaciones beta de One OS 1.0. **One Shell** es un escrito
 
 ## Descargar y probar
 
-La publicación de la [Build 05 en GitHub Releases](https://github.com/joseteee05/One-OS/releases/tag/v1.0-b05) ofrece la ISO en tres partes con suma SHA-256. Consulta cómo unirlas en Windows, Linux o macOS en la [guía de descarga](docs/BUILD-05-DOWNLOAD.md).
+La publicación de la [Build 05, revisión 2](https://github.com/joseteee05/One-OS/releases/tag/v1.0-b05-r2) ofrece la ISO en tres partes con suma SHA-256. Consulta cómo unirlas en Windows, Linux o macOS en la [guía de descarga](docs/BUILD-05-DOWNLOAD.md).
 
-En [GitHub Actions](https://github.com/joseteee05/One-OS/actions/workflows/build.yml?query=branch%3Abeta-5) también está el ZIP con la ISO completa. Inicia sesión y abre **Artifacts → OneOS-1.0-B05-x86_64** en la compilación. La [guía de instalación](INSTALL.md) explica cómo probar la imagen en una máquina virtual con un disco descartable.
+En [GitHub Actions](https://github.com/joseteee05/One-OS/actions/runs/47007345303#artifacts) también está el ZIP con la ISO completa. Inicia sesión y abre **Artifacts → OneOS-1.0-B05-x86_64** en la compilación. La [guía de instalación](INSTALL.md) explica cómo probar la imagen en una máquina virtual con un disco descartable.
 
 ## Qué cambia
 

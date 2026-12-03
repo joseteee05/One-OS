@@ -7,6 +7,7 @@
 - One Store aporta un catálogo nativo para APT y Flatpak, gestión de fuentes, biblioteca e historial. El Dock ofrece acceso directo a la tienda y One Notes.
 - Se incorporan One Notes, Calendar, Calculator, Monitor, Tasks, Clock y Help.
 - El escritorio adapta el tamaño de decodificación del fondo al monitor. El modo ligero, la visibilidad de widgets y las animaciones del Dock se pueden configurar.
+- La revisión 2 selecciona One Shell en el primer inicio de sesión. Se comprobó el acceso con la cuenta creada por Calamares después de retirar la ISO de QEMU.
 - GitHub Actions verifica la ISO y su SHA-256 y genera capturas del escritorio. La publicación pública divide la imagen en tres partes para ajustarse al límite de GitHub.
 
 ## One OS 1.0 Beta 4 de 8

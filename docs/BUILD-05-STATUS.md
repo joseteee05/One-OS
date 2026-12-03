@@ -21,11 +21,11 @@
 | One Update | Implementada parcialmente | Consulta de PackageKit y gestión de las actualizaciones Debian. Sin actualización transaccional ni canal propio. |
 | Seguridad y privacidad | Implementada parcialmente | Lectura de firmware y AppArmor, permisos Flatpak y bloqueo por xsecurelock. Pendiente auditoría integral y pruebas del sistema instalado. |
 | Copias de seguridad | Implementada parcialmente | Se verificó que el tar.gz generado contiene el archivo de prueba con su contenido original. Sin programación ni asistente de restauración. |
-| Acceso, bloqueo, instalación y bienvenida | Implementada parcialmente | Calamares terminó en un disco virtual vacío y SDDM abrió el inicio de sesión desde ese disco. Se ajustó la selección inicial de One Shell para la revisión siguiente. |
+| Acceso, bloqueo, instalación y bienvenida | Implementada parcialmente | En la revisión 2, Calamares instaló en un disco virtual vacío. Con la ISO retirada, SDDM seleccionó One Shell y la cuenta de prueba abrió el escritorio. Quedan por validar el bloqueo y la suspensión en hardware físico. [Instalación y acceso](https://github.com/joseteee05/One-OS/actions/runs/47009594782). |
 | Rendimiento y hardware | Implementada parcialmente | Cinco muestras por versión de arranque y memoria de One Shell en Xvfb. Sin mediciones físicas de GPU, autonomía, suspensión o reanudación. |
 | One Services y One UI Framework | Implementada parcialmente | Componentes Qt compartidos y servidor de notificaciones. Sin SDK público ni servicios privados de iOne. |
 | One Account, Cloud e Intelligence | No implementada | Servicios desactivados hasta que exista infraestructura funcional. |
-| ISO, firmware y descarga | Implementada y verificada | ISO generada, SHA-256 verificado, arranque BIOS y UEFI y sesión Live con Calamares confirmados. [Pruebas de firmware](https://github.com/joseteee05/One-OS/actions/runs/47005013351). |
+| ISO, firmware y descarga | Implementada y verificada | ISO de revisión 2 generada, SHA-256 verificado y arranque BIOS y UEFI en QEMU. Las pruebas independientes de la revisión inicial también confirmaron ese arranque. [Validación de la revisión 2](https://github.com/joseteee05/One-OS/actions/runs/47009594782). |
 
 ## Ajustes
 
