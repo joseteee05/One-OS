@@ -28,7 +28,10 @@
       <action name="Close"/>
     </keybind>
     <keybind key="A-Tab">
-      <action name="NextWindow"/>
+      <action name="NextWindow">
+        <dialog>list</dialog>
+        <allDesktops>no</allDesktops>
+      </action>
     </keybind>
     <keybind key="W-Left">
       <action name="MoveResizeTo">
@@ -44,6 +47,17 @@
         <y>50</y>
         <width>50%</width>
         <height>85%</height>
+      </action>
+    </keybind>
+    <keybind key="A-S-Tab">
+      <action name="PreviousWindow">
+        <dialog>list</dialog>
+        <allDesktops>no</allDesktops>
+      </action>
+    </keybind>
+    <keybind key="W-Return">
+      <action name="Execute">
+        <command>x-terminal-emulator</command>
       </action>
     </keybind>
     <keybind key="W-l">

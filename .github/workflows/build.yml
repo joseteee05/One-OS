@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +40,9 @@ jobs:
         run: sudo bash scripts/dependencies.sh
 
       - name: Test build scripts
-        run: bash tests/check.sh
+        run: |
+          bash tests/check.sh
+          python3 tests/maintenance.py
 
       - name: Install desktop and VM test tools
         run: sudo apt-get install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils xdotool xvfb xauth dbus-x11 libglib2.0-bin breeze-icon-theme shared-mime-info picom feh mesa-utils qemu-system-x86 qemu-utils ovmf tesseract-ocr python3-pil packagekit-tools fonts-inter plasma-discover plasma-discover-backend-flatpak
@@ -66,6 +69,22 @@ jobs:
 
       - name: Build One OS ISO
         run: sudo env ONEOS_JOBS=4 bash build.sh
+
+      - uses: sigstore/cosign-installer@v3
+        if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-7'
+        with:
+          cosign-release: 'v2.5.0'
+
+      - name: Sign and check the Build 07 update package
+        if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-7'
+        run: |
+          packages=(dist/oneos-desktop_*_all.deb)
+          test "${#packages[@]}" -eq 1
+          package="${packages[0]}"
+          cosign sign-blob --yes --bundle "$package.sigstore.json" "$package"
+          cosign verify-blob --bundle "$package.sigstore.json" \
+            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$package"
 
       - name: Verify generated ISO hash
         run: cd dist && sha256sum --check SHA256SUMS.txt
@@ -98,6 +117,8 @@ jobs:
             dist/PACKAGES.tsv
             dist/APT-SOURCES.txt
             dist/boot-layout.txt
+            dist/oneos-desktop_*_all.deb
+            dist/oneos-desktop_*_all.deb.sigstore.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -118,7 +139,21 @@ jobs:
 
       - name: Install with Calamares and sign in from disk
         if: ${{ !cancelled() && steps.live.outcome == 'success' }}
-        run: sudo /usr/bin/python3 tests/install-in-qemu.py "dist/${{ steps.release.outputs.artifact }}.iso"
+        env:
+          ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
+        run: |
+          package=(dist/oneos-desktop_*_all.deb)
+          if [[ -f "${package[0]}.sigstore.json" ]]; then
+            media="$RUNNER_TEMP/oneos-maintenance"
+            mkdir -p "$media"
+            cp "${package[0]}" "$media/update.deb"
+            cp "${package[0]}.sigstore.json" "$media/update.deb.sigstore.json"
+            cp tests/installed-maintenance.sh "$media/"
+            xorriso -as mkisofs -r -J -o "$RUNNER_TEMP/oneos-maintenance.iso" "$media"
+            sudo /usr/bin/python3 tests/install-in-qemu.py "dist/$ONEOS_ARTIFACT.iso" --update-media "$RUNNER_TEMP/oneos-maintenance.iso"
+          else
+            sudo /usr/bin/python3 tests/install-in-qemu.py "dist/$ONEOS_ARTIFACT.iso"
+          fi
 
       - name: Upload firmware and installation evidence
         if: always()
@@ -128,8 +163,8 @@ jobs:
           path: evidence/
           if-no-files-found: ignore
 
-      - name: Publish the public Build 06 download
-        if: success() && github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-6'
+      - name: Publish the public Build 07 download
+        if: success() && github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-7'
         env:
           GH_TOKEN: ${{ github.token }}
           ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
@@ -137,7 +172,7 @@ jobs:
         run: |
           test -n "$TAG"
           if gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -Fxq false; then
-            echo 'Build 06 already has a published release.'
+            echo 'Build 07 already has a published release.'
             exit 0
           fi
           parts_dir="$RUNNER_TEMP/oneos-release"
@@ -147,16 +182,16 @@ jobs:
           test "${#parts[@]}" -eq 3
           cat "${parts[@]}" | sha256sum | awk '{print $1}' | diff - <(cut -d' ' -f1 dist/SHA256SUMS.txt)
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title 'One OS Native 1.0 Build 06' \
-              --notes-file docs/BUILD-06-DOWNLOAD.md --draft --prerelease
+            gh release create "$TAG" --target "$GITHUB_SHA" --title 'One OS Native 1.0 Build 07' \
+              --notes-file docs/BUILD-07-DOWNLOAD.md --draft --prerelease
           fi
           display="$RUNNER_TEMP/oneos-gallery"
           mkdir -p "$display/preflight" "$display/qemu"
           find preflight -name '*.png' -exec cp --parents '{}' "$display" \;
           cp evidence/*.png "$display/qemu/"
           /usr/bin/python3 -c "from PIL import Image; Image.open('dist/live-desktop.ppm').save('$display/qemu/iso-live-calamares.png')"
-          (cd "$display" && zip -q -r "$RUNNER_TEMP/OneOS-B06-Capturas.zip" .)
-          (cd branding && zip -q -r "$RUNNER_TEMP/OneOS-B06-Iconos.zip" icons)
-          gh release upload "$TAG" "${parts[@]}" dist/SHA256SUMS.txt dist/BUILD-REPORT.txt dist/PACKAGES.tsv dist/APT-SOURCES.txt \
-            "$RUNNER_TEMP/OneOS-B06-Capturas.zip" "$RUNNER_TEMP/OneOS-B06-Iconos.zip" --clobber
+          (cd "$display" && zip -q -r "$RUNNER_TEMP/OneOS-B07-Capturas.zip" .)
+          (cd branding && zip -q -r "$RUNNER_TEMP/OneOS-B07-Iconos.zip" icons)
+          gh release upload "$TAG" "${parts[@]}" dist/SHA256SUMS.txt dist/BUILD-REPORT.txt dist/PACKAGES.tsv dist/APT-SOURCES.txt dist/oneos-desktop_*_all.deb dist/oneos-desktop_*_all.deb.sigstore.json \
+            "$RUNNER_TEMP/OneOS-B07-Capturas.zip" "$RUNNER_TEMP/OneOS-B07-Iconos.zip" --clobber
           gh release edit "$TAG" --draft=false

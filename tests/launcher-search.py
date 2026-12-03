@@ -242,12 +242,16 @@ DP-1 disconnected (normal left inverted right x axis y axis)
     assert files.path == folder
     files.paste_selection()
     copied = folder / renamed.name
-    wait_for(lambda: copied.is_file() and files.operation is None, 'File copy failed')
+    wait_for(lambda: copied.is_file() and not files.transfers.busy, 'File copy failed')
     assert renamed.read_bytes() == copied.read_bytes()
-    with patch.object(ui.W.QMessageBox, 'warning') as warning:
+    with patch.object(files.transfers, 'conflict', return_value=(False, False)) as conflict:
         files.paste_selection()
-        wait_for(lambda: files.operation is None, 'Copy collision did not finish')
-        assert warning.called and copied.read_bytes() == renamed.read_bytes()
+        conflict.assert_called_once()
+        assert not files.transfers.busy and copied.read_bytes() == renamed.read_bytes()
+    with patch.object(files.transfers, 'conflict', return_value=(True, False)):
+        files.paste_selection()
+        wait_for(lambda: not files.transfers.busy, 'Copy conflict resolution did not finish')
+        assert (folder / f'{renamed.stem} (2){renamed.suffix}').read_bytes() == copied.read_bytes()
     files.travel(-1)
     files.search.setText('renamed.png')
     wait_for(lambda: files.filter.rowCount(files.view.rootIndex()) == 1, 'Original is missing from Files')
@@ -264,7 +268,7 @@ DP-1 disconnected (normal left inverted right x axis y axis)
     files.stage_selection(True)
     files.travel(-1)
     files.paste_selection()
-    wait_for(lambda: files.operation is None, 'Cut and paste did not finish')
+    wait_for(lambda: not files.transfers.busy, 'Cut and paste did not finish')
     assert renamed.read_bytes() == trashed.read_bytes() and not copied.exists()
     assert files.clipboard_path() is None
     files.close()

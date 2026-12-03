@@ -27,7 +27,7 @@ def run(*command):
 
 
 class Qemu:
-    def __init__(self, directory, disk, *boot):
+    def __init__(self, directory, disk, *boot, network=False):
         self.socket = directory / 'monitor.sock'
         self.socket.unlink(missing_ok=True)
         self.image = directory / 'screen.ppm'
@@ -35,7 +35,8 @@ class Qemu:
         self.process = subprocess.Popen((
             'qemu-system-x86_64', '-accel', acceleration, '-m', '6144', '-smp', '4',
             '-display', 'none', '-vga', 'std', '-device', 'qemu-xhci', '-device', 'usb-tablet',
-            '-drive', f'file={disk},format=qcow2,if=virtio', '-nic', 'none', '-no-reboot',
+            '-drive', f'file={disk},format=qcow2,if=virtio', '-nic',
+            'user,model=virtio-net-pci' if network else 'none', '-no-reboot',
             '-qmp', f'unix:{self.socket},server=on,wait=off', *boot,
         ), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
@@ -79,8 +80,13 @@ class Qemu:
         time.sleep(0.06)
 
     def text(self, value):
+        punctuation = {' ': ('spc',), '-': ('minus',), '/': ('slash',), '.': ('dot',),
+                       '&': ('shift', '7'), '_': ('shift', 'minus'), '=': ('equal',)}
         for character in value:
-            keys = ('shift', character.lower()) if character.isupper() else (character,)
+            if character in punctuation:
+                keys = punctuation[character]
+            else:
+                keys = ('shift', character.lower()) if character.isupper() else (character,)
             self.key(*keys)
 
     def click(self, x, y):
@@ -185,8 +191,14 @@ def install(iso, directory, disk):
         vm.command('quit')
 
 
-def boot_installed(directory, disk):
-    with Qemu(directory, disk, '-boot', 'order=c') as vm:
+def boot_installed(directory, disk, update=None):
+    extra = ()
+    if update:
+        backup = directory / 'backup-disk.qcow2'
+        run('qemu-img', 'create', '-f', 'qcow2', str(backup), '1G')
+        extra = ('-cdrom', str(update), '-drive', f'file={backup},format=qcow2,if=none,id=backup',
+                 '-device', 'virtio-blk-pci,drive=backup,serial=ONEOS_QA_BACKUP')
+    with Qemu(directory, disk, '-boot', 'order=c', *extra, network=update is not None) as vm:
         vm.wait_text([r'Sign in to your local account'], timeout=420, stage='08-login-from-disk')
         vm.wait_text([r'One OS.*Silver Glass'], timeout=30, stage='09-one-os-default-session')
         vm.click_text(r'\b(?:Username|oneosqa)\b', '09-username')
@@ -203,6 +215,20 @@ def boot_installed(directory, disk):
         vm.text(PASSWORD)
         vm.key('ret')
         vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=35, stage='13-desktop-unlocked')
+        if update:
+            vm.key('meta_l', 'ret')
+            vm.wait_text([r'oneosqa.*oneosqa'], timeout=25, stage='14-maintenance-terminal')
+            vm.text('sudo -v')
+            vm.key('ret')
+            vm.wait_text([r'password.*oneosqa'], timeout=20, stage='15-maintenance-authentication')
+            vm.text(PASSWORD)
+            vm.key('ret')
+            vm.text('sudo mkdir -p /mnt/oneos-qa && sudo mount -o ro /dev/sr0 /mnt/oneos-qa')
+            vm.key('ret')
+            vm.text('sudo bash /mnt/oneos-qa/installed-maintenance.sh')
+            vm.key('ret')
+            vm.wait_text([r'one os update verified'], timeout=360, stage='16-update-and-recovery-verified')
+            print('PASS: Rejected a modified update, installed the signed update and restored a verified backup.', flush=True)
         vm.command('quit')
 
 
@@ -240,5 +266,6 @@ if __name__ == '__main__':
             firmware_boot(image, directory, disk)
         else:
             install(image, directory, disk)
-            boot_installed(directory, disk)
+            update = Path(sys.argv[3]).resolve(strict=True) if len(sys.argv) > 3 and sys.argv[2] == '--update-media' else None
+            boot_installed(directory, disk, update)
             print('PASS: Installed, booted without ISO and verified One Shell sign-in and screen lock.', flush=True)

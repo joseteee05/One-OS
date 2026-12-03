@@ -1,5 +1,6 @@
 """One UI's shared Silver Glass palette and controls."""
 import os
+import re
 from pathlib import Path
 
 from PyQt6 import QtCore, QtGui, QtWidgets, sip
@@ -19,7 +20,8 @@ def watch_palette(app):
     def refresh():
         nonlocal previous
         settings.sync()
-        palette = (dark_appearance(settings), settings.value('appearance/accent', '#6879df', type=str))
+        palette = (dark_appearance(settings), settings.value('appearance/accent', '#6879df', type=str),
+                   settings.value('appearance/text_scale', 100, type=int))
         if palette != previous:
             apply_palette(app, *palette)
             previous = palette
@@ -128,7 +130,7 @@ def wallpaper_path(settings, dark, *, custom=True):
     return str(Path(__file__).with_name('oneos.svg')) if Path(__file__).with_name('oneos.svg').is_file() else WALLPAPER
 
 
-def apply_palette(app, dark, accent='#6879df'):
+def apply_palette(app, dark, accent='#6879df', scale=100):
 
     if not QtGui.QColor(accent).isValid():
         accent = '#6879df'
@@ -154,7 +156,7 @@ def apply_palette(app, dark, accent='#6879df'):
     palette.setColor(QtGui.QPalette.ColorRole.Highlight, QtGui.QColor(selection))
     app.setPalette(palette)
     gradient = f'qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {highlight},stop:1 {lowlight})'
-    app.setStyleSheet(f"""
+    stylesheet = f"""
         QWidget {{ font-family: "Inter", "Noto Sans", sans-serif; font-size: 13px; color: {ink}; }}
         QMainWindow, QDialog {{ background: {gradient}; }}
         QFrame#windowSurface {{ background: {gradient}; border: 1px solid {edge}; border-radius: 17px; }}
@@ -213,9 +215,16 @@ def apply_palette(app, dark, accent='#6879df'):
         }}
         QToolButton#minimizeWindow:hover, QToolButton#maximizeWindow:hover {{ background: {selection}; }}
         QToolButton#closeWindow:hover {{ background: #b94152; color: white; }}
-        QToolButton:focus, QPushButton:focus, QLineEdit:focus {{
-            border: 1px solid {accent};
+        QToolButton:focus, QPushButton:focus, QLineEdit:focus, QComboBox:focus,
+        QListWidget:focus, QTreeView:focus, QPlainTextEdit:focus {{
+            border: 2px solid {accent};
         }}
+        QTabBar#fileTabs::tab {{
+            color: {secondary}; background: {surface}; border: 1px solid {edge};
+            border-radius: 8px; padding: 6px 12px; margin-right: 3px;
+        }}
+        QTabBar#fileTabs::tab:selected {{ color: {ink}; background: {selection}; border-bottom: 2px solid {accent}; }}
+        QListWidget#places::item:selected {{ background: {selection}; color: {ink}; }}
         QScrollBar:vertical {{ border: 0; background: transparent; width: 9px; margin: 3px 1px; }}
         QScrollBar:horizontal {{ border: 0; background: transparent; height: 9px; margin: 1px 3px; }}
         QScrollBar::handle {{ background: {selection}; border-radius: 3px; min-height: 20px; min-width: 20px; }}
@@ -248,7 +257,11 @@ def apply_palette(app, dark, accent='#6879df'):
         QLabel#count {{ color: {secondary}; font-size: 11px; }}
         QHeaderView::section {{ padding: 5px; background: {surface}; border: 0; }}
         QToolTip {{ background: {highlight}; color: {ink}; border: 1px solid {edge}; padding: 4px; }}
-    """)
+    """
+    scale = min(140, max(100, scale))
+    if scale != 100:
+        stylesheet = re.sub(r'(font-size: )(\d+)px', lambda match: match[1] + str(round(int(match[2]) * scale / 100)) + 'px', stylesheet)
+    app.setStyleSheet(stylesheet)
 
 
 def label(text='', role=''):

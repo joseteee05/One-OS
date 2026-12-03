@@ -1,7 +1,11 @@
 #!/bin/bash
 set -u
 mkdir -p "$HOME/.local/state/oneos"
-exec >>"$HOME/.local/state/oneos/session.log" 2>&1
+session_log="$HOME/.local/state/oneos/session.log"
+if [[ -f "$session_log" ]] && [[ $(stat -c %s -- "$session_log") -gt 524288 ]]; then
+  mv -f -- "$session_log" "$session_log.previous"
+fi
+exec >>"$session_log" 2>&1
 echo "One OS session start $(date -Is) DISPLAY=${DISPLAY:-unset}"
 export XDG_CURRENT_DESKTOP=OneOS
 export XDG_SESSION_DESKTOP=oneos
@@ -29,8 +33,9 @@ wm=$!
 auth_pid=''
 nm_pid=''
 compositor_pid=''
+lock_pid=''
 cleanup() {
-  for process in "$wm" "$auth_pid" "$nm_pid" "$compositor_pid"; do
+  for process in "$wm" "$auth_pid" "$nm_pid" "$compositor_pid" "$lock_pid"; do
     [[ -z "$process" ]] || kill "$process" 2>/dev/null || true
   done
 }
@@ -41,7 +46,7 @@ for i in $(seq 1 50); do
   sleep .2
 done
 if ! wmctrl -m; then echo 'Window manager not available'; exit 1; fi
-if [[ -n "${XDG_RUNTIME_DIR:-}" ]] && command -v picom >/dev/null; then
+if [[ "${ONEOS_SAFE_GRAPHICS:-0}" != 1 && -n "${XDG_RUNTIME_DIR:-}" ]] && command -v picom >/dev/null; then
   compositor_pid_file="$XDG_RUNTIME_DIR/oneos-picom.pid"
   renderer=''
   if command -v glxinfo >/dev/null; then
@@ -60,6 +65,10 @@ if [[ -n "${XDG_RUNTIME_DIR:-}" ]] && command -v picom >/dev/null; then
   fi
 fi
 if [[ "${ONEOS_PREFLIGHT:-0}" != 1 ]]; then
+  if command -v xss-lock >/dev/null; then
+    xss-lock --transfer-sleep-lock -- /usr/bin/one-lock &
+    lock_pid=$!
+  fi
   auth=/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1
   if [[ -x "$auth" ]]; then
     "$auth" &

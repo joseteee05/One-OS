@@ -1,0 +1,48 @@
+#!/bin/bash
+# Called in the disposable installed-systems VM, with its own backup disk.
+set -Eeuo pipefail
+export LC_ALL=C.UTF-8
+account=${SUDO_USER:?}
+home_dir=$(getent passwd "$account" | cut -d: -f6)
+[[ -d "$home_dir" && "$account" == oneosqa ]]
+updates=/mnt/oneos-qa
+backup=/mnt/oneos-qa-backup
+disk=/dev/disk/by-id/virtio-ONEOS_QA_BACKUP
+[[ -b "$disk" && "$(readlink -f "$disk")" == /dev/vdb ]]
+mountpoint -q "$updates"
+before=$(dpkg-query -W -f='${Version}' oneos-desktop)
+next=$(dpkg-deb -f "$updates/update.deb" Version)
+dpkg --compare-versions "$next" gt "$before"
+
+runuser -u "$account" -- mkdir -p "$home_dir/Documents" "$home_dir/.config/iOne"
+printf 'One OS personal file fixture\n' > "$home_dir/Documents/keep-me.txt"
+printf '[desktop]\nwidgets=false\n' > "$home_dir/.config/iOne/QA.conf"
+chown "$account" "$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf"
+original=$(sha256sum "$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf")
+uid_before=$(id -u "$account")
+cp "$updates/update.deb" /tmp/oneos-update-corrupted.deb
+printf 'modified\n' >> /tmp/oneos-update-corrupted.deb
+if /usr/lib/oneos/maintain install /tmp/oneos-update-corrupted.deb "$updates/update.deb.sigstore.json"; then
+  echo 'ERROR: A modified update was accepted' >&2
+  exit 1
+fi
+test "$(dpkg-query -W -f='${Version}' oneos-desktop)" = "$before"
+/usr/lib/oneos/maintain install "$updates/update.deb" "$updates/update.deb.sigstore.json"
+[[ "$(dpkg-query -W -f='${Version}' oneos-desktop)" == "$next" ]]
+[[ "$(id -u "$account")" == "$uid_before" ]]
+[[ "$(sha256sum "$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf")" == "$original" ]]
+
+mkdir -p "$backup"
+mkfs.ext4 -F -L ONEOS_QA_BACKUP "$disk" >/dev/null
+mount "$disk" "$backup"
+trap 'umount "$backup"' EXIT
+chown "$account" "$backup"
+recovery=/usr/lib/oneos/one_recovery.py
+runuser -u "$account" -- /usr/bin/python3 "$recovery" backup "$backup"
+copy=$(find "$backup" -maxdepth 1 -type d -name 'OneOS-*-Backup' -print -quit)
+runuser -u "$account" -- /usr/bin/python3 "$recovery" verify "$copy"
+mkdir -p "$home_dir/Documents"
+restored=$(runuser -u "$account" -- /usr/bin/python3 "$recovery" restore "$copy")
+cmp "$restored/Documents/keep-me.txt" "$home_dir/Documents/keep-me.txt"
+cmp "$restored/.config/iOne/QA.conf" "$home_dir/.config/iOne/QA.conf"
+printf 'one os update verified\n'

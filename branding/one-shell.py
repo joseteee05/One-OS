@@ -10,6 +10,8 @@ import sys
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
 from one_notifications import Notifications
+from one_display import connected_outputs
+from one_windows import SnapPreview, place_window, set_workspace_names, target_area
 from one_system import apply_saved_keyboard, installer_command, kernel_arguments, launch_installer
 from silver_glass import (one_icon, appearance, apply_palette, asset, dark_appearance, label,
                           has_compositor, read_command, run_command, settings_text, wallpaper_path)
@@ -418,6 +420,13 @@ class Shell:
         self.glass = []
         self.screen = None
         self.tasks = {}
+        self.dock_commands = {}
+        self.window_classes = {}
+        self.focus_maximized = False
+        self.power_state = None
+        self.visible_outputs = set()
+        self.display_query = None
+        self.margins = None
         self.dock_entries = []
         self.known_windows = {}
         self.window_query = None
@@ -430,14 +439,28 @@ class Shell:
         self.init_widgets()
         self.preferences = None
         self.sync_appearance()
-        self.set_screen(app.primaryScreen())
-        app.primaryScreenChanged.connect(self.set_screen)
+        self.select_screen()
+        app.primaryScreenChanged.connect(lambda _: self.select_screen())
+        app.screenAdded.connect(lambda _: C.QTimer.singleShot(350, self.screens_changed))
+        app.screenRemoved.connect(lambda _: C.QTimer.singleShot(350, self.screens_changed))
         self.desktop.show()
         self.top.show()
         self.apply_layout()
         self.desktop.lower()
         if app.platformName() == 'xcb':
             apply_saved_keyboard(app)
+            C.QTimer.singleShot(800, self.restore_display_profiles)
+            saved_names = self.settings.value('desktop/names', [], type=list)
+            if saved_names:
+                try:
+                    set_workspace_names(saved_names)
+                except (ImportError, OSError):
+                    pass
+            if os.environ.get('ONEOS_SAFE_GRAPHICS') != '1' and os.environ.get('ONEOS_PREFLIGHT') != '1':
+                try:
+                    self.snap_preview = SnapPreview(app, self.work_area)
+                except (ImportError, OSError):
+                    pass
             if os.environ.get('ONEOS_PREFLIGHT') != '1' and not self.settings.value('startup/welcomed', False, type=bool):
                 C.QTimer.singleShot(800, lambda: self.open_ui('welcome', '--first-run'))
         self.clock_timer = C.QTimer(app)
@@ -446,7 +469,7 @@ class Shell:
         self.tick()
         self.stats_timer = C.QTimer(app)
         self.stats_timer.timeout.connect(self.refresh)
-        self.stats_timer.start(2500)
+        self.stats_timer.start(2000)
         self.refresh()
 
     def panel(self, title, radius):
@@ -591,36 +614,82 @@ class Shell:
                 entries.append((key, name, icon, (program,)))
         if shutil.which('dolphin'):
             entries.append(('trash', 'Trash', 'user-trash', ('dolphin', 'trash:/')))
+        for desktop in self.settings.value('dock/custom', [], type=list):
+            app = Gio.DesktopAppInfo.new(desktop)
+            if app and app.get_filename():
+                entries.append((desktop, app.get_display_name(), 'application-x-executable',
+                                ('gio', 'launch', app.get_filename())))
+        hidden = set(self.settings.value('dock/hidden', [], type=list))
         for key, name, icon, command in entries:
-            cell = W.QVBoxLayout()
-            cell.setSpacing(1)
-            button = tool(name, lambda checked=False, key=key, cmd=command: self.launch(key, cmd),
-                          icon, 'dockTile')
-            button.setIcon(one_icon(key, icon))
-            button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-            button.customContextMenuRequested.connect(
-                lambda point, tile=button, key=key, command=command: self.dock_menu(tile, point, key, command))
-            cell.addWidget(button)
-            indicator = label('●', 'status')
-            indicator.setFixedHeight(9)
-            indicator.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            indicator.setStyleSheet('color: transparent; font-size: 8px;')
-            cell.addWidget(indicator)
-            self.dock_layout.addLayout(cell)
-            self.dock_entries.append((key, button, indicator))
+            self.add_dock_tile(key, name, icon, command, hidden)
+
+    def add_dock_tile(self, key, name, icon, command, hidden):
+        self.dock_commands[key] = command
+        cell = W.QVBoxLayout()
+        cell.setSpacing(1)
+        button = tool(name, lambda checked=False, key=key, cmd=command: self.launch(key, cmd),
+                      icon, 'dockTile')
+        button.setIcon(one_icon(key, icon))
+        button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        button.customContextMenuRequested.connect(
+            lambda point, tile=button, key=key, command=command: self.dock_menu(tile, point, key, command))
+        cell.addWidget(button)
+        indicator = label('●', 'status')
+        indicator.setFixedHeight(9)
+        indicator.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        indicator.setStyleSheet('color: transparent; font-size: 8px;')
+        cell.addWidget(indicator)
+        self.dock_layout.addLayout(cell)
+        self.dock_entries.append((key, button, indicator))
+        button.setHidden(key in hidden)
+        indicator.setHidden(key in hidden)
+
+    def dock_windows(self, key):
+        aliases = {'store': ('discover',), 'browser': ('firefox', 'chromium'), 'photos': ('gwenview',),
+                   'music': ('elisa', 'vlc'), 'terminal': ('konsole', 'xterm'), 'trash': ('dolphin',)}
+        app = self.tasks.get(key)
+        preferred = key.removesuffix('.desktop').lower()
+        return [(wid, title) for wid, (pid, title) in self.known_windows.items()
+                if (app and pid == app.pid) or preferred == self.window_classes.get(wid, '').split('.')[-1]
+                or any(name in self.window_classes.get(wid, '') for name in aliases.get(key, ()))]
 
     def dock_menu(self, tile, point, key, command):
         menu = W.QMenu(tile)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.popup_item(menu, settings_text('Open or focus', 'Abrir o enfocar'), lambda: self.launch(key, command))
-        task = self.tasks.get(key)
-        wid = next((wid for wid, (pid, _) in self.known_windows.items() if task and pid == task.pid), None)
-        if wid is not None:
-            if shutil.which('xdotool'):
-                self.popup_item(menu, settings_text('Minimize window', 'Minimizar ventana'),
-                                lambda: start('xdotool', 'windowminimize', wid))
-            self.popup_item(menu, settings_text('Close window', 'Cerrar ventana'), lambda: start('wmctrl', '-ic', wid))
+        self.popup_item(menu, settings_text('Open another window', 'Abrir otra ventana'), lambda: start(*command))
+        if key != 'launcher':
+            self.popup_item(menu, settings_text('Remove from Dock', 'Quitar del Dock'), lambda: self.hide_dock_item(key))
+        for wid, title in self.dock_windows(key):
+            self.popup_item(menu, title, lambda wid=wid: start('wmctrl', '-ia', wid))
         menu.popup(tile.mapToGlobal(point))
+
+    def hide_dock_item(self, key):
+        hidden = self.settings.value('dock/hidden', [], type=list)
+        if key not in hidden:
+            self.settings.setValue('dock/hidden', hidden + [key])
+            self.settings.sync()
+        self.sync_dock()
+
+    def sync_dock(self):
+        hidden = set(self.settings.value('dock/hidden', [], type=list))
+        added = False
+        for desktop in self.settings.value('dock/custom', [], type=list):
+            if desktop not in self.dock_commands:
+                app = Gio.DesktopAppInfo.new(desktop)
+                if app and app.get_filename():
+                    self.add_dock_tile(desktop, app.get_display_name(), 'application-x-executable',
+                                       ('gio', 'launch', app.get_filename()), hidden)
+                    added = True
+        if not added and hidden == getattr(self, 'dock_hidden', None):
+            return
+        self.dock_hidden = hidden
+        for key, tile, indicator in self.dock_entries:
+            tile.setHidden(key in hidden)
+            indicator.setHidden(key in hidden)
+        self.dock.adjustSize()
+        if self.screen:
+            self.position_dock(self.screen.geometry())
 
     def init_widgets(self):
         flags = (Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool |
@@ -670,7 +739,9 @@ class Shell:
         classic = layout == 'classic'
         widgets_enabled = self.settings.value('desktop/widgets', False, type=bool)
         hover_enabled = self.settings.value('dock/hover_motion', True, type=bool)
-        preferences = dark, accent, wallpaper, opaque, still, alignment, auto_hide, widgets_enabled, hover_enabled, classic
+        scale = self.settings.value('appearance/text_scale', 100, type=int)
+        dock_max = self.settings.value('dock/hide_maximized', False, type=bool)
+        preferences = dark, accent, wallpaper, opaque, still, alignment, auto_hide, widgets_enabled, hover_enabled, classic, scale, dock_max
         if preferences == self.preferences:
             return
         previous = self.preferences
@@ -690,8 +761,8 @@ class Shell:
             self.place_bar(self.screen.geometry())
             self.position_dock(self.screen.geometry())
             self.apply_layout()
-        if previous is None or previous[:2] != preferences[:2]:
-            apply_palette(self.app, dark, accent)
+        if previous is None or previous[:2] != preferences[:2] or previous[10] != scale:
+            apply_palette(self.app, dark, accent, scale)
         if previous is None or previous[0] != dark:
             config = os.environ.get('ONEOS_WM_CONFIG')
             if config:
@@ -715,17 +786,83 @@ class Shell:
                 button.animate(button.base_size)
 
     def apply_layout(self):
-        auto_hide = self.preferences[6]
+        auto_hide = self.preferences[6] or (self.preferences[11] and self.focus_maximized)
         self.widgets.setVisible(self.preferences[7])
         self.dock.setVisible(self.classic and not auto_hide)
         self.task_group.setVisible(not self.classic)
         self.main_shortcuts.setVisible(not self.classic)
         self.active_application.setVisible(self.classic and bool(self.active_application.text()))
         self.top.setWindowTitle('One Shell Top Bar' if self.classic else 'One Shell Taskbar')
+        self.sync_margins()
         if self.classic and auto_hide:
             self.dock_timer.start()
         else:
             self.dock_timer.stop()
+
+    def work_area(self, screen):
+        top = 42 if self.classic else 0
+        bottom = 0 if self.classic and (self.preferences[6] or self.preferences[11]) else 89 if self.classic else 72
+        return screen.geometry().adjusted(0, top, 0, -bottom)
+
+    def sync_margins(self):
+        config = os.environ.get('ONEOS_WM_CONFIG')
+        if not config or not self.screen:
+            return
+        margins = (42, 0 if (self.preferences[6] or self.preferences[11]) else 89) if self.classic else (0, 72)
+        if margins == self.margins:
+            return
+        path = Path(config)
+        try:
+            previous = path.read_text()
+            start_at = previous.index('<margins>')
+            end = previous.index('</margins>', start_at) + len('</margins>')
+            updated = previous[:start_at] + f'<margins><top>{margins[0]}</top><bottom>{margins[1]}</bottom></margins>' + previous[end:]
+            if updated != previous:
+                path.write_text(updated)
+                start('openbox', '--reconfigure')
+            self.margins = margins
+        except (OSError, ValueError):
+            return
+
+    def select_screen(self):
+        name = self.settings.value('desktop/panel_monitor', '', type=str)
+        selected = next((screen for screen in self.app.screens() if screen.name() == name), self.app.primaryScreen())
+        if self.screen is not selected:
+            self.set_screen(selected)
+
+    def screens_changed(self):
+        self.select_screen()
+        self.restore_display_profiles()
+
+    def restore_display_profiles(self):
+        if self.display_query is not None or not self.settings.value('display/remember', True, type=bool):
+            return
+
+        def done(data):
+            self.display_query = None
+            outputs = connected_outputs(data)
+            new = {output.key for output in outputs} - self.visible_outputs
+            self.visible_outputs = {output.key for output in outputs}
+            for output in outputs:
+                if output.key not in new:
+                    continue
+                stored = self.settings.value(f'display/profiles/{output.key}', [], type=list)
+                mode = next((mode for mode in output.modes if [mode.resolution, mode.rate] == stored), None)
+                if mode and mode != output.current:
+                    start('xrandr', '--output', output.name, '--mode', mode.resolution, '--rate', mode.rate)
+
+        self.display_query = read_command(self.app, ('xrandr', '--query', '--props'), done, timeout=5000)
+
+    def sync_idle(self):
+        if self.app.platformName() != 'xcb' or os.environ.get('ONEOS_PREFLIGHT') == '1':
+            return
+        lock = self.settings.value('power/lock_minutes', 10, type=int)
+        dim = self.settings.value('power/screen_minutes', 15, type=int)
+        state = max(0, min(120, lock)) * 60, max(0, min(120, dim)) * 60
+        if state != self.power_state:
+            self.power_state = state
+            start('xset', 's', str(state[0]), '0')
+            start('xset', 'dpms', '0', '0', str(state[1]))
 
     def toggle_theme(self):
         self.settings.setValue('appearance/mode', 'light' if self.dark else 'dark')
@@ -733,7 +870,10 @@ class Shell:
 
     def set_screen(self, screen):
         if self.screen:
-            self.screen.geometryChanged.disconnect(self.place)
+            try:
+                self.screen.geometryChanged.disconnect(self.place)
+            except RuntimeError:
+                pass
         self.screen = screen
         if screen:
             screen.geometryChanged.connect(self.place)
@@ -744,6 +884,7 @@ class Shell:
         x, y, width, height = geometry.getRect()
         self.desktop.setGeometry(geometry)
         self.place_bar(geometry)
+        self.sync_margins()
         size = min(56, max(32, (width - 100) // len(self.dock_entries) - 9))
         for _, button, _ in self.dock_entries:
             button.set_tile_size(size)
@@ -837,6 +978,9 @@ class Shell:
 
     def refresh(self):
         self.sync_appearance()
+        self.sync_idle()
+        self.sync_dock()
+        self.select_screen()
         if self.widgets.isVisible():
             self.system.refresh()
             if not self.media.isHidden():
@@ -847,11 +991,13 @@ class Shell:
             self.calendar.update_days()
         self.tasks = {key: task for key, task in self.tasks.items() if task.poll() is None}
         if self.window_query is None:
-            self.window_query = read_command(self.app, ('wmctrl', '-lp'), self.update_indicators)
+            self.window_query = read_command(self.app, ('wmctrl', '-lpx'), self.update_indicators)
 
     def update_indicators(self, result):
         self.window_query = None
-        windows = self.parse_windows(result)
+        rows = [line.split(None, 5) for line in result.splitlines()]
+        self.window_classes = {row[0]: row[3].lower() for row in rows if len(row) == 6}
+        windows = self.parse_windows('\n'.join(' '.join((*row[:3], *row[4:])) for row in rows if len(row) == 6))
         self.known_windows = windows
         if self.classic:
             if self.active_window is None:
@@ -859,10 +1005,8 @@ class Shell:
                                                   self.update_active_application)
         else:
             self.update_tasks(windows)
-        active_pids = {pid for pid, _ in windows.values()}
         for key, _, indicator in self.dock_entries:
-            task = self.tasks.get(key)
-            active = task and task.pid in active_pids
+            active = bool(self.dock_windows(key))
             color = ('#d4dbf0' if self.dark else '#626f9d') if active else 'transparent'
             style = f'color: {color}; font-size: 8px;'
             if indicator.styleSheet() != style:
@@ -872,6 +1016,7 @@ class Shell:
         self.active_window = None
         identifier = result.rsplit(' ', 1)[-1]
         title = ''
+        normalized = ''
         try:
             normalized = f'{int(identifier, 16):#010x}'
         except ValueError:
@@ -881,6 +1026,17 @@ class Shell:
         self.active_application.setVisible(bool(title) and self.classic)
         self.active_application.setText(self.active_application.fontMetrics().elidedText(
             title, Qt.TextElideMode.ElideRight, self.active_application.maximumWidth()))
+
+        if self.preferences[11] and normalized in self.known_windows:
+            read_command(self.app, ('xprop', '-id', normalized, '_NET_WM_STATE'), self.update_maximized)
+        elif self.focus_maximized:
+            self.update_maximized('')
+
+    def update_maximized(self, state):
+        maximized = all(f'_NET_WM_STATE_MAXIMIZED_{dimension}' in state for dimension in ('HORZ', 'VERT'))
+        if maximized != self.focus_maximized:
+            self.focus_maximized = maximized
+            self.apply_layout()
 
     def update_tasks(self, windows):
         available = tuple(windows.items())
@@ -902,6 +1058,10 @@ class Shell:
         self.launch(mode, (sys.executable, UI, mode, *arguments))
 
     def launch(self, key, command):
+        windows = self.dock_windows(key)
+        if windows:
+            start('wmctrl', '-ia', windows[-1][0])
+            return
         task = self.tasks.get(key)
         if task and task.poll() is None:
             read_command(self.app, ('wmctrl', '-lp'), lambda result: self.activate_task(task.pid, result))
@@ -932,7 +1092,10 @@ class Shell:
         workspaces = W.QHBoxLayout()
         layout.addLayout(workspaces)
         layout.addWidget(label(settings_text('Open windows', 'Ventanas abiertas'), 'widgetTitle'))
+        only_current = W.QCheckBox(settings_text('Current desktop only', 'Solo escritorio actual'))
+        layout.addWidget(only_current)
         windows = W.QListWidget()
+        windows.setAccessibleName(settings_text('Open windows', 'Ventanas abiertas'))
         layout.addWidget(windows, 1)
         status = label(settings_text('Loading windows…', 'Cargando ventanas…'), 'sub')
         layout.addWidget(status)
@@ -949,16 +1112,63 @@ class Shell:
             windows.currentItemChanged.connect(lambda item, _, button=button: button.setEnabled(item is not None))
             button.clicked.connect(lambda checked=False, action=action: action(windows.currentItem()))
             actions.addWidget(button)
+        move = W.QPushButton(settings_text('Move to desktop…', 'Mover a escritorio…'))
+        move.setEnabled(False)
+        windows.currentItemChanged.connect(lambda item, _: move.setEnabled(item is not None))
+        actions.addWidget(move)
+
+        def loaded(desktops):
+            self.fill_workspaces(dialog, workspaces, desktops)
+            rows = self.desktop_rows(desktops)
+            current = next((index for index, active, _ in rows if active), '')
+            move.clicked.connect(lambda: self.move_to_desktop(dialog, windows.currentItem(), rows))
+
+            def refresh():
+                read_command(dialog, ('wmctrl', '-lp'), lambda result: self.fill_windows(
+                    windows, status, result, current if only_current.isChecked() else ''))
+
+            only_current.toggled.connect(refresh)
+            refresh()
+
         dialog.show()
-        read_command(dialog, ('wmctrl', '-d'), lambda result: self.fill_workspaces(dialog, workspaces, result))
-        read_command(dialog, ('wmctrl', '-lp'), lambda result: self.fill_windows(windows, status, result))
+        read_command(dialog, ('wmctrl', '-d'), loaded)
+
+    @staticmethod
+    def desktop_rows(result):
+        rows = [line.split(None, 9) for line in result.splitlines()]
+        return [(fields[0], fields[1] == '*', fields[9]) for fields in rows
+                if len(fields) == 10 and fields[0].isdecimal()]
+
+    def move_to_desktop(self, dialog, item, rows):
+        if not item or not rows:
+            return
+        names = [name for _, _, name in rows]
+        chosen, accepted = W.QInputDialog.getItem(dialog, settings_text('Move window', 'Mover ventana'),
+                                                  settings_text('Desktop', 'Escritorio'), names, editable=False)
+        if accepted:
+            start('wmctrl', '-ir', item.data(Qt.ItemDataRole.UserRole), '-t', rows[names.index(chosen)][0])
+            dialog.close()
+
+    def rename_workspace(self, dialog, index, rows):
+        names = [name for _, _, name in rows]
+        position = next(i for i, row in enumerate(rows) if row[0] == index)
+        chosen, accepted = W.QInputDialog.getText(dialog, settings_text('Rename desktop', 'Renombrar escritorio'),
+                                                  settings_text('Name', 'Nombre'), text=names[position])
+        choice = chosen.strip()[:48]
+        if accepted and choice and choice not in names:
+            names[position] = choice
+            try:
+                set_workspace_names(names)
+            except (OSError, ImportError) as error:
+                W.QMessageBox.warning(dialog, settings_text('Desktops', 'Escritorios'), str(error))
+                return
+            self.settings.setValue('desktop/names', names)
+            self.settings.sync()
+            dialog.close()
 
     def fill_workspaces(self, dialog, workspaces, result):
-        for line in result.splitlines():
-            fields = line.split(None, 9)
-            if len(fields) != 10 or not fields[0].isdecimal():
-                continue
-            index, active, name = fields[0], fields[1] == '*', fields[9]
+        rows = self.desktop_rows(result)
+        for index, active, name in rows:
             button = W.QToolButton(text=name)
             button.setCheckable(True)
             button.setChecked(active)
@@ -966,11 +1176,19 @@ class Shell:
             button.setIcon(G.QIcon(self.wallpaper.image.scaled(90, 43, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)))
             button.setIconSize(C.QSize(90, 43))
             button.clicked.connect(lambda checked=False, index=index: self.switch_workspace(dialog, index))
+            button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            button.customContextMenuRequested.connect(lambda _, index=index: self.rename_workspace(dialog, index, rows))
             workspaces.addWidget(button, 1)
 
-    def fill_windows(self, windows, status, result):
+    def fill_windows(self, windows, status, result, desktop=''):
+        windows.clear()
+        if desktop:
+            result = '\n'.join(line for line in result.splitlines() if
+                               len(line.split(None, 2)) == 3 and line.split(None, 2)[1] in (desktop, '-1'))
         for wid, (_, title) in self.parse_windows(result).items():
-            item = W.QListWidgetItem(one_icon('windows'), title, windows)
+            name = self.window_classes.get(wid, '').split('.')[-1]
+            icon = G.QIcon.fromTheme(name)
+            item = W.QListWidgetItem(icon if not icon.isNull() else one_icon('windows'), title, windows)
             item.setData(Qt.ItemDataRole.UserRole, wid)
         if windows.count():
             windows.setCurrentRow(0)
@@ -991,15 +1209,9 @@ class Shell:
         if not item:
             return
         window = item.data(Qt.ItemDataRole.UserRole)
-        screen = self.screen.geometry()
-        half = screen.width() // 2
-        x = screen.x() + (half if right else 0)
-        y = screen.y() + 32
         dialog.close()
-        placement = f'0,{x},{y},{half},{max(100, screen.height() - 125)}'
-        read_command(self.app, ('wmctrl', '-ir', window, '-b', 'remove,maximized_vert,maximized_horz'),
-                     lambda _: read_command(self.app, ('wmctrl', '-ir', window, '-e', placement),
-                                            lambda _: start('wmctrl', '-ia', window)))
+        place_window(self.app, window, target_area(self.work_area(self.screen), right),
+                     lambda: start('wmctrl', '-ia', window))
 
     def ready(self, live_check):
         expected = [self.desktop, self.top]

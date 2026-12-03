@@ -130,6 +130,9 @@ class BluetoothPanel(W.QWidget):
         self.disconnect_button = W.QPushButton(tr('Disconnect', 'Desconectar'))
         self.disconnect_button.clicked.connect(lambda: self.operate('disconnect'))
         buttons.addWidget(self.disconnect_button)
+        self.forget_button = W.QPushButton(tr('Forget…', 'Olvidar…'))
+        self.forget_button.clicked.connect(self.forget)
+        buttons.addWidget(self.forget_button)
         self.layout.addLayout(buttons)
         self.devices.currentItemChanged.connect(lambda *_: self.update_buttons())
         self.working = False
@@ -140,6 +143,7 @@ class BluetoothPanel(W.QWidget):
         self.reload.setEnabled(available)
         self.connect_button.setEnabled(available and self.devices.currentItem() is not None)
         self.disconnect_button.setEnabled(self.connect_button.isEnabled())
+        self.forget_button.setEnabled(self.connect_button.isEnabled())
 
     def radio_changed(self, state):
         self.powered = state is True
@@ -170,6 +174,13 @@ class BluetoothPanel(W.QWidget):
 
         run_command(self, ('bluetoothctl', '--timeout', '4', 'devices', 'Paired'), devices, timeout=6000)
 
+    def forget(self):
+        item = self.devices.currentItem()
+        if item and W.QMessageBox.question(self, tr('Forget Bluetooth device', 'Olvidar dispositivo Bluetooth'),
+                                           tr('Remove this pairing?', '¿Eliminar este emparejamiento?'),
+                                           defaultButton=W.QMessageBox.StandardButton.No) == W.QMessageBox.StandardButton.Yes:
+            self.operate('remove')
+
     def operate(self, operation):
         item = self.devices.currentItem()
         if not self.powered or self.working or item is None:
@@ -185,6 +196,9 @@ class BluetoothPanel(W.QWidget):
             if not self.powered:
                 return
             if success:
+                if operation == 'remove':
+                    self.refresh()
+                    return
                 message = (tr('Device connected', 'Dispositivo conectado') if operation == 'connect'
                            else tr('Device disconnected', 'Dispositivo desconectado'))
             else:

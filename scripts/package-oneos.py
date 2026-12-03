@@ -24,7 +24,7 @@ Architecture: all
 Section: x11
 Priority: optional
 Maintainer: One OS <joseteee05@users.noreply.github.com>
-Depends: python3, python3-pyqt6, python3-pyqt6.qtsvg, python3-gi, gir1.2-glib-2.0, openbox, wmctrl, x11-utils, x11-xserver-utils, x11-xkb-utils, xdotool, xsecurelock, xss-lock, cosign, curl, pkexec, rsync
+Depends: python3, python3-pyqt6, python3-pyqt6.qtsvg, python3-xlib, python3-gi, gir1.2-glib-2.0, openbox, wmctrl, x11-utils, x11-xserver-utils, x11-xkb-utils, xdotool, xsecurelock, xss-lock, cosign, curl, pkexec, rsync
 Description: One OS native desktop and session settings
  One Shell, One Files, One Settings, artwork and maintenance tools.
 """)

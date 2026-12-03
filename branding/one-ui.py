@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """One UI native applications using Qt Widgets, with real local system operations."""
 import sys, os, shutil, subprocess, pathlib, datetime, platform, ast, operator, re, stat
-import unicodedata
+import json, unicodedata
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
+from one_daily_ui import WifiProfiles, application_volume, preferences_combo
 from one_display import DisplayPanel
+from one_maintenance_ui import RecoveryPanel, UpdatePanel, portable_preferences
+from one_file_ui import DrivesDialog, FileTransfers
 from one_network import NetworkPanel
 from one_productivity import Calculator, Calendar, Clock, Help, Monitor, Notes, Tasks
 from one_settings_pages import SECTIONS, SystemPages, audio_devices, brightness_panel, pending_button, system_output
@@ -78,12 +81,36 @@ class Files(Window):
   places.setContentsMargins(8, 10, 8, 8)
   places.addWidget(label('Places', 'widgetTitle'))
   self.sidebar = W.QListWidget(objectName='places')
-  places.addWidget(self.sidebar)
+  places.addWidget(self.sidebar, 1)
+  self.favorites = W.QListWidget()
+  self.favorites.setAccessibleName(settings_text('Favorite folders', 'Carpetas favoritas'))
+  self.favorites.setMaximumHeight(108)
+  self.favorites.setDragDropMode(W.QAbstractItemView.DragDropMode.InternalMove)
+  self.favorites.model().rowsMoved.connect(self.save_favorites)
+  self.favorites.itemActivated.connect(lambda item: self.go(P(item.data(C.Qt.ItemDataRole.UserRole))))
+  self.favorites.setContextMenuPolicy(C.Qt.ContextMenuPolicy.CustomContextMenu)
+  self.favorites.customContextMenuRequested.connect(self.favorite_menu)
+  places.addWidget(self.favorites)
+  self.load_favorites()
+  self.button(places, settings_text('External drives…', 'Unidades externas…'), self.open_drives)
   body.addWidget(sidebar)
   content = W.QVBoxLayout()
   body.addLayout(content, 1)
   toolbar = W.QHBoxLayout()
   content.addLayout(toolbar)
+  tabs_row = W.QHBoxLayout()
+  self.tabs = W.QTabBar(objectName='fileTabs')
+  self.tabs.setAccessibleName(settings_text('Folder tabs', 'Pestañas de carpetas'))
+  self.tabs.setExpanding(False)
+  self.tabs.setTabsClosable(True)
+  self.tabs.setUsesScrollButtons(True)
+  self.tabs.setMovable(False)
+  tabs_row.addWidget(self.tabs, 1)
+  add_tab = self.button(tabs_row, '+', self.new_tab)
+  add_tab.setAccessibleName(settings_text('New tab', 'Nueva pestaña'))
+  content.addLayout(tabs_row)
+  self.active_tab = -1
+  self.tab_history = []
   self.back = self.button(toolbar, '‹', lambda: self.travel(-1))
   self.back.setAccessibleName('Back')
   self.forward = self.button(toolbar, '›', lambda: self.travel(1))
@@ -92,10 +119,20 @@ class Files(Window):
   toolbar.addWidget(self.address, 1)
   self.address.setAccessibleName('Folder path')
   self.address.returnPressed.connect(self.enter_path)
+  paths = G.QFileSystemModel(self.address)
+  paths.setFilter(C.QDir.Filter.AllDirs | C.QDir.Filter.NoDotAndDotDot)
+  paths.setRootPath('/')
+  completer = W.QCompleter(paths, self.address)
+  completer.setCompletionMode(W.QCompleter.CompletionMode.PopupCompletion)
+  self.address.setCompleter(completer)
+  for sequence, action in (('Ctrl+L', self.focus_address), ('Ctrl+T', self.new_tab), ('Ctrl+W', self.close_active_tab)):
+   G.QShortcut(G.QKeySequence(sequence), self).activated.connect(action)
   self.search = W.QLineEdit(placeholderText='Filter files')
   self.search.setMaximumWidth(145)
   self.search.setClearButtonEnabled(True)
   toolbar.addWidget(self.search)
+  self.search.setToolTip(settings_text('Filter this folder. Enter searches subfolders.', 'Filtra aquí. Intro busca en subcarpetas.'))
+  self.search.returnPressed.connect(self.find_recursive)
 
   locations = [('Home', home, 'user-home')]
   for name, folder, icon in (
@@ -121,7 +158,10 @@ class Files(Window):
   content.addLayout(actions)
   self.folder_name = label(role='widgetTitle')
   actions.addWidget(self.folder_name, 1)
-  self.button(actions, 'New folder', self.mkdir)
+  favorite = self.button(actions, '☆', self.add_favorite)
+  favorite.setAccessibleName(settings_text('Save this folder as favorite', 'Guardar esta carpeta como favorita'))
+  favorite.setToolTip(favorite.accessibleName())
+  self.button(actions, settings_text('New folder', 'Nueva carpeta'), self.mkdir)
   self.button(actions, 'Grid', lambda: self.switch_view(0))
   self.button(actions, 'List', lambda: self.switch_view(1))
   more = self.button(actions, '⋯', lambda: self.show_file_actions(more))
@@ -153,6 +193,7 @@ class Files(Window):
   self.view.sortByColumn(0, C.Qt.SortOrder.AscendingOrder)
   for view in (self.grid, self.view):
    view.setModel(self.filter)
+   view.setSelectionMode(W.QAbstractItemView.SelectionMode.ExtendedSelection)
    view.activated.connect(self.activate)
    view.clicked.connect(self.inspect)
    view.setContextMenuPolicy(C.Qt.ContextMenuPolicy.CustomContextMenu)
@@ -160,6 +201,7 @@ class Files(Window):
    for sequence, action in (
     ('Ctrl+C', lambda: self.stage_selection(False)), ('Ctrl+X', lambda: self.stage_selection(True)),
     ('Ctrl+V', self.paste_selection), ('F2', self.rename_selection), ('Delete', self.trash_selection),
+    ('Space', self.quick_view),
    ):
     shortcut = G.QShortcut(G.QKeySequence(sequence), view)
     shortcut.setContext(C.Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -189,7 +231,150 @@ class Files(Window):
   if shutil.which('dolphin'):
    self.button(action_row, 'Open in Dolphin', lambda: run('dolphin', str(self.path)))
   content.addLayout(action_row)
-  self.go(home)
+  self.transfers = FileTransfers(self)
+  self.transfers.moved.connect(self.update_cut_clipboard)
+  transfers = self.button(action_row, settings_text('Transfers', 'Transferencias'), self.transfers.show)
+  transfers.setAccessibleName(transfers.text())
+  self.tabs.currentChanged.connect(self.change_tab)
+  self.tabs.tabCloseRequested.connect(self.close_tab)
+  self.new_tab(home)
+
+ def focus_address(self):
+  self.address.setFocus()
+  self.address.selectAll()
+
+ def new_tab(self, path=None):
+  folder = path if isinstance(path, P) else getattr(self, 'path', home)
+  self.tab_history.append(([folder], 0))
+  index = self.tabs.addTab(folder.name or '/')
+  self.tabs.setCurrentIndex(index)
+
+ def change_tab(self, index):
+  if index < 0:
+   return
+  if self.active_tab >= 0:
+   self.tab_history[self.active_tab] = (self.history, self.history_position)
+  self.active_tab = index
+  self.history, self.history_position = self.tab_history[index]
+  if not self.go(self.history[self.history_position], remember=False):
+   self.history, self.history_position = [], -1
+   self.go(home)
+
+ def close_active_tab(self):
+  self.close_tab(self.tabs.currentIndex())
+
+ def close_tab(self, index):
+  if self.tabs.count() == 1:
+   self.close()
+   return
+  self.tab_history[self.active_tab] = (self.history, self.history_position)
+  self.active_tab = -1
+  with C.QSignalBlocker(self.tabs):
+   self.tabs.removeTab(index)
+   self.tab_history.pop(index)
+  self.change_tab(self.tabs.currentIndex())
+
+ def load_favorites(self):
+  self.favorites.clear()
+  for path in self.settings.value('files/favorites', [], type=list):
+   item = W.QListWidgetItem(one_icon('files', 'folder'), P(path).name or '/', self.favorites)
+   item.setData(C.Qt.ItemDataRole.UserRole, path)
+   item.setToolTip(path)
+  self.favorites.setVisible(bool(self.favorites.count()))
+
+ def save_favorites(self, *_):
+  self.settings.setValue('files/favorites', [
+   self.favorites.item(index).data(C.Qt.ItemDataRole.UserRole) for index in range(self.favorites.count())])
+  self.settings.sync()
+
+ def add_favorite(self):
+  saved = self.settings.value('files/favorites', [], type=list)
+  if str(self.path) not in saved:
+   self.settings.setValue('files/favorites', saved + [str(self.path)])
+   self.load_favorites()
+
+ def favorite_menu(self, point):
+  item = self.favorites.itemAt(point)
+  if item is None:
+   return
+  menu = W.QMenu(self.favorites)
+  remove = menu.addAction(settings_text('Remove favorite', 'Quitar favorito'))
+  if menu.exec(self.favorites.mapToGlobal(point)) == remove:
+   self.favorites.takeItem(self.favorites.row(item))
+   self.favorites.setVisible(bool(self.favorites.count()))
+   self.save_favorites()
+
+ def open_drives(self):
+  drives = DrivesDialog(self, self.go)
+  drives.exec()
+
+ def find_recursive(self):
+  term = self.search.text().strip()
+  if not term:
+   return
+  dialog = W.QDialog(self)
+  dialog.setWindowTitle(settings_text('Search in folders', 'Buscar en carpetas'))
+  dialog.resize(640, 430)
+  content = W.QVBoxLayout(dialog)
+  status = label(settings_text('Searching…', 'Buscando…'), 'sub')
+  content.addWidget(status)
+  results = W.QListWidget()
+  content.addWidget(results, 1)
+  directory = self.path
+
+  def display(raw, ok):
+   if not ok:
+    status.setText(settings_text('Search is unavailable.', 'La búsqueda no está disponible.'))
+    return
+   paths = json.loads(raw)
+   for entry in paths:
+    item = W.QListWidgetItem(str(P(entry).relative_to(directory)), results)
+    item.setData(C.Qt.ItemDataRole.UserRole, entry)
+   status.setText(settings_text(f'{len(paths)} results (up to 250)', f'{len(paths)} resultados (hasta 250)'))
+
+  def choose(item):
+   path = P(item.data(C.Qt.ItemDataRole.UserRole))
+   if path.is_dir():
+    self.go(path)
+   else:
+    self.open_document(path)
+   dialog.accept()
+
+  results.itemActivated.connect(choose)
+  helper = P(__file__).resolve().with_name('one_file_ops.py')
+  run_command(dialog, (sys.executable, str(helper), 'search', str(directory), term), display, timeout=30000)
+  dialog.exec()
+  dialog.deleteLater()
+
+ def quick_view(self):
+  path = self.selected_path()
+  if not path or not path.is_file():
+   return
+  dialog = W.QDialog(self)
+  dialog.setWindowTitle(path.name)
+  dialog.resize(680, 460)
+  content = W.QVBoxLayout(dialog)
+  image = G.QImageReader(str(path))
+  size = image.size()
+  if size.isValid() and size.width() * size.height() <= 60_000_000:
+   image.setAutoTransform(True)
+   image.setScaledSize(size.scaled(640, 395, C.Qt.AspectRatioMode.KeepAspectRatio))
+   preview = W.QLabel(alignment=C.Qt.AlignmentFlag.AlignCenter)
+   preview.setPixmap(G.QPixmap.fromImage(image.read()))
+   content.addWidget(preview, 1)
+  else:
+   try:
+    with path.open('rb') as file:
+     raw = file.read(65536)
+    text = raw.decode('utf-8')
+    if '\0' in text:
+     raise ValueError('binary')
+    content.addWidget(W.QPlainTextEdit(text, readOnly=True), 1)
+   except (OSError, ValueError):
+    content.addWidget(label(settings_text('Use the default app to preview this file.',
+                                          'Abre el archivo en la aplicación predeterminada.'), 'sub'))
+  self.button(content, settings_text('Open', 'Abrir'), lambda: (self.open_document(path), dialog.accept()))
+  dialog.exec()
 
  def switch_view(self, index):
   self.views.setCurrentIndex(index)
@@ -223,6 +408,9 @@ class Files(Window):
    self.history = self.history[:self.history_position + 1] + [path]
    self.history_position = len(self.history) - 1
   self.path = path
+  if self.active_tab >= 0:
+   self.tabs.setTabText(self.active_tab, path.name or '/')
+   self.tabs.setTabToolTip(self.active_tab, str(path))
   self.address.setText(str(path))
   self.folder_name.setText('My Files' if path == home else path.name or '/')
   self.info.setText('')
@@ -269,16 +457,18 @@ class Files(Window):
    item.triggered.connect(action)
   menu.addSeparator()
   paste = menu.addAction(settings_text('Paste here', 'Pegar aquí'))
-  paste.setEnabled(self.operation is None and bool(self.clipboard_path()))
+  mime = app.clipboard().mimeData()
+  paste.setEnabled(self.operation is None and bool(mime and any(url.isLocalFile() for url in mime.urls())))
   paste.triggered.connect(self.paste_selection)
   return menu
 
  def stage_selection(self, move):
-  path = self.selected_path()
-  if path is None:
+  paths = [self.file_path(index) for index in self.views.currentWidget().selectionModel().selectedIndexes()
+           if index.column() == 0]
+  if not paths:
    return
   mime = C.QMimeData()
-  mime.setUrls([C.QUrl.fromLocalFile(str(path))])
+  mime.setUrls([C.QUrl.fromLocalFile(str(path)) for path in paths])
   mime.setData(self.cut_mime, b'1' if move else b'0')
   app.clipboard().setMimeData(mime)
   self.info.setText(settings_text('Ready to paste', 'Listo para pegar'))
@@ -291,17 +481,29 @@ class Files(Window):
   return None
 
  def paste_selection(self):
-  source = self.clipboard_path()
-  if source is None or self.operation:
+  mime = app.clipboard().mimeData()
+  paths = [P(url.toLocalFile()) for url in (mime.urls() if mime else ()) if url.isLocalFile()]
+  if not paths or self.operation:
    return
-  cut = app.clipboard().mimeData().data(self.cut_mime) == b'1'
+  cut = mime.data(self.cut_mime) == b'1'
+  if self.transfers.enqueue(paths, self.path, cut):
+   self.info.setText(settings_text('Added to Transfers', 'Añadido a Transferencias'))
 
-  def clear_cut():
-   mime = app.clipboard().mimeData()
-   if cut and self.clipboard_path() == source and mime and mime.data(self.cut_mime) == b'1':
-    app.clipboard().clear()
-
-  self.file_operation('move' if cut else 'copy', source, str(self.path), completed=clear_cut)
+ def update_cut_clipboard(self, source):
+  mime = app.clipboard().mimeData()
+  if not mime or mime.data(self.cut_mime) != b'1':
+   return
+  paths = mime.urls()
+  remaining = [url for url in paths if not url.isLocalFile() or P(url.toLocalFile()) != source]
+  if len(remaining) == len(paths):
+   return
+  if not remaining:
+   app.clipboard().clear()
+   return
+  replacement = C.QMimeData()
+  replacement.setUrls(remaining)
+  replacement.setData(self.cut_mime, b'1')
+  app.clipboard().setMimeData(replacement)
 
  def rename_selection(self):
   path = self.selected_path()
@@ -342,7 +544,9 @@ class Files(Window):
                                timeout=0)
 
  def closeEvent(self, event):
-  if self.operation:
+  if self.operation or self.transfers.busy:
+   if self.transfers.busy:
+    self.transfers.show()
    event.ignore()
    return
   super().closeEvent(event)
@@ -355,6 +559,9 @@ class Files(Window):
    self.open_document(path)
 
  def open_document(self, path):
+  if path.suffix.casefold() in ('.deb', '.flatpak', '.flatpakref') and shutil.which('plasma-discover'):
+   run('plasma-discover', '--local-filename', str(path))
+   return
   if not openfile(path):
    W.QMessageBox.warning(self, 'One Files', 'This file could not be opened.')
    return
@@ -528,6 +735,8 @@ class Launcher(Window):
   self.categories.currentTextChanged.connect(lambda _: self.filter(self.query.text()))
   self.query.returnPressed.connect(self.activate_current)
   self.grid.itemActivated.connect(self.activate)
+  self.grid.setContextMenuPolicy(C.Qt.ContextMenuPolicy.CustomContextMenu)
+  self.grid.customContextMenuRequested.connect(self.application_menu)
   self.filter('')
   self.query.setFocus()
 
@@ -550,6 +759,32 @@ class Launcher(Window):
    item.setToolTip(name)
   if self.visible_entries:
    self.grid.setCurrentRow(0)
+
+ def application_menu(self, point):
+  item = self.grid.itemAt(point)
+  if not item:
+   return
+  entry = self.visible_entries[self.grid.row(item)]
+  identity = entry.get_id() or ''
+  menu = W.QMenu(self.grid)
+  action = menu.addAction(settings_text('Open in Discover', 'Abrir en Discover'))
+  action.setEnabled(bool(identity and shutil.which('plasma-discover')))
+  pin = menu.addAction(settings_text('Pin to Dock', 'Fijar en el Dock'))
+  pin.setEnabled(bool(identity))
+  selected = menu.exec(self.grid.viewport().mapToGlobal(point))
+  if selected == action:
+   run('plasma-discover', '--application', identity)
+  if selected == pin:
+   prefs = appearance()
+   key = identity[7:-8] if identity.startswith('one-ui-') else identity
+   fixed = {'launcher', 'files', 'store', 'settings', 'notes', 'calendar', 'monitor'}
+   if key not in fixed:
+    dock = prefs.value('dock/custom', [], type=list)
+    if identity not in dock:
+     prefs.setValue('dock/custom', dock + [identity])
+    key = identity
+   prefs.setValue('dock/hidden', [item for item in prefs.value('dock/hidden', [], type=list) if item != key])
+   prefs.sync()
 
  def activate_current(self):
   if self.grid.currentItem():
@@ -902,6 +1137,7 @@ class Settings(Window):
     'Desktop': self.build_desktop, 'Display': self.build_display, 'Sound': self.build_sound,
     'Network': self.build_network, 'Keyboard': self.build_keyboard, 'Storage': self.build_storage,
     'Accessibility': self.build_accessibility, 'Updates': self.build_updates, 'About': self.build_about,
+    'Recovery': self.build_recovery,
     'Notifications': self.build_notifications, 'Focus': self.build_focus,
    }
    if section in native:
@@ -1065,6 +1301,13 @@ class Settings(Window):
   hide.setChecked(self.settings.value('dock/auto_hide', False, type=bool))
   hide.toggled.connect(lambda checked: self.save_dock('auto_hide', checked))
   dock.addWidget(hide)
+  self.option(dock, settings_text('Hide when a window is maximized', 'Ocultar al maximizar una ventana'),
+              'dock/hide_maximized', False)
+  screens = [('', settings_text('Primary monitor', 'Monitor principal'))]
+  screens += [(screen.name(), screen.name()) for screen in app.screens() if screen.name()]
+  dock.addWidget(label(settings_text('Monitor for desktop panels', 'Monitor de las barras del escritorio'), 'sub'))
+  preferences_combo(dock, settings_text('Monitor for desktop panels', 'Monitor de las barras del escritorio'),
+                    'desktop/panel_monitor', screens, '')
   self.option(dock, settings_text('Animate dock icons', 'Animar iconos del dock'), 'dock/hover_motion', True)
 
  def build_display(self, page):
@@ -1077,10 +1320,12 @@ class Settings(Window):
   panel = self.card(page, settings_text('Default devices', 'Dispositivos predeterminados'))
   audio_devices(panel, 'sink')
   audio_devices(panel, 'source')
+  application_volume(self.card(page, settings_text('Per-app volume', 'Volumen por aplicación')))
   command_button(self, page, settings_text('Advanced mixer', 'Mezclador avanzado'), ('systemsettings', 'kcm_pulseaudio'))
 
  def build_network(self, page):
   self.card(page, settings_text('Wi-Fi networks', 'Redes Wi-Fi')).addWidget(NetworkPanel())
+  self.card(page, settings_text('Saved Wi-Fi networks', 'Redes Wi-Fi guardadas')).addWidget(WifiProfiles())
   command_button(self, page, settings_text('Advanced connections', 'Conexiones avanzadas'), ('nm-connection-editor',))
 
  def build_keyboard(self, page):
@@ -1104,8 +1349,16 @@ class Settings(Window):
   preferences = self.card(page, settings_text('Visual effects', 'Efectos visuales'))
   self.add_preference(preferences, settings_text('Reduce transparency', 'Reducir transparencia'), 'reduce_transparency')
   self.add_preference(preferences, settings_text('Reduce motion', 'Reducir movimiento'), 'reduce_motion')
+  size = self.card(page, settings_text('Text size', 'Tamaño del texto'))
+  preferences_combo(size, settings_text('Text size', 'Tamaño del texto'), 'appearance/text_scale',
+                    [(100, '100 %'), (110, '110 %'), (125, '125 %'), (140, '140 %')], 100)
+
+ def build_recovery(self, page):
+  self.card(page, settings_text('Reset this PC', 'Restablecer este equipo')).addWidget(RecoveryPanel())
+  portable_preferences(self.card(page, settings_text('Portable preferences', 'Preferencias portátiles')))
 
  def build_updates(self, page):
+  self.card(page, settings_text('One OS update channel', 'Canal de actualizaciones de One OS')).addWidget(UpdatePanel())
   packages = self.card(page, settings_text('Debian packages', 'Paquetes de Debian'))
   pending_button(packages, settings_text('List available updates', 'Consultar actualizaciones disponibles'),
                  ('pkcon', '--plain', 'get-updates'), settings_text('PackageKit unavailable', 'PackageKit no disponible'))
@@ -1242,7 +1495,8 @@ class Welcome(Window):
   for name, icon_name, target in (
    ('Wi-Fi', 'network-wireless', ('settings', 'Network')),
    (settings_text('Keyboard', 'Teclado'), 'input-keyboard', ('settings', 'Keyboard')),
-   (settings_text('Settings', 'Ajustes'), 'preferences-system', ('settings',)),
+   (settings_text('Appearance', 'Apariencia'), 'appearance', ('settings', 'Personalization')),
+   (settings_text('Language', 'Idioma'), 'language', ('settings', 'Language')),
    (settings_text('Files', 'Archivos'), 'system-file-manager', ('files',)),
   ):
    button = W.QToolButton(text=name)

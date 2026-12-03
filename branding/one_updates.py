@@ -14,7 +14,8 @@ import tempfile
 
 REPOSITORY = 'joseteee05/One-OS'
 PACKAGES = 'oneos-desktop'
-ASSET = re.compile(r'oneos-desktop_(1\.0~beta[1-9][0-9]*\.[0-9]+)_all\.deb\Z')
+ASSET = re.compile(r'oneos-desktop_(beta[1-9][0-9]*\.[0-9]+)_all\.deb\Z')
+VERSION = re.compile(r'1\.0~beta[1-9][0-9]*\.[0-9]+\Z')
 IDENTITY = r'^https://github\.com/joseteee05/One-OS/\.github/workflows/build\.yml@refs/heads/beta-[1-9][0-9]*$'
 STATE = Path('/var/lib/oneos/updates')
 MAX_PACKAGE = 128 * 1024 * 1024
@@ -106,7 +107,7 @@ def install(source, signature):
             verify(package, bundle)
             name = run('/usr/bin/dpkg-deb', '-f', package, 'Package', capture=True).stdout.strip()
             version = run('/usr/bin/dpkg-deb', '-f', package, 'Version', capture=True).stdout.strip()
-            if name != PACKAGES or not ASSET.fullmatch(f'{name}_{version}_all.deb') or not is_newer(version, current):
+            if name != PACKAGES or not VERSION.fullmatch(version) or not is_newer(version, current):
                 raise ValueError('This package does not upgrade the installed One OS beta')
             configuration = [str(path) for path in (
                 Path('/etc/default/oneos-boot'), Path('/etc/default/grub.d/60-oneos-splash.cfg'),
@@ -157,8 +158,10 @@ def releases():
         assets = {asset['name'] for asset in entry.get('assets', ()) if asset.get('state') == 'uploaded'}
         for name in assets:
             match = ASSET.fullmatch(name)
-            if match and name + '.sigstore.json' in assets and is_newer(match[1], current):
-                candidates.append((tag, name, match[1]))
+            if match and name + '.sigstore.json' in assets:
+                version = '1.0~' + match[1]
+                if is_newer(version, current):
+                    candidates.append((tag, name, version))
     return max(candidates, key=lambda row: tuple(map(int, row[2].split('beta')[-1].split('.'))), default=None)
 
 

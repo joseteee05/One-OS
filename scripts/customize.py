@@ -122,7 +122,7 @@ copy(brand/'one-ui.py','/usr/lib/oneos/one-ui')
 p('/usr/lib/oneos/one-ui').chmod(0o755)
 p('/usr/bin').mkdir(parents=True, exist_ok=True)
 if not p('/usr/bin/one-ui').is_symlink(): p('/usr/bin/one-ui').symlink_to('../lib/oneos/one-ui')
-for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py'):
+for module in ('silver_glass.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py'):
  copy(brand/module,'/usr/lib/oneos/'+module)
 for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One Launcher','view-grid'),('files','One Files','system-file-manager'),('search','One Search','system-search'),('controls','One Control Center','preferences-system'),('settings','One Settings','one-settings'),('about','About One OS','oneos'),('dashboard','One Dashboard','oneos'),('store','One Store','system-software-install'),('notes','One Notes','accessories-text-editor'),('calculator','One Calculator','accessories-calculator'),('monitor','One Monitor','utilities-system-monitor'),('calendar','One Calendar','office-calendar'),('tasks','One Tasks','view-task'),('clock','One Clock','clock'),('help','One Help','help-contents')]:
  metadata = {
@@ -159,6 +159,9 @@ for filename,target in [('one-shell.py','/usr/lib/oneos/one-shell'),('one-sessio
  copy(brand/filename,target)
  if filename.endswith(('.py', '.sh')):p(target).chmod(0o755)
 put('/usr/share/xsessions/oneos.desktop','[Desktop Entry]\nName=One OS (Silver Glass)\nComment=One Shell native desktop\nExec=/usr/bin/one-session\nTryExec=/usr/bin/one-session\nType=Application\nDesktopNames=OneOS\n')
+put('/usr/share/xsessions/oneos-diagnostic.desktop',
+    '[Desktop Entry]\nName=One OS (Graphics recovery)\nName[es]=One OS (Recuperación gráfica)\n'
+    'Exec=/usr/bin/env ONEOS_SAFE_GRAPHICS=1 /usr/bin/one-session\nTryExec=/usr/bin/one-session\nType=Application\nDesktopNames=OneOS\n')
 copy(brand/'one-lock.sh','/usr/bin/one-lock')
 p('/usr/bin/one-lock').chmod(0o755)
 for name in ('lock.png', 'lock-es.png'):

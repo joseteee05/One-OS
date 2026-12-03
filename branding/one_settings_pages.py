@@ -10,6 +10,7 @@ import tempfile
 from PyQt6 import QtCore as C, QtWidgets as W
 
 from one_radios import BluetoothPanel
+from one_daily_ui import default_apps, diagnostics, preferences_combo, store_sources
 from silver_glass import build_label, label, run_command, settings_text as tr
 
 
@@ -39,6 +40,7 @@ SECTIONS = (
     ('Printers', 'Impresoras y escáneres', 'printer', 'print cups scanner impress'),
     ('Devices', 'Dispositivos', 'computer', 'hardware usb pci dispositivos'),
     ('Updates', 'Actualizaciones', 'system-software-update', 'upgrade actualización packages debian'),
+    ('Recovery', 'Restablecimiento', 'system-reboot', 'recovery reset reinstall restablecer reinstalar recuperar'),
     ('Backup', 'Copias de seguridad', 'document-save', 'backup snapshot copia respaldo'),
     ('About', 'Información del sistema', 'help-about', 'acerca de about kernel cpu ram versión'),
 )
@@ -347,14 +349,18 @@ class SystemPages:
     def power(self, layout):
         self.text(self.card(layout, tr('Battery', 'Batería')), battery_status(), 'widgetTitle')
         power_profiles(self.card(layout, tr('Power profile', 'Perfil de energía')))
+        idle = self.card(layout, tr('Screen and inactivity', 'Pantalla e inactividad'))
+        for title, key, default in ((tr('Lock after', 'Bloquear al cabo de'), 'power/lock_minutes', 10),
+                                    (tr('Turn display off after', 'Apagar pantalla al cabo de'), 'power/screen_minutes', 15)):
+            self.text(idle, title)
+            preferences_combo(idle, title, key, [(0, tr('Never', 'Nunca')), *( (i, f'{i} min') for i in (2, 5, 10, 15, 30) )], default)
         brightness_panel(self.card(layout, tr('Internal display brightness', 'Brillo de la pantalla interna')))
 
     def apps(self, layout):
         panel = self.card(layout, tr('Software management', 'Gestión de software'))
         self.window.button(panel, tr('Open One Store', 'Abrir One Store'), lambda: self.open('store'))
-        self.button(panel, tr('Default applications…', 'Aplicaciones predeterminadas…'), 'systemsettings', 'kcm_componentchooser')
-        defaults = self.card(layout, tr('Default web browser', 'Navegador predeterminado'))
-        system_output(defaults, 'XDG', ('xdg-settings', 'get', 'default-web-browser'))
+        default_apps(self.card(layout, tr('Default applications', 'Aplicaciones predeterminadas')))
+        store_sources(self.card(layout, tr('Software sources', 'Fuentes de software')))
 
     def privacy(self, layout):
         panel = self.card(layout, tr('Flatpak overrides for this user', 'Permisos modificados en Flatpak para este usuario'))
@@ -366,6 +372,7 @@ class SystemPages:
         firmware = self.card(layout, tr('Firmware', 'Firmware'))
         self.text(firmware, 'UEFI' if Path('/sys/firmware/efi').is_dir() else tr('UEFI data unavailable', 'Datos UEFI no disponibles'))
         system_output(firmware, 'Secure Boot', ('mokutil', '--sb-state'))
+        pending_button(firmware, tr('Check firmware updates', 'Consultar actualizaciones de firmware'), ('fwupdmgr', 'get-updates'))
         panel = self.card(layout, 'AppArmor')
         try:
             enabled = Path('/sys/module/apparmor/parameters/enabled').read_text().strip()
@@ -397,6 +404,7 @@ class SystemPages:
     def devices(self, layout):
         system_output(self.card(layout, tr('USB devices', 'Dispositivos USB')), 'USB', ('lsusb',))
         system_output(self.card(layout, tr('PCI devices', 'Dispositivos PCI')), 'PCI', ('lspci',))
+        diagnostics(self.card(layout, tr('Diagnostic report', 'Informe de diagnóstico')))
 
     def backup(self, layout):
         self.window.backup_panel = Backup()

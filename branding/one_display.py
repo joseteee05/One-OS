@@ -1,12 +1,13 @@
 """Display controls for One Shell's X11 session."""
 
 from dataclasses import dataclass, field
+import hashlib
 from pathlib import Path
 import re
 
 from PyQt6 import QtCore as C, QtWidgets as W
 
-from silver_glass import label, read_command, run_command, settings_text
+from silver_glass import appearance, label, read_command, run_command, settings_text
 
 
 @dataclass(frozen=True)
@@ -26,13 +27,20 @@ class Output:
     primary: bool
     modes: list[Mode] = field(default_factory=list)
     current: Mode | None = None
+    edid: str = ''
+
+    @property
+    def key(self):
+        return (hashlib.sha256(self.edid.encode()).hexdigest()[:16] if self.edid else self.name)
 
 
 def connected_outputs(text):
     outputs = []
     output = None
+    reading_edid = False
     for line in text.splitlines():
         if not line.startswith((' ', '\t')):
+            reading_edid = False
             header = re.match(r'^(\S+) connected( primary)?(?:\s|$)', line)
             output = Output(header[1], bool(header[2])) if header else None
             if output:
@@ -40,6 +48,13 @@ def connected_outputs(text):
             continue
         if output is None:
             continue
+        if line.strip() == 'EDID:':
+            reading_edid = True
+            continue
+        if reading_edid and re.fullmatch(r'[0-9a-fA-F]{32}', line.strip()):
+            output.edid += line.strip()
+            continue
+        reading_edid = False
         mode = re.match(r'^\s+(\S+)\s+(\d.*)$', line)
         if mode:
             for value in mode[2].split():
@@ -66,6 +81,10 @@ class DisplayPanel(W.QWidget):
         self.status = label(role='sub')
         self.status.setWordWrap(True)
         self.outputs = W.QComboBox()
+        self.outputs.setAccessibleName(settings_text('Selected display', 'Pantalla seleccionada'))
+        self.remember = W.QCheckBox(settings_text('Remember confirmed modes', 'Recordar los modos confirmados'))
+        self.remember.setChecked(appearance().value('display/remember', True, type=bool))
+        self.remember.toggled.connect(self.persist)
         self.modes = W.QComboBox()
         self.outputs.currentIndexChanged.connect(self.update_modes)
         self.modes.currentIndexChanged.connect(self.update_buttons)
@@ -82,6 +101,7 @@ class DisplayPanel(W.QWidget):
         buttons.addWidget(self.refresh_button)
         buttons.addStretch()
         buttons.addWidget(self.apply)
+        form.addRow(self.remember)
         form.addRow(buttons)
         form.addRow(self.status)
         self.update_buttons()
@@ -96,7 +116,7 @@ class DisplayPanel(W.QWidget):
         self.loading = True
         self.update_buttons()
         self.status.setText(settings_text('Detecting active displays…', 'Detectando pantallas activas…'))
-        read_command(self, ('xrandr', '--query'), lambda text: self.load_outputs(text, message))
+        read_command(self, ('xrandr', '--query', '--props'), lambda text: self.load_outputs(text, message))
 
     def load_outputs(self, text, message):
         selected = self.outputs.currentData()
@@ -149,9 +169,14 @@ class DisplayPanel(W.QWidget):
             return
         self.busy = True
         self.update_buttons()
-        self.change_mode(output, mode, lambda ok: self.confirm_mode(output) if ok else self.restore_mode(output, failed=True))
+        self.change_mode(output, mode, lambda ok: self.confirm_mode(output, mode) if ok else self.restore_mode(output, failed=True))
 
-    def confirm_mode(self, output):
+    def persist(self, value):
+        settings = appearance()
+        settings.setValue('display/remember', value)
+        settings.sync()
+
+    def confirm_mode(self, output, mode):
         prompt = W.QMessageBox(self)
         prompt.setWindowTitle(settings_text('Confirm display mode', 'Confirmar modo de pantalla'))
         keep = prompt.addButton(settings_text('Keep', 'Mantener'), W.QMessageBox.ButtonRole.AcceptRole)
@@ -175,7 +200,11 @@ class DisplayPanel(W.QWidget):
         def finish(_):
             timer.stop()
             if prompt.clickedButton() is keep:
-                self.finish_mode(settings_text('Display mode kept for this session.', 'Se mantuvo el modo para esta sesión.'))
+                settings = appearance()
+                if self.remember.isChecked():
+                    settings.setValue(f'display/profiles/{output.key}', [mode.resolution, mode.rate])
+                    settings.sync()
+                self.finish_mode(settings_text('Display mode kept.', 'Se mantuvo el modo de pantalla.'))
             else:
                 self.restore_mode(output)
             prompt.deleteLater()

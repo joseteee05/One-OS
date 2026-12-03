@@ -1,5 +1,13 @@
 # Cambios
 
+## One OS Native 1.0 Build 07
+
+- Se integra el actualizador del canal beta de One OS con verificación de firma, historial y opciones de recuperación.
+- Restablecimiento prepara una copia verificada antes de reinstalar y recupera archivos en una carpeta nueva.
+- Archivos incorpora pestañas, favoritos, transferencias, búsqueda en subcarpetas y acceso a unidades externas.
+- Se incorporan aplicaciones predeterminadas, perfiles Wi-Fi guardados, volumen por aplicación y exportación de diagnóstico.
+- El escritorio incorpora acciones del dock, perfiles de monitor, ajuste de texto y controles de inactividad.
+
 ## One OS Native 1.0 Build 06
 
 - One Shell y las aplicaciones nativas usan marcos Openbox con cierre, maximizado y minimizado a la derecha, en tema claro y oscuro.
