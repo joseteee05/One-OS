@@ -137,7 +137,7 @@ jobs:
         if: ${{ !cancelled() && steps.live.outcome == 'success' }}
         run: sudo /usr/bin/python3 tests/install-in-qemu.py "dist/${{ steps.release.outputs.artifact }}.iso" --firmware
 
-      - name: Install with Calamares and sign in from disk
+      - name: Install in UEFI and validate the installed system
         if: ${{ !cancelled() && steps.live.outcome == 'success' }}
         env:
           ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
@@ -150,7 +150,7 @@ jobs:
             cp "${package[0]}.sigstore.json" "$media/update.deb.sigstore.json"
             cp tests/installed-maintenance.sh "$media/"
             xorriso -as mkisofs -r -J -o "$RUNNER_TEMP/oneos-maintenance.iso" "$media"
-            sudo /usr/bin/python3 tests/install-in-qemu.py "dist/$ONEOS_ARTIFACT.iso" --update-media "$RUNNER_TEMP/oneos-maintenance.iso"
+            sudo /usr/bin/python3 tests/install-in-qemu.py "dist/$ONEOS_ARTIFACT.iso" --uefi-install --update-media "$RUNNER_TEMP/oneos-maintenance.iso"
           else
             sudo /usr/bin/python3 tests/install-in-qemu.py "dist/$ONEOS_ARTIFACT.iso"
           fi

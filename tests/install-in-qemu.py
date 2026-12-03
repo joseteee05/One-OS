@@ -158,13 +158,32 @@ def extract_boot(iso, directory):
     return extracted
 
 
-def install(iso, directory, disk):
-    kernel, initrd = extract_boot(iso, directory)
-    serial = EVIDENCE / 'live-diagnostics.log'
-    with Qemu(directory, disk, '-cdrom', str(iso), '-kernel', str(kernel), '-initrd', str(initrd),
-              '-append', 'boot=live components oneos-ci locales=en_US.UTF-8 keyboard-layouts=us',
-              '-device', 'virtio-serial-pci', '-chardev', f'file,id=diag,path={serial}',
-              '-device', 'virtserialport,chardev=diag,name=org.ione.diagnostics') as vm:
+def uefi_options(directory):
+    ovmf = Path('/usr/share/OVMF')
+    variables = directory / 'OVMF_VARS.fd'
+    shutil.copyfile(ovmf / 'OVMF_VARS_4M.fd', variables)
+    return ('-machine', 'q35',
+            '-drive', f"if=pflash,format=raw,readonly=on,file={ovmf / 'OVMF_CODE_4M.fd'}",
+            '-drive', f'if=pflash,format=raw,file={variables}')
+
+
+def install(iso, directory, disk, firmware=()):
+    if firmware:
+        boot = ('-cdrom', str(iso), '-boot', 'order=d,menu=off', *firmware)
+    else:
+        kernel, initrd = extract_boot(iso, directory)
+        serial = EVIDENCE / 'live-diagnostics.log'
+        boot = ('-cdrom', str(iso), '-kernel', str(kernel), '-initrd', str(initrd),
+                '-append', 'boot=live components oneos-ci locales=en_US.UTF-8 keyboard-layouts=us',
+                '-device', 'virtio-serial-pci', '-chardev', f'file,id=diag,path={serial}',
+                '-device', 'virtserialport,chardev=diag,name=org.ione.diagnostics')
+    with Qemu(directory, disk, *boot) as vm:
+        if firmware:
+            first = vm.wait_text([r'Live Boot Menu|Live system', r'Explore the desktop|Install One OS'],
+                                 timeout=180, stage='installed-uefi-live-entry')
+            if re.search(r'Live Boot Menu|Live system', ' '.join(word['text'] for word in first), re.I):
+                vm.key('ret')
+            vm.click_text(r'^Install One OS$', 'installed-uefi-start-installer', timeout=180)
         vm.wait_text([r'Welcome to the .* installer', r'One OS Installer'], timeout=420, stage='01-installer')
         for _ in range(3):
             vm.key('alt', 'n')
@@ -191,23 +210,27 @@ def install(iso, directory, disk):
         vm.command('quit')
 
 
-def boot_installed(directory, disk, update=None):
+def sign_in(vm, prefix=""):
+    vm.wait_text([r'Sign in to your local account'], timeout=420, stage=f'{prefix}08-login-from-disk')
+    vm.wait_text([r'One OS.*Silver Glass'], timeout=30, stage=f'{prefix}09-one-os-default-session')
+    vm.click_text(r'\b(?:Username|oneosqa)\b', f'{prefix}09-username')
+    vm.key('ctrl', 'a')
+    vm.text(ACCOUNT)
+    vm.key('tab')
+    vm.text(PASSWORD)
+    vm.key('ret')
+    vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=180, stage=f'{prefix}10-installed-desktop')
+
+
+def boot_installed(directory, disk, update=None, firmware=()):
     extra = ()
     if update:
         backup = directory / 'backup-disk.qcow2'
         run('qemu-img', 'create', '-f', 'qcow2', str(backup), '1G')
         extra = ('-cdrom', str(update), '-drive', f'file={backup},format=qcow2,if=none,id=backup',
                  '-device', 'virtio-blk-pci,drive=backup,serial=ONEOS_QA_BACKUP')
-    with Qemu(directory, disk, '-boot', 'order=c', *extra, network=update is not None) as vm:
-        vm.wait_text([r'Sign in to your local account'], timeout=420, stage='08-login-from-disk')
-        vm.wait_text([r'One OS.*Silver Glass'], timeout=30, stage='09-one-os-default-session')
-        vm.click_text(r'\b(?:Username|oneosqa)\b', '09-username')
-        vm.key('ctrl', 'a')
-        vm.text(ACCOUNT)
-        vm.key('tab')
-        vm.text(PASSWORD)
-        vm.key('ret')
-        vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=180, stage='10-installed-desktop')
+    with Qemu(directory, disk, '-boot', 'order=c', *firmware, *extra, network=update is not None) as vm:
+        sign_in(vm)
         vm.key('meta_l', 'l')
         vm.wait_text([r'Session locked'], timeout=40, stage='11-session-locked', raw=True)
         vm.key('spc')
@@ -229,21 +252,27 @@ def boot_installed(directory, disk, update=None):
             vm.key('ret')
             vm.wait_text([r'one os update verified'], timeout=360, stage='16-update-and-recovery-verified')
             print('PASS: Rejected a modified update, installed the signed update and restored a verified backup.', flush=True)
-        vm.command('quit')
+            vm.text('sudo reboot')
+            vm.key('ret')
+            vm.process.wait(timeout=80)
+        else:
+            vm.command('quit')
+    if update:
+        with Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:
+            sign_in(vm, 'post-update-')
+            vm.key('meta_l', 'ret')
+            vm.wait_text([r'oneosqa.*oneosqa'], timeout=25, stage='17-restarted-terminal')
+            vm.text('cat Documents/keep-me.txt')
+            vm.key('ret')
+            vm.wait_text([r'One OS personal file fixture'], timeout=25, stage='18-user-data-after-restart')
+            vm.command('quit')
 
 
 def firmware_boot(iso, directory, disk):
     optical_media = ('-cdrom', str(iso), '-boot', 'order=d,menu=off')
     desktop = r'Welcome to One OS|Explore One OS|One OS Installer'
     for name in ('BIOS', 'UEFI'):
-        firmware = ()
-        if name == 'UEFI':
-            ovmf = Path('/usr/share/OVMF')
-            variables = directory / 'OVMF_VARS.fd'
-            shutil.copyfile(ovmf / 'OVMF_VARS_4M.fd', variables)
-            firmware = ('-machine', 'q35',
-                        '-drive', f"if=pflash,format=raw,readonly=on,file={ovmf / 'OVMF_CODE_4M.fd'}",
-                        '-drive', f'if=pflash,format=raw,file={variables}')
+        firmware = uefi_options(directory) if name == 'UEFI' else ()
         with Qemu(directory, disk, *optical_media, *firmware) as vm:
             stage = f'live-firmware-{name.lower()}'
             first = vm.wait_text([desktop, r'Boot menu|GNU GRUB|Press ENTER to boot|Live system'],
@@ -265,7 +294,8 @@ if __name__ == '__main__':
         if '--firmware' in sys.argv[2:]:
             firmware_boot(image, directory, disk)
         else:
-            install(image, directory, disk)
-            update = Path(sys.argv[3]).resolve(strict=True) if len(sys.argv) > 3 and sys.argv[2] == '--update-media' else None
-            boot_installed(directory, disk, update)
+            firmware = uefi_options(directory) if '--uefi-install' in sys.argv[2:] else ()
+            update = Path(sys.argv[sys.argv.index('--update-media') + 1]).resolve(strict=True) if '--update-media' in sys.argv[2:] else None
+            install(image, directory, disk, firmware)
+            boot_installed(directory, disk, update, firmware)
             print('PASS: Installed, booted without ISO and verified One Shell sign-in and screen lock.', flush=True)
