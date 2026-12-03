@@ -28,6 +28,7 @@ jobs:
         run: |
           source branding/oneos-release
           echo "artifact=OneOS-$ONEOS_VERSION-${ONEOS_ARTIFACT_TAG:-$ONEOS_CHANNEL$ONEOS_BUILD}-x86_64" >> "$GITHUB_OUTPUT"
+          echo "tag=${ONEOS_RELEASE_TAG:-}" >> "$GITHUB_OUTPUT"
 
       - name: Free disk space
         run: |
@@ -117,30 +118,6 @@ jobs:
             printf 'El ZIP incluye `%s.iso` y `SHA256SUMS.txt`. La compilación verificó la suma y abrió Bienvenida, Ajustes y Calamares en el modo Live de QEMU.\n' "$ONEOS_ARTIFACT"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publish the public Build 05 download
-        if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-5'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
-        run: |
-          TAG=v1.0-b05
-          if gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -Fxq false; then
-            echo 'Build 05 already has a published release.'
-            exit 0
-          fi
-          parts_dir="$RUNNER_TEMP/oneos-release"
-          mkdir -p "$parts_dir"
-          split -b 1500M -d -a 2 "dist/$ONEOS_ARTIFACT.iso" "$parts_dir/$ONEOS_ARTIFACT.iso.part"
-          mapfile -t parts < <(compgen -G "$parts_dir/$ONEOS_ARTIFACT.iso.part*" | sort)
-          test "${#parts[@]}" -eq 3
-          cat "${parts[@]}" | sha256sum | awk '{print $1}' | diff - <(cut -d' ' -f1 dist/SHA256SUMS.txt)
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title 'One OS Native 1.0 Build 05' \
-              --notes-file docs/BUILD-05-DOWNLOAD.md --draft --prerelease
-          fi
-          gh release upload "$TAG" "${parts[@]}" dist/SHA256SUMS.txt dist/BUILD-REPORT.txt dist/PACKAGES.tsv --clobber
-          gh release edit "$TAG" --draft=false
-
       - name: Boot the ISO with BIOS and UEFI
         if: ${{ !cancelled() && steps.live.outcome == 'success' }}
         run: sudo /usr/bin/python3 tests/install-in-qemu.py "dist/${{ steps.release.outputs.artifact }}.iso" --firmware
@@ -156,3 +133,36 @@ jobs:
           name: OneOS-firmware-and-installation
           path: evidence/
           if-no-files-found: ignore
+
+      - name: Publish the public Build 05 download
+        if: success() && github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-5'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          test -n "$TAG"
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -Fxq false; then
+            echo 'Build 05 already has a published release.'
+            exit 0
+          fi
+          parts_dir="$RUNNER_TEMP/oneos-release"
+          mkdir -p "$parts_dir"
+          split -b 1500M -d -a 2 "dist/$ONEOS_ARTIFACT.iso" "$parts_dir/$ONEOS_ARTIFACT.iso.part"
+          mapfile -t parts < <(compgen -G "$parts_dir/$ONEOS_ARTIFACT.iso.part*" | sort)
+          test "${#parts[@]}" -eq 3
+          cat "${parts[@]}" | sha256sum | awk '{print $1}' | diff - <(cut -d' ' -f1 dist/SHA256SUMS.txt)
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title 'One OS Native 1.0 Build 05' \
+              --notes-file docs/BUILD-05-DOWNLOAD.md --draft --prerelease
+          fi
+          display="$RUNNER_TEMP/oneos-gallery"
+          mkdir -p "$display/preflight" "$display/qemu"
+          find preflight -name '*.png' -exec cp --parents '{}' "$display" \;
+          cp evidence/*.png "$display/qemu/"
+          /usr/bin/python3 -c "from PIL import Image; Image.open('dist/live-desktop.ppm').save('$display/qemu/iso-live-calamares.png')"
+          (cd "$display" && zip -q -r "$RUNNER_TEMP/OneOS-B05-Capturas.zip" .)
+          (cd branding && zip -q -r "$RUNNER_TEMP/OneOS-B05-Iconos.zip" icons)
+          gh release upload "$TAG" "${parts[@]}" dist/SHA256SUMS.txt dist/BUILD-REPORT.txt dist/PACKAGES.tsv dist/APT-SOURCES.txt \
+            "$RUNNER_TEMP/OneOS-B05-Capturas.zip" "$RUNNER_TEMP/OneOS-B05-Iconos.zip" --clobber
+          gh release edit "$TAG" --draft=false

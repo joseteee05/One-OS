@@ -188,13 +188,14 @@ def install(iso, directory, disk):
 def boot_installed(directory, disk):
     with Qemu(directory, disk, '-boot', 'order=c') as vm:
         vm.wait_text([r'Sign in to your local account'], timeout=420, stage='08-login-from-disk')
-        vm.click_text(r'^(Username|oneosqa)$', '09-username')
+        vm.wait_text([r'One OS.*Silver Glass'], timeout=30, stage='09-one-os-default-session')
+        vm.click_text(r'\b(?:Username|oneosqa)\b', '09-username')
         vm.key('ctrl', 'a')
         vm.text(ACCOUNT)
         vm.key('tab')
         vm.text(PASSWORD)
         vm.key('ret')
-        vm.wait_text([r'Welcome to One OS', r'Settings.*Controls'], timeout=180, stage='10-installed-desktop')
+        vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=180, stage='10-installed-desktop')
         vm.command('quit')
 
 

@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as td:
  subprocess.run(['python3','scripts/customize.py',str(root),'branding',str(grub)],check=True)
  assert 'ID=debian' in (root/'usr/lib/os-release').read_text()
  assert 'One OS 1.0 Beta 5' in (root/'usr/lib/os-release').read_text()
- assert 'ONEOS_BUILD=5\nONEOS_BUILD_TOTAL=8\nONEOS_ARTIFACT_TAG=B05\nONEOS_BASE=debian-13\n' in (root/'etc/oneos-release').read_text()
+ assert 'ONEOS_BUILD=5\nONEOS_BUILD_TOTAL=8\nONEOS_ARTIFACT_TAG=B05\nONEOS_RELEASE_TAG=v1.0-b05-r2\nONEOS_BASE=debian-13\n' in (root/'etc/oneos-release').read_text()
  settings = (app.parent/'one-ui-settings.desktop').read_text()
  assert 'Name[es]=Ajustes\n' in settings and 'Exec=/usr/local/bin/one-ui settings\n' in settings
  assert 'Keywords=Settings;Preferences;Configuration;Ajustes;Configuración;\n' in settings

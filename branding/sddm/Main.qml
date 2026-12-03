@@ -191,6 +191,17 @@ Item {
                 model: sessionModel
                 textRole: "name"
                 currentIndex: sessionModel.lastIndex
+
+                function selectFirstSession() {
+                    if (userModel.lastUser)
+                        return
+                    const oneShell = find("One OS (Silver Glass)")
+                    if (oneShell >= 0)
+                        currentIndex = oneShell
+                }
+
+                Component.onCompleted: selectFirstSession()
+                onCountChanged: selectFirstSession()
                 Accessible.name: qsTr("Desktop session")
             }
         }
