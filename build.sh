@@ -47,8 +47,9 @@ python3 "$HERE/scripts/customize.py" "$TMP/rootfs" "$HERE/branding" "$TMP/grub.c
 # Install Qt in the extracted Debian root with temporary, signed network sources.
 # Keep the original Live APT configuration and resolver unchanged in the output.
 if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; from gi.repository import Gio" && command -v openbox && command -v wmctrl && command -v xrandr && command -v wpctl && command -v pactl && command -v pkcon && command -v brightnessctl && command -v powerprofilesctl && command -v blueman-manager && command -v lpstat && command -v xinput && command -v lsusb && command -v lspci && command -v mokutil && command -v picom && command -v feh && command -v glxinfo && command -v flatpak && command -v xsecurelock && command -v mpv && command -v plymouth-set-default-theme && command -v plasma-discover && command -v nmcli && command -v setxkbmap && dpkg-query -W plymouth-themes kde-config-flatpak fonts-inter qt6-svg-plugins polkit-kde-agent-1 plasma-discover-backend-flatpak >/dev/null 2>&1' ; then
-  (
-    ROOT="$TMP/rootfs"
+  unshare --mount --propagation private -- bash -s -- "$TMP/rootfs" <<'PACKAGES'
+    set -Eeuo pipefail
+    ROOT=$1
     RESOLVER="$TMP/resolv.conf.upstream"
     POLICY="$TMP/policy-rc.d.upstream"
     [[ -e "$ROOT/etc/resolv.conf" || -L "$ROOT/etc/resolv.conf" ]] && cp -a "$ROOT/etc/resolv.conf" "$RESOLVER"
@@ -57,10 +58,6 @@ if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; f
       rm -f "$ROOT/etc/resolv.conf" "$ROOT/usr/sbin/policy-rc.d" "$ROOT/etc/apt/oneos-build.list"
       if [[ -e "$RESOLVER" || -L "$RESOLVER" ]]; then cp -a "$RESOLVER" "$ROOT/etc/resolv.conf"; fi
       if [[ -e "$POLICY" || -L "$POLICY" ]]; then cp -a "$POLICY" "$ROOT/usr/sbin/policy-rc.d"; fi
-      umount "$ROOT/dev/pts" 2>/dev/null || true
-      umount "$ROOT/dev" 2>/dev/null || true
-      umount "$ROOT/proc" 2>/dev/null || true
-      umount "$ROOT/sys" 2>/dev/null || true
     }
     trap cleanup_apt EXIT
     rm -f "$ROOT/etc/resolv.conf" "$ROOT/usr/sbin/policy-rc.d"
@@ -77,7 +74,7 @@ if ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; f
     chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" update
     chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg qt6-svg-plugins openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils wireplumber network-manager network-manager-gnome breeze-icon-theme picom feh mesa-utils flatpak plasma-discover-backend-flatpak polkit-kde-agent-1 xsecurelock fonts-inter pulseaudio-utils packagekit-tools brightnessctl power-profiles-daemon bluez blueman xdotool cups-client kde-config-flatpak xinput usbutils pciutils mokutil plasma-discover plymouth plymouth-themes mpv
     chroot "$ROOT" apt-get clean
-  )
+PACKAGES
 fi
 chroot "$TMP/rootfs" /bin/sh -c 'command -v calamares-install-debian && command -v pkexec && test -x /usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1'
 chroot "$TMP/rootfs" /usr/bin/python3 -c 'from PyQt6 import QtWidgets; from gi.repository import Gio'
@@ -161,7 +158,13 @@ for background in /isolinux/splash.png /boot/grub/splash.png; do
   fi
 done
 # Compress preserving xattrs, permissions and filesystem owners.
-mksquashfs "$TMP/rootfs" "$TMP/filesystem.squashfs" -comp xz -noappend -processors "${ONEOS_JOBS:-2}"
+for path in dev dev/pts proc sys; do
+  if mountpoint -q "$TMP/rootfs/$path"; then
+    echo "Refusing to package a mounted $path directory" >&2
+    exit 1
+  fi
+done
+mksquashfs "$TMP/rootfs" "$TMP/filesystem.squashfs" -comp xz -noappend -one-file-system -processors "${ONEOS_JOBS:-2}"
 rm -rf -- "$TMP/rootfs"
 # Update only modified entries in Debian's media-integrity manifest.
 python3 "$HERE/scripts/manifest.py" "$TMP/md5sum.txt" "$TMP/filesystem.squashfs" "$TMP/grub.cfg" "${manifest_maps[@]}"
