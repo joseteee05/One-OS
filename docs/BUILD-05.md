@@ -28,7 +28,7 @@ El ZIP de la ISO incluye `PACKAGES.tsv`, con paquete, versión y arquitectura de
 
 ## Validación
 
-GitHub Actions construye la ISO, comprueba SHA-256, abre la sesión Live, ejecuta pruebas automáticas de escritorio y guarda capturas aparte. La ejecución de la revisión visual es [Build One OS ISO #29](https://github.com/joseteee05/One-OS/actions/runs/47001039178). Las capturas de prevalidación corresponden al código de la compilación ejecutándose en X11 virtual. El instalador y el inicio desde ISO o desde disco se verifican por separado con QEMU.
+GitHub Actions construye la ISO, comprueba SHA-256, abre la sesión Live, ejecuta pruebas automáticas de escritorio y guarda capturas aparte. La [ejecución de la revisión visual](https://github.com/joseteee05/One-OS/actions/runs/47001039178) completó la ISO, su SHA-256 y el humo Live. La publicación falló inicialmente por permisos de escritura en el directorio de la ISO. La [ejecución de publicación](https://github.com/joseteee05/One-OS/actions/runs/47003668517) publicó el mismo archivo verificado en tres partes. Se comprobó la respuesta HTTP 206 de cada enlace público. [Descarga, sumas, inventario y capturas](https://github.com/joseteee05/One-OS/releases/tag/v1.0-b05). Las capturas de prevalidación corresponden al código de la compilación ejecutándose en X11 virtual. El instalador y el inicio desde ISO o desde disco se verifican por separado con QEMU.
 
 ## Rendimiento
 
