@@ -2,6 +2,8 @@
 # Called in the disposable installed-systems VM, with its own backup disk.
 set -Eeuo pipefail
 export LC_ALL=C.UTF-8
+exec > >(tee /dev/virtio-ports/org.ione.maintenance) 2>&1
+trap 'status=$?; printf "MAINTENANCE FAILED at line %s (status %s)\n" "$LINENO" "$status"; exit "$status"' ERR
 account=${SUDO_USER:?}
 home_dir=$(getent passwd "$account" | cut -d: -f6)
 [[ -d "$home_dir" && "$account" == oneosqa ]]

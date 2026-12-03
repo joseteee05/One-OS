@@ -20,6 +20,7 @@ from PIL import Image, ImageOps
 EVIDENCE = Path('evidence').resolve()
 ACCOUNT = 'oneosqa'
 PASSWORD = 'OneosLab4738'
+MAINTENANCE_PORT = 'org.ione.maintenance'
 
 
 def run(*command):
@@ -81,7 +82,8 @@ class Qemu:
 
     def text(self, value):
         punctuation = {' ': ('spc',), '-': ('minus',), '/': ('slash',), '.': ('dot',),
-                       '&': ('shift', '7'), '_': ('shift', 'minus'), '=': ('equal',)}
+                       '&': ('shift', '7'), '_': ('shift', 'minus'), '=': ('equal',),
+                       '|': ('shift', 'backslash')}
         for character in value:
             if character in punctuation:
                 keys = punctuation[character]
@@ -143,6 +145,22 @@ class Qemu:
         top = min(int(row['top']) for row in line)
         bottom = max(int(row['top']) + int(row['height']) for row in line)
         self.click((left + right) / 4, (top + bottom) / 4)
+
+    def wait_report(self, report, expected, *, stage, timeout=90):
+        deadline = time.monotonic() + timeout
+        output = ''
+        while time.monotonic() < deadline:
+            if report.exists():
+                output = report.read_text(errors='replace')
+                if expected in output.splitlines() or 'MAINTENANCE FAILED' in output:
+                    break
+            time.sleep(1)
+        self.command('screendump', filename=str(self.image))
+        with Image.open(self.image) as screen:
+            screen.save(EVIDENCE / f'{stage}.png')
+        print(f'{stage}:\n{output}', flush=True)
+        if expected not in output.splitlines():
+            raise RuntimeError(f'{stage}: no successful verification from the guest')
 
 
 def extract_boot(iso, directory):
@@ -229,13 +247,29 @@ def sign_in(vm, prefix=""):
     vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=180, stage=f'{prefix}10-installed-desktop')
 
 
+def open_maintenance_terminal(vm, stage):
+    vm.key('meta_l', 'ret')
+    vm.wait_text([r'bash.*Konsole|\bKonsole\b'], timeout=35, stage=f'{stage}-terminal')
+    vm.text('sudo -p ENTER-PASSWORD-NOW -v')
+    vm.key('ret')
+    vm.wait_text([r'^enter.password.now\s*$'], timeout=25, stage=f'{stage}-authentication')
+    vm.text(PASSWORD)
+    vm.key('ret')
+
+
+def report_port(report):
+    return ('-device', 'virtio-serial-pci', '-chardev', f'file,id=report,path={report}',
+            '-device', f'virtserialport,chardev=report,name={MAINTENANCE_PORT}')
+
+
 def boot_installed(directory, disk, update=None, firmware=()):
     extra = ()
     if update:
         backup = directory / 'backup-disk.qcow2'
+        report = EVIDENCE / 'installed-maintenance.log'
         run('qemu-img', 'create', '-f', 'qcow2', str(backup), '1G')
         extra = ('-cdrom', str(update), '-drive', f'file={backup},format=qcow2,if=none,id=backup',
-                 '-device', 'virtio-blk-pci,drive=backup,serial=ONEOS_QA_BACKUP')
+                 '-device', 'virtio-blk-pci,drive=backup,serial=ONEOS_QA_BACKUP', *report_port(report))
     with Qemu(directory, disk, '-boot', 'order=c', *firmware, *extra, network=update is not None) as vm:
         sign_in(vm)
         vm.key('meta_l', 'l')
@@ -246,18 +280,12 @@ def boot_installed(directory, disk, update=None, firmware=()):
         vm.key('ret')
         vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=35, stage='13-desktop-unlocked')
         if update:
-            vm.key('meta_l', 'ret')
-            vm.wait_text([r'oneosqa.*oneosqa'], timeout=25, stage='14-maintenance-terminal')
-            vm.text('sudo -v')
-            vm.key('ret')
-            vm.wait_text([r'password.*oneosqa'], timeout=20, stage='15-maintenance-authentication')
-            vm.text(PASSWORD)
-            vm.key('ret')
+            open_maintenance_terminal(vm, '14-maintenance')
             vm.text('sudo mkdir -p /mnt/oneos-qa && sudo mount -o ro /dev/sr0 /mnt/oneos-qa')
             vm.key('ret')
             vm.text('sudo bash /mnt/oneos-qa/installed-maintenance.sh')
             vm.key('ret')
-            vm.wait_text([r'one os update verified'], timeout=360, stage='16-update-and-recovery-verified')
+            vm.wait_report(report, 'one os update verified', timeout=360, stage='16-update-and-recovery-verified')
             print('PASS: Rejected a modified update, installed the signed update and restored a verified backup.', flush=True)
             vm.text('sudo reboot')
             vm.key('ret')
@@ -265,13 +293,13 @@ def boot_installed(directory, disk, update=None, firmware=()):
         else:
             vm.command('quit')
     if update:
-        with Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:
+        report = EVIDENCE / 'installed-after-restart.log'
+        with Qemu(directory, disk, '-boot', 'order=c', *firmware, *report_port(report)) as vm:
             sign_in(vm, 'post-update-')
-            vm.key('meta_l', 'ret')
-            vm.wait_text([r'oneosqa.*oneosqa'], timeout=25, stage='17-restarted-terminal')
-            vm.text('cat Documents/keep-me.txt')
+            open_maintenance_terminal(vm, '17-restarted')
+            vm.text(f'cat Documents/keep-me.txt | sudo tee /dev/virtio-ports/{MAINTENANCE_PORT}')
             vm.key('ret')
-            vm.wait_text([r'One OS personal file fixture'], timeout=25, stage='18-user-data-after-restart')
+            vm.wait_report(report, 'One OS personal file fixture', stage='18-user-data-after-restart')
             vm.command('quit')
 
 
