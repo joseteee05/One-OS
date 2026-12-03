@@ -7,6 +7,10 @@ on:
         description: Publish the verified Beta 8 package and signature in GitHub Releases
         type: boolean
         default: false
+      verify_run_id:
+        description: Reuse an existing Beta 8 build to rerun migration tests
+        type: string
+        default: ''
   push:
     branches: [main, one-os-native, 'beta-*']
     paths:
@@ -21,6 +25,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !inputs.verify_run_id }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -174,7 +179,9 @@ jobs:
           if-no-files-found: ignore
 
   upgrade:
-    if: github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-8'
+    if: >-
+      ${{ !cancelled() && github.repository == 'joseteee05/One-OS' && github.ref == 'refs/heads/beta-8' &&
+      (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.verify_run_id)) }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 110
@@ -183,6 +190,23 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
+      - name: Confirm the source of the compiled Beta 8 artifacts
+        id: beta8
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFY_RUN_ID: ${{ inputs.verify_run_id }}
+        run: |
+          source_run="${VERIFY_RUN_ID:-$GITHUB_RUN_ID}"
+          if [[ -n "$VERIFY_RUN_ID" ]]; then
+            [[ "$source_run" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run" |
+              jq --exit-status --arg repo "$GITHUB_REPOSITORY" '
+                .head_repository.full_name == $repo and
+                .path == ".github/workflows/build.yml" and .head_branch == "beta-8"'
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run/jobs" |
+              jq --exit-status 'any(.jobs[]; .name == "build" and .conclusion == "success")'
+          fi
+          printf 'id=%s\n' "$source_run" >> "$GITHUB_OUTPUT"
       - name: Install migration test tools
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
@@ -198,10 +222,14 @@ jobs:
         with:
           name: OneOS-signed-update
           path: update
+          run-id: ${{ steps.beta8.outputs.id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
           name: OneOS-1.0-B08-x86_64
           path: beta8
+          run-id: ${{ steps.beta8.outputs.id }}
+          github-token: ${{ github.token }}
       - name: Update Beta 7 in place, then reinstall Beta 8 and verify the external copy
         run: |
           (cd beta7 && sha256sum --check SHA256SUMS.txt)
@@ -222,7 +250,7 @@ jobs:
           if-no-files-found: ignore
 
   publish_update:
-    if: github.ref == 'refs/heads/beta-8' && inputs.publish_update
+    if: github.ref == 'refs/heads/beta-8' && inputs.publish_update && !inputs.verify_run_id
     needs: [build, upgrade]
     runs-on: ubuntu-24.04
     permissions:

@@ -35,9 +35,6 @@ if os.environ.get('ONEOS_TEST_DISPOSABLE_APT') != '1' or (os.geteuid() == 0) == 
 
 if flatpak:
     PACKAGE = 'org.gnome.Calculator'
-    assert not installed(PACKAGE), f'{PACKAGE} must be absent before the test'
-    subprocess.run(('flatpak', 'remote-add', '--user', '--if-not-exists', 'flathub',
-                    'https://flathub.org/repo/flathub.flatpakrepo'), check=True, timeout=100)
 else:
     PACKAGE = next((name for name in ('xterm', 'zim', 'filelight') if not installed(name)), None)
     assert PACKAGE, 'At least one desktop package fixture must be absent before the test'
@@ -45,6 +42,10 @@ sys.path.insert(0, os.environ.get('ONEOS_STORE_MODULES', str(Path(__file__).reso
 
 with TemporaryDirectory() as directory:
     os.environ['XDG_DATA_HOME'] = directory
+    if flatpak:
+        assert not installed(PACKAGE), f'{PACKAGE} must be absent before the test'
+        subprocess.run(('flatpak', 'remote-add', '--user', '--if-not-exists', 'flathub',
+                        'https://flathub.org/repo/flathub.flatpakrepo'), check=True, timeout=100)
     from one_store import Store
     from silver_glass import apply_palette
 
