@@ -244,7 +244,8 @@ def sign_in(vm, prefix=""):
     vm.key('tab')
     vm.text(PASSWORD)
     vm.key('ret')
-    vm.wait_text([r'Welcome to One OS', r'One OS.*Search.*Controls'], timeout=180, stage=f'{prefix}10-installed-desktop')
+    # Welcome only appears on a new account. Controls belongs to One Shell's panel.
+    vm.wait_text([r'Welcome to One OS', r'\bControls\b'], timeout=180, stage=f'{prefix}10-installed-desktop')
 
 
 def open_maintenance_terminal(vm, stage):
