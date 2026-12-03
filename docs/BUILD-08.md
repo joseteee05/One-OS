@@ -23,7 +23,7 @@ La galería renderiza los SVG con Qt y conserva originales editables. La opción
 
 | Componente | Evidencia o dependencia |
 |---|---|
-| One Browser original | La edición con el navegador requiere su repositorio, el ZIP del proyecto o un paquete Linux verificable del propietario. |
+| One Browser original | La variante cifrada integra el paquete oficial `2026.0.29` para `amd64`. La prueba en QEMU verificó el lanzamiento y la apertura de una página local tras la instalación. [ISO con One Browser](BUILD-08-BROWSER.md) |
 | One Store | El sistema instalado en QEMU completó la instalación y desinstalación de Zim con PackageKit y de GNOME Calculator con Flatpak. [Resultados](BUILD-08-VALIDATION.md) |
 | Portapapeles | Historial en memoria, desactivado inicialmente. Omite las marcas estándar de contenidos secretos y los recortes de archivos. |
 | Gráficos | Essential reduce animaciones y desactiva el compositor al iniciar sesión. Ultra usa transparencias más intensas cuando el compositor GLX está disponible. |

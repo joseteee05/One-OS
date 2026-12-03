@@ -4,7 +4,7 @@ La primera candidata de Beta 8 se construyó mientras se esperaba el navegador o
 
 ## Abrir la ISO cifrada en Windows
 
-1. Inicia sesión en GitHub y descarga el artefacto `OneOS-1.0-B08-OneBrowser-x86_64-cifrada`. Extrae el ZIP y guarda la clave recibida en el chat en esa carpeta.
+1. Inicia sesión en GitHub, descarga el artefacto cifrado y extrae el ZIP. Guarda la clave recibida en el chat en esa carpeta. [Descarga de la ISO con One Browser](https://github.com/joseteee05/One-OS/actions/runs/47222580261/artifacts/15784506317)
 2. Instala age con `winget install --id FiloSottile.age -e`. Abre PowerShell en la carpeta de la descarga.
 3. Ejecuta este comando para obtener la ISO.
 
@@ -23,7 +23,7 @@ La primera candidata de Beta 8 se construyó mientras se esperaba el navegador o
 ## Pruebas de integración
 
 1. Confirmadas la arquitectura, la versión, las dependencias y la ejecución del paquete en Debian 13. El SHA-256 del archivo recibido está fijado en el constructor. [Suma del paquete](../branding/one-browser.sha256)
-2. El flujo de la ISO usa el lanzador y el icono originales y comprueba la apertura de una página local en Live y en una instalación UEFI de One OS. [Compilación en GitHub Actions](https://github.com/joseteee05/One-OS/actions/runs/47216199832)
+2. La ISO descargable completó la instalación UEFI, el arranque desde disco, el bloqueo de sesión y la apertura de una página local desde el lanzador original de One Browser. La comprobación adicional de One Browser en Live usa la sesión de usuario del sistema. [Evidencia de la instalación](https://github.com/joseteee05/One-OS/actions/runs/47222580261/artifacts/15783329701)
 3. Verificar el recorrido desde Beta 7 con perfiles y archivos existentes. Su actualizador instala el paquete autenticado localmente y conserva la política de dependencias. Cualquier dependencia nueva requiere un recorrido de instalación comprobado antes de distribuir el navegador por ese canal.
 4. Comprobar navegación, descargas, privacidad, persistencia del perfil y comportamiento de la aplicación en ventanas y con los temas admitidos por One OS.
 
