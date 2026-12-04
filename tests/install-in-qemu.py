@@ -251,9 +251,9 @@ def install(iso, directory, disk, firmware=()):
 def sign_in(vm, prefix=""):
     vm.wait_text([r'Sign in to your local account'], timeout=420, stage=f'{prefix}08-login-from-disk')
     vm.wait_text([r'One OS.*Silver Glass'], timeout=30, stage=f'{prefix}09-one-os-default-session')
-    # Read the small username field on its own so the lock-screen clock and
-    # background do not interfere with text recognition.
-    vm.click_text(r'\b(?:Username|oneosqa)\b', f'{prefix}09-username', region=(.575, .493, .91, .571))
+    # The greeter can show a placeholder or the remembered user. Use the field
+    # location rather than requiring OCR to recognize the account spelling.
+    vm.click_text(r'\w+', f'{prefix}09-username', region=(.575, .493, .91, .571))
     vm.key('ctrl', 'a')
     vm.text(ACCOUNT)
     vm.key('tab')
