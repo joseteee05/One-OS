@@ -161,11 +161,18 @@ def configure_home(home):
     })
     for path in config.glob('*appletsrc'):
         text = path.read_text()
+        sections = re.split(r'(?m)(?=^\[)', text)
+        weather = [entry.partition('\n')[0] for entry in sections
+                   if re.search(r'(?m)^plugin=PearWeather$', entry)]
+        if weather:
+            text = ''.join(entry for entry in sections if not any(
+                entry.startswith(group + '\n') or entry.startswith(group + '[') for group in weather))
         text = BROWSER_ITEM.sub('com.ione.onebrowser.desktop', text)
         text = text.replace('file:///usr/share/extras/drawing.svg', 'file:///usr/share/oneos/oneos-icon.svg')
         text = re.sub(r'(?im)^(icon|iconName)=.*(?:pear|apple)[^\n]*$', r'\1=oneos', text)
         text = re.sub(r'(?m)^(title|label|name)=([^\n]*)$', lambda m: f'{m[1]}={visible(m[2])}', text)
         path.write_text(text)
+    (config / 'oneos-prepare-layout').touch()
 
 
 def main():

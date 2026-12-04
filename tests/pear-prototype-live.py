@@ -12,23 +12,19 @@ from PIL import Image
 
 
 def capture_desktop(vm, tools):
-    ready = vm.wait_text([r'Install One OS|Welcome to One OS|Applications|Live User|UEFI Interactive Shell'],
+    ready = vm.wait_text([r'Explore the desktop|Explorar el escritorio', r'UEFI Interactive Shell'],
                          timeout=170, stage='bienvenida-live', raw=True)
     text = ' '.join(word['text'] for word in ready).lower()
     if 'uefi interactive shell' in text:
         raise RuntimeError('The firmware returned to its shell before booting the Live system')
-    if 'welcome to one os' in text:
-        vm.key('alt', 'f4')
-        time.sleep(2)
+    vm.click_text(r'Appearance|Apariencia', 'acceso-ajustes', timeout=35, region=(.39, .66, .61, .81))
+    vm.wait_text([r'One Settings|Icon style|Estilo de iconos'], timeout=75, stage='ajustes-live')
+    vm.key('alt', 'f4')
+    vm.click_text(r'Explore the desktop|Explorar el escritorio', 'cerrar-bienvenida', timeout=35)
+    time.sleep(15)
     vm.command('screendump', filename=str(vm.image))
     with Image.open(vm.image) as screen:
         screen.save(tools.EVIDENCE / 'escritorio-live.png')
-    vm.key('esc')
-    vm.key('alt', 'spc')
-    time.sleep(2)
-    vm.text('one-ui settings')
-    vm.key('ret')
-    vm.wait_text([r'Appearance|Personalization|Apariencia|Personaliza'], timeout=75, stage='ajustes-live')
 
 
 def main():
