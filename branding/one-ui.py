@@ -14,8 +14,8 @@ from one_settings_pages import SECTIONS, SystemPages, audio_devices, brightness_
 from one_radios import RadioToggle
 from one_text import TextEditor
 from one_system import KeyboardPanel, installer_command, launch_installer
-from silver_glass import (GlassArtwork, appearance, appearance_mode, apply_palette,
-                          asset, build_label, dark_appearance, graphics_profile, icon_variant, label, one_icon, read_command,
+from silver_glass import (GlassArtwork, ONE_BROWSER_DESKTOP, appearance, appearance_mode, apply_palette,
+                          asset, build_label, dark_appearance, graphics_profile, icon_variant, label, one_browser_icon, one_icon, read_command,
                           run_command, settings_text, tile_icon, wallpaper_path, watch_palette)
 P=pathlib.Path
 home=P.home()
@@ -727,6 +727,10 @@ def application_icon(entry):
  desktop_id = entry.get_id() or ''
  if desktop_id.startswith('one-ui-') and desktop_id.endswith('.desktop'):
   return one_icon(desktop_id[7:-8], 'application-x-executable')
+ if desktop_id == ONE_BROWSER_DESKTOP:
+  original = one_browser_icon(entry)
+  if not original.isNull():
+   return original
  icon = entry.get_icon()
  if isinstance(icon, Gio.FileIcon):
   return G.QIcon(icon.get_file().get_path() or '')
@@ -790,7 +794,10 @@ class Launcher(Window):
    identity = entry.get_id() or name
    if identity not in self.icons:
     icon = application_icon(entry)
-    self.icons[identity] = icon if identity.startswith('one-ui-') else tile_icon(icon, 48, dark_appearance(appearance()))
+    if identity.startswith('one-ui-') or identity == ONE_BROWSER_DESKTOP:
+     self.icons[identity] = icon
+    else:
+     self.icons[identity] = tile_icon(icon, 48, dark_appearance(appearance()))
    item = W.QListWidgetItem(self.icons[identity], name, self.grid)
    item.setToolTip(name)
   if self.visible_entries:

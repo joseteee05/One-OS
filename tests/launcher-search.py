@@ -58,11 +58,24 @@ with tempfile.TemporaryDirectory() as directory:
         'Name[es]=Ajustes\nKeywords=Settings;Ajustes;Configuración;\n'
         'Exec=/usr/bin/true\nCategories=Settings;System;\n'
     )
+    (applications / 'com.ione.onebrowser.desktop').write_text(
+        '[Desktop Entry]\nType=Application\nName=One Browser\n'
+        'Exec=/usr/bin/true\nIcon=com.ione.onebrowser\n'
+    )
     (root / 'Northstar Document.txt').touch()
     ui = load_ui()
     from one_clipboard import ClipboardHistory
     from one_file_ops import rename_batch
     from one_text import TextEditor
+
+    browser_pixmaps = applications.parent / 'pixmaps'
+    browser_pixmaps.mkdir()
+    browser_png = ui.G.QImage(48, 48, ui.G.QImage.Format.Format_ARGB32)
+    browser_png.fill(ui.G.QColor('#ee4874'))
+    assert browser_png.save(str(browser_pixmaps / 'com.ione.onebrowser.png'))
+    browser = ui.Gio.DesktopAppInfo.new(ui.ONE_BROWSER_DESKTOP)
+    original = ui.application_icon(browser)
+    assert original.pixmap(48, 48).toImage().pixelColor(0, 0) == ui.G.QColor('#ee4874')
 
     clipboard = ClipboardHistory(ui.app)
     ui.app.clipboard().setText('Unrecorded clipboard fixture')

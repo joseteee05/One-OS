@@ -8,6 +8,7 @@ from PyQt6 import QtCore, QtGui, QtSvg, QtWidgets, sip
 from one_locale import CATALAN
 
 WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'
+ONE_BROWSER_DESKTOP = 'com.ione.onebrowser.desktop'
 
 
 def settings_text(english, spanish):
@@ -352,6 +353,14 @@ def tile_icon(icon, size, dark):
 def asset(name):
     bundled = Path(__file__).parent / name
     return bundled if bundled.is_file() else Path('/usr/share/oneos') / name
+
+
+def one_browser_icon(entry):
+    filename = entry.get_filename() if entry else None
+    if not filename:
+        return QtGui.QIcon()
+    # The One Browser package ships its own icon beside its desktop entry.
+    return QtGui.QIcon(str(Path(filename).parent.parent / 'pixmaps/com.ione.onebrowser.png'))
 
 
 CORE_ICONS = {

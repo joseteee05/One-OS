@@ -15,8 +15,9 @@ from one_display import connected_outputs
 from one_windows import SnapPreview, place_window, set_workspace_names, tile_area
 from one_system import apply_saved_keyboard, installer_command, kernel_arguments, launch_installer
 from one_touchpad import restore_touchpads
-from silver_glass import (one_icon, appearance, apply_palette, asset, dark_appearance, graphics_profile, icon_variant, label,
-                          has_compositor, read_command, run_command, settings_text, wallpaper_path, watch_settings)
+from silver_glass import (ONE_BROWSER_DESKTOP, one_icon, appearance, apply_palette, asset, dark_appearance,
+                          graphics_profile, icon_variant, label, has_compositor, one_browser_icon,
+                          read_command, run_command, settings_text, wallpaper_path, watch_settings)
 
 Qt = C.Qt
 UI = Path(__file__).with_name('one-ui.py') if os.environ.get('ONEOS_PREFLIGHT') == '1' else '/usr/bin/one-ui'
@@ -673,9 +674,21 @@ class Shell:
             ('calendar', 'One Calendar', 'office-calendar', (sys.executable, UI, 'calendar')),
             ('monitor', 'One Monitor', 'utilities-system-monitor', (sys.executable, UI, 'monitor')),
         ]
-        browser_name = 'One Browser' if shutil.which('one-browser') else settings_text('Browser', 'Navegador')
+        try:
+            browser = Gio.DesktopAppInfo.new(ONE_BROWSER_DESKTOP)
+        except TypeError:
+            browser = None  # PyGObject raises for an absent desktop entry.
+        self.browser_icon = one_browser_icon(browser)
+        if browser and browser.get_filename():
+            entries.append(('browser', browser.get_display_name(), 'internet-web-browser',
+                            ('gio', 'launch', browser.get_filename())))
+        else:
+            browser_program = next((name for name in ('one-browser', 'firefox-esr', 'firefox', 'chromium')
+                                    if shutil.which(name)), None)
+            if browser_program:
+                title = 'One Browser' if browser_program == 'one-browser' else settings_text('Browser', 'Navegador')
+                entries.append(('browser', title, 'internet-web-browser', (browser_program,)))
         for key, name, icon, programs in (
-            ('browser', browser_name, 'internet-web-browser', ('one-browser', 'firefox-esr', 'firefox', 'chromium')),
             ('photos', 'Photos', 'image-x-generic', ('gwenview',)),
             ('music', 'Media player', 'multimedia-player', ('vlc', 'elisa')),
             ('terminal', 'Terminal', 'utilities-terminal', ('konsole', 'x-terminal-emulator')),
@@ -694,13 +707,18 @@ class Shell:
         for key, name, icon, command in entries:
             self.add_dock_tile(key, name, icon, command, hidden)
 
+    def dock_icon(self, key, fallback='application-x-executable'):
+        if key in ('browser', ONE_BROWSER_DESKTOP) and not self.browser_icon.isNull():
+            return self.browser_icon
+        return one_icon(key, fallback)
+
     def add_dock_tile(self, key, name, icon, command, hidden):
         self.dock_commands[key] = command
         cell = W.QVBoxLayout()
         cell.setSpacing(1)
         button = tool(name, lambda checked=False, key=key, cmd=command: self.launch(key, cmd),
                       icon, 'dockTile')
-        button.setIcon(one_icon(key, icon))
+        button.setIcon(self.dock_icon(key, icon))
         button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         button.customContextMenuRequested.connect(
             lambda point, tile=button, key=key, command=command: self.dock_menu(tile, point, key, command))
@@ -838,7 +856,7 @@ class Shell:
         if previous is None or previous[:2] != preferences[:2] or previous[10] != scale or previous[13] != variant:
             apply_palette(self.app, dark, accent, scale, variant)
             for key, icon_button, _ in self.dock_entries:
-                icon_button.setIcon(one_icon(key, 'application-x-executable'))
+                icon_button.setIcon(self.dock_icon(key))
         if previous is None or previous[0] != dark:
             config = os.environ.get('ONEOS_WM_CONFIG')
             if config:

@@ -88,6 +88,7 @@ if [[ -n "$browser_deb" ]] || ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "fro
       install -m 644 "$browser" "$ROOT/tmp/one-browser.deb"
       chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends /tmp/one-browser.deb libglib2.0-bin
       rm "$ROOT/tmp/one-browser.deb"
+      test -s "$ROOT/usr/share/pixmaps/com.ione.onebrowser.png"
       chroot "$ROOT" update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/one-browser 200
       mkdir -p "$ROOT/etc/xdg"
       cat > "$ROOT/etc/xdg/oneos-mimeapps.list" <<'MIME'

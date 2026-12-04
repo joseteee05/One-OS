@@ -153,6 +153,13 @@ DEVICES = {
     'input-keyboard': 'keyboard', 'input-mouse': 'mouse', 'input-gaming': 'gamepad',
     'network-server': 'server', 'network-wired': 'plug', 'scanner': 'scanner', 'printer': 'printer',
 }
+DEVICE_ART = {
+    'computer': 'devices', 'computer-laptop': 'laptop', 'phone': 'phone', 'video-display': 'desktop',
+    'drive-harddisk': 'disks', 'drive-harddisk-solidstate': 'disks', 'drive-removable-media-usb': 'usb',
+    'audio-headphones': 'support', 'audio-speakers': 'sound', 'audio-input-microphone': 'microphone',
+    'camera-photo': 'camera', 'input-keyboard': 'keyboard', 'input-mouse': 'pointer',
+    'input-gaming': 'gaming', 'network-wired': 'ethernet', 'printer': 'printers',
+}
 
 SYMBOLIC = {
     'network-wireless': 'wifi', 'bluetooth': 'bluetooth', 'network-wired': 'plug', 'battery': 'battery',
@@ -270,7 +277,7 @@ def install_themes(output):
             'apps': ((f'oneos-{name}', app_art(glyph, color, variant, name)) for name, (glyph, color) in APPS.items()),
             'places': ((name, folder_art(glyph, color, variant)) for name, (glyph, color) in PLACES.items()),
             'mimetypes': ((name, document_art(extension, variant)) for name, extension in MIME.items()),
-            'devices': ((name, app_art(glyph, 'steel', variant)) for name, glyph in DEVICES.items()),
+            'devices': ((name, app_art(glyph, 'steel', variant, DEVICE_ART.get(name))) for name, glyph in DEVICES.items()),
             'status': ((f'{name}-symbolic', symbolic_art('next' if name == 'go-next' else glyph))
                        for name, glyph in SYMBOLIC.items()),
         }
