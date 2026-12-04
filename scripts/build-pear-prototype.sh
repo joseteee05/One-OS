@@ -35,16 +35,6 @@ ONEOS_ICON_ART="$vivid" python3 "$repo/scripts/customize.py" "$root" "$repo/bran
   "$work/temporary-boot.cfg" "$work/native"
 # Keep the Pear Project Plasma session and use One OS's native apps and greeter.
 cp -a "$work/native/usr/." "$root/usr/"
-install -Dm755 "$repo/branding/plasma-layout.sh" "$root/usr/lib/oneos/plasma-layout"
-mkdir -p "$root/etc/xdg/autostart"
-cat > "$root/etc/xdg/autostart/oneos-plasma-layout.desktop" <<'DESKTOP'
-[Desktop Entry]
-Type=Application
-Name=One OS desktop layout
-Exec=/usr/lib/oneos/plasma-layout
-OnlyShowIn=KDE;
-NoDisplay=true
-DESKTOP
 install -Dm644 "$work/native/etc/oneos-release" "$root/etc/oneos-release"
 install -Dm644 "$work/native/etc/grub.d/41_oneos_menu" "$root/etc/grub.d/41_oneos_menu"
 chmod 755 "$root/etc/grub.d/41_oneos_menu"

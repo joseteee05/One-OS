@@ -172,7 +172,6 @@ def configure_home(home):
         text = re.sub(r'(?im)^(icon|iconName)=.*(?:pear|apple)[^\n]*$', r'\1=oneos', text)
         text = re.sub(r'(?m)^(title|label|name)=([^\n]*)$', lambda m: f'{m[1]}={visible(m[2])}', text)
         path.write_text(text)
-    (config / 'oneos-prepare-layout').touch()
 
 
 def main():

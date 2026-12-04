@@ -24,7 +24,7 @@ def capture_desktop(vm, tools):
     vm.wait_text([r'Welcome to One OS|Bienvenida a One OS', r'Install One OS|Instalar One OS'],
                  timeout=25, stage='cerrar-bienvenida')
     vm.key('alt', 'f4')
-    time.sleep(15)
+    time.sleep(25)
     vm.command('screendump', filename=str(vm.image))
     with Image.open(vm.image) as screen:
         screen.save(tools.EVIDENCE / 'escritorio-live.png')
