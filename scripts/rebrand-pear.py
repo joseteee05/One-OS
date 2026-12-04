@@ -16,6 +16,27 @@ DISPLAY_NAMES = {
 }
 DESKTOP_FIELD = re.compile(r'^(Name|GenericName|Comment|Keywords)(?:\[[^]]+\])?=')
 BROWSER_ITEM = re.compile(r'\b(?:[a-z0-9_-]+\.)*pafari\.desktop\b', re.IGNORECASE)
+DOCK_REPLACEMENTS = {
+    'applications:pearos-calendar.desktop': 'applications:one-ui-calendar.desktop',
+    'applications:pearos-todo.desktop': 'applications:one-ui-tasks.desktop',
+    'applications:pearos-notes.desktop': 'applications:one-ui-notes.desktop',
+    'applications:pearos-systemsettings.desktop': 'applications:one-ui-settings.desktop',
+    'applications:calculator.desktop': 'applications:one-ui-calculator.desktop',
+}
+DOCK_ICONS = {
+    'org.gnome.Nautilus.desktop': 'oneos-files',
+    'org.kde.kmail2.desktop': 'oneos-mail',
+    'org.gnome.Maps.desktop': 'oneos-vivid-maps',
+    'org.kde.gwenview.desktop': 'oneos-photos',
+    'pearos-calendar.desktop': 'oneos-calendar',
+    'pearos-contacts.desktop': 'oneos-contacts',
+    'pearos-todo.desktop': 'oneos-tasks',
+    'pearos-notes.desktop': 'oneos-notes',
+    'org.kde.elisa.desktop': 'oneos-music',
+    'org.gnome.Software.desktop': 'oneos-store',
+    'org.kde.kdeconnect.app.desktop': 'oneos-connect',
+    'calculator.desktop': 'oneos-calculator',
+}
 
 
 def visible(text):
@@ -57,8 +78,8 @@ def rebrand_desktop(root):
                 set_values(path, 'Desktop Entry', {'Name': 'Settings', 'Name[es]': 'Ajustes',
                                                    'Exec': '/usr/bin/one-settings', 'Icon': 'oneos-settings'})
                 data = path.read_text()
-            if path.name == 'org.gnome.Nautilus.desktop':
-                set_values(path, 'Desktop Entry', {'Icon': 'oneos-files'})
+            if path.name in DOCK_ICONS:
+                set_values(path, 'Desktop Entry', {'Icon': DOCK_ICONS[path.name]})
                 data = path.read_text()
             if path.name == 'system_install.desktop':
                 set_values(path, 'Desktop Entry', {'Name': 'Install One OS', 'Name[es]': 'Instalar One OS',
@@ -112,6 +133,11 @@ def configure_dock(root):
         text = launcher.read_text().replace('Qt.resolvedUrl("icons/appicons/launchpad_light.png")',
             '"file:///usr/share/icons/OneIconsStandard/scalable/apps/oneos-launcher.svg"')
         launcher.write_text(text)
+    trash = dock / 'PearTrash.qml'
+    if trash.is_file():
+        text = trash.read_text().replace('hasContents ? "user-trash-full" : "user-trash"',
+                                         'hasContents ? "user-trash-full" : "oneos-trash"')
+        trash.write_text(text)
 
 
 def configure_branding(root, brand):
@@ -168,6 +194,8 @@ def configure_home(home):
             text = ''.join(entry for entry in sections if not any(
                 entry.startswith(group + '\n') or entry.startswith(group + '[') for group in weather))
         text = BROWSER_ITEM.sub('com.ione.onebrowser.desktop', text)
+        text = re.sub(r'(?m)^launchers=([^\n]*)$', lambda match: 'launchers=' + ','.join(
+            DOCK_REPLACEMENTS.get(item, item) for item in match[1].split(',')), text)
         text = text.replace('file:///usr/share/extras/drawing.svg', 'file:///usr/share/oneos/oneos-icon.svg')
         text = re.sub(r'(?im)^(icon|iconName)=.*(?:pear|apple)[^\n]*$', r'\1=oneos', text)
         text = re.sub(r'(?m)^(title|label|name)=([^\n]*)$', lambda m: f'{m[1]}={visible(m[2])}', text)
