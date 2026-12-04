@@ -19,9 +19,6 @@ bash "$repo/scripts/fetch-pear-base.sh" "$base"
 
 media="$work/media"
 root="$work/root"
-xorriso -indev "$base" -pvd_info > "$work/pvd.txt" 2>&1
-volume=$(sed -nE 's/^Volume Id[[:space:]]*:[[:space:]]*(.*)$/\1/p' "$work/pvd.txt")
-[[ -n $volume ]]
 xorriso -indev "$base" -osirrox on -extract / "$media"
 unsquashfs -processors 4 -d "$root" "$media/live/filesystem.squashfs"
 rm "$media/live/filesystem.squashfs"
@@ -55,8 +52,8 @@ done
 
 mksquashfs "$root" "$media/live/filesystem.squashfs" -comp xz -noappend -one-file-system -processors "${ONEOS_JOBS:-4}"
 rm -f "$media/syslinux/boot.cat"
-# Goldwing's hybrid media layout, with its original volume identity and boot options.
-xorriso -as mkisofs -o "$work/oneos.iso" -iso-level 3 -J -R -V "$volume" \
+# Goldwing's hybrid media layout and boot options, with a One OS USB label.
+xorriso -as mkisofs -o "$work/oneos.iso" -iso-level 3 -J -R -V ONE_OS \
   -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin \
   -eltorito-boot syslinux/isolinux.bin -eltorito-catalog syslinux/boot.cat \
   -no-emul-boot -boot-load-size 4 -boot-info-table \

@@ -25,13 +25,15 @@ def boot_to_desktop(vm):
         vm.key('ret')
     elif re.search(r'One OS Live \(Normal\)', title, re.I):
         vm.key('ret')
-    vm.wait_text([STOCK_DESKTOP], timeout=270, stage='escritorio-live', raw=True)
+    return vm.wait_text([STOCK_DESKTOP], timeout=270, stage='escritorio-live', raw=True)
 
 
-def open_installer(vm):
-    vm.key('alt', 'space')
-    vm.text('bash /usr/local/bin/bin_install')
-    vm.key('ret')
+def open_installer(vm, shortcut):
+    left = min(int(word['left']) for word in shortcut)
+    right = max(int(word['left']) + int(word['width']) for word in shortcut)
+    top = min(int(word['top']) for word in shortcut)
+    for _ in range(2):
+        vm.click((left + right) / 2, top - 26)
     vm.click_text(STOCK_DESKTOP + r'|^Install$', 'installer-front-end',
                   timeout=110, region=(.20, .18, .80, .79))
     for number in range(1, 4):
@@ -84,8 +86,8 @@ def main():
         tools.run('qemu-img', 'create', '-f', 'qcow2', str(disk), '40G')
         firmware = tools.uefi_options(directory)
         with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware) as vm:
-            boot_to_desktop(vm)
-            open_installer(vm)
+            shortcut = boot_to_desktop(vm)
+            open_installer(vm, shortcut)
             install(vm)
         with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:
             verify_first_disk_boot(vm, tools.EVIDENCE)
