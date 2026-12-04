@@ -3,8 +3,7 @@ set -Eeuo pipefail
 umask 022
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-base_name=pearOS-Goldwing-Beta-2026.11-x86_64.iso
-base_sha=42b11942216c57fe1ef096cd3bb9d52c378828800eb4fc09b4e6d2f20906a094
+source "$repo/scripts/pear-base.conf"
 image=OneOS-2.2-Preview-x86_64.iso
 out="$repo/dist"
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/oneos-pear.XXXXXXXX")
@@ -17,31 +16,13 @@ read -r browser_hash < "$repo/branding/one-browser.sha256"
 printf '%s  %s\n' "$browser_hash" "$browser" | sha256sum --check --status
 [[ $(find "$vivid" -maxdepth 1 -name '*.png' | wc -l) == 200 ]]
 
-if [[ ! -f $base ]]; then
-  echo 'Downloading the pinned Pear Project Debian image through its free download endpoint.'
-  curl -fsS --proto '=https' --max-time 30 --retry 3 --json "{\"file\":\"$base_name\"}" \
-    https://iso.pearos.xyz/freepoint > "$work/link.json"
-  python3 - "$work/link.json" "$base_name" <<'PY' | curl -fsS --proto '=https' --connect-timeout 30 --max-time 2700 --config - --output "$base.part"
-import json
-from pathlib import Path
-import sys
-from urllib.parse import urlsplit
-
-url = json.loads(Path(sys.argv[1]).read_text())['url']
-parts = urlsplit(url)
-if parts.scheme != 'https' or parts.netloc != 'iso.pearos.xyz' or parts.path != '/iso/' + sys.argv[2] or '"' in url or '\n' in url:
-    raise SystemExit('Unexpected Pear Project download URL')
-print(f'url = "{url}"')
-PY
-  mv "$base.part" "$base"
-fi
-printf '%s  %s\n' "$base_sha" "$base" | sha256sum --check --status
+bash "$repo/scripts/fetch-pear-base.sh" "$base"
 
 echo 'Extracting the boot layout and verified Live filesystem.'
 xorriso -indev "$base" -osirrox on \
   -extract /live/filesystem.squashfs "$work/base.squashfs" \
   -extract /live/initrd "$work/initrd" \
-  -extract /syslinux/isolinux.cfg "$work/isolinux.cfg" \
+  -extract /syslinux/syslinux.cfg "$work/syslinux.cfg" \
   -extract /boot/efi.img "$work/efi.img" \
   -extract /EFI/BOOT/ploader.conf "$work/ploader.conf"
 unsquashfs -processors 4 -d "$work/root" "$work/base.squashfs"
@@ -49,7 +30,7 @@ rm "$work/base.squashfs"
 root="$work/root"
 
 echo 'Installing the One OS applications, artwork and desktop identity.'
-cp "$work/isolinux.cfg" "$work/temporary-boot.cfg"
+cp "$work/syslinux.cfg" "$work/temporary-boot.cfg"
 ONEOS_ICON_ART="$vivid" python3 "$repo/scripts/customize.py" "$root" "$repo/branding" \
   "$work/temporary-boot.cfg" "$work/native"
 # Keep the Pear Project Plasma session and use One OS's native apps and greeter.
@@ -104,7 +85,7 @@ grep -q 'themes/oneos/oneos.script$' "$work/initrd.list"
 grep -q 'scripts/live$' "$work/initrd.list"
 
 echo 'Branding the BIOS and UEFI Live menus.'
-sed -Ei 's/pear[ ]?os Live/One OS Live/Ig; s/pear[ ]?os on BIOS/One OS on BIOS/Ig' "$work/isolinux.cfg"
+sed -Ei 's/pear[ ]?os Live/One OS Live/Ig; s/pear[ ]?os on BIOS/One OS on BIOS/Ig' "$work/syslinux.cfg"
 sed -Ei 's/pear[ ]?os Live/One OS Live/Ig; s/^default_selection .*/default_selection "One OS Live (Normal)"/' "$work/ploader.conf"
 sed -i '1i banner /EFI/BOOT/theme/oneos-banner.png' "$work/ploader.conf"
 mcopy -o -i "$work/efi.img" "$work/ploader.conf" ::/EFI/BOOT/ploader.conf
@@ -122,7 +103,7 @@ xorriso -abort_on FAILURE -indev "$base" -outdev "$work/oneos.iso" -volid ONE_OS
   -map "$work/oneos-boot-icon.png" /EFI/BOOT/theme/icons/os_pearos.png \
   -map "$repo/branding/installer/boot-menu.png" /EFI/BOOT/theme/oneos-banner.png \
   -map "$repo/branding/installer/boot-menu.png" /syslinux/splash.png \
-  -map "$work/isolinux.cfg" /syslinux/isolinux.cfg -boot_image any replay -commit -end
+  -map "$work/syslinux.cfg" /syslinux/syslinux.cfg -boot_image any replay -commit -end
 xorriso -indev "$work/oneos.iso" -report_el_torito plain -report_system_area plain > "$out/boot-layout.txt" 2>&1
 grep -Eq 'El Torito boot img.*BIOS' "$out/boot-layout.txt"
 grep -Eq 'El Torito boot img.*UEFI' "$out/boot-layout.txt"

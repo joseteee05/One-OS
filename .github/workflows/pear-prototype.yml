@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/pear-prototype.yml
       - scripts/build-pear-prototype.sh
+      - scripts/fetch-pear-base.sh
+      - scripts/pear-base.conf
       - scripts/rebrand-pear.py
       - tests/pear-prototype-live.py
       - branding/**
@@ -44,8 +46,27 @@ jobs:
           /usr/bin/python3 scripts/prepare-vivid-icons.py --event "$RUNNER_TEMP/oneos-assets.json" "$RUNNER_TEMP/vivid"
           printf 'ONEOS_BROWSER_DEB=%s\nONEOS_ICON_ART=%s\n' "$RUNNER_TEMP/one-browser.deb" "$RUNNER_TEMP/vivid" >> "$GITHUB_ENV"
 
+      - name: Restore the pinned base image
+        id: base-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/oneos-pear-cache/base.iso
+          key: pear-project-debian-${{ hashFiles('scripts/pear-base.conf') }}
+
+      - name: Verify the upstream image
+        run: bash scripts/fetch-pear-base.sh "$RUNNER_TEMP/oneos-pear-cache/base.iso"
+
+      - name: Save the verified base for subsequent tests
+        if: steps.base-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/oneos-pear-cache/base.iso
+          key: pear-project-debian-${{ hashFiles('scripts/pear-base.conf') }}
+
       - name: Build One OS with the Pear Project desktop
-        run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,RUNNER_TEMP bash scripts/build-pear-prototype.sh
+        env:
+          ONEOS_PEAR_BASE: ${{ runner.temp }}/oneos-pear-cache/base.iso
+        run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_PEAR_BASE,RUNNER_TEMP bash scripts/build-pear-prototype.sh
 
       - name: Boot the ISO and photograph the native desktop
         run: /usr/bin/python3 tests/pear-prototype-live.py dist/OneOS-2.2-Preview-x86_64.iso
