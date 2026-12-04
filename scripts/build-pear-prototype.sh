@@ -19,18 +19,18 @@ printf '%s  %s\n' "$browser_hash" "$browser" | sha256sum --check --status
 bash "$repo/scripts/fetch-pear-base.sh" "$base"
 
 echo 'Extracting the boot layout and verified Live filesystem.'
-xorriso -indev "$base" -osirrox on \
-  -extract /live/filesystem.squashfs "$work/base.squashfs" \
-  -extract /live/initrd "$work/initrd" \
-  -extract /syslinux/syslinux.cfg "$work/syslinux.cfg" \
-  -extract /boot/efi.img "$work/efi.img" \
-  -extract /EFI/BOOT/ploader.conf "$work/ploader.conf"
-unsquashfs -processors 4 -d "$work/root" "$work/base.squashfs"
-rm "$work/base.squashfs"
+media="$work/media"
+xorriso -indev "$base" -osirrox on -extract / "$media"
+unsquashfs -processors 4 -d "$work/root" "$media/live/filesystem.squashfs"
+rm "$media/live/filesystem.squashfs"
+live_initrd="$media/live/initrd"
+syslinux_config="$media/syslinux/syslinux.cfg"
+efi_image="$media/boot/efi.img"
+efi_config="$media/EFI/BOOT/ploader.conf"
 root="$work/root"
 
 echo 'Installing the One OS applications, artwork and desktop identity.'
-cp "$work/syslinux.cfg" "$work/temporary-boot.cfg"
+cp "$syslinux_config" "$work/temporary-boot.cfg"
 ONEOS_ICON_ART="$vivid" python3 "$repo/scripts/customize.py" "$root" "$repo/branding" \
   "$work/temporary-boot.cfg" "$work/native"
 # Keep the Pear Project Plasma session and use One OS's native apps and greeter.
@@ -79,31 +79,31 @@ for path in etc/resolv.conf usr/sbin/policy-rc.d; do
   if [[ -e "$root/$path.oneos-original" || -L "$root/$path.oneos-original" ]]; then mv "$root/$path.oneos-original" "$root/$path"; fi
 done
 CHROOT
-mv "$root/tmp/oneos-live-initrd" "$work/initrd"
-lsinitramfs "$work/initrd" > "$work/initrd.list"
+mv "$root/tmp/oneos-live-initrd" "$live_initrd"
+lsinitramfs "$live_initrd" > "$work/initrd.list"
 grep -q 'themes/oneos/oneos.script$' "$work/initrd.list"
 grep -q 'scripts/live$' "$work/initrd.list"
 
 echo 'Branding the BIOS and UEFI Live menus.'
-sed -Ei 's/pear[ ]?os Live/One OS Live/Ig; s/pear[ ]?os on BIOS/One OS on BIOS/Ig' "$work/syslinux.cfg"
-sed -Ei 's/pear[ ]?os Live/One OS Live/Ig; s/^default_selection .*/default_selection "One OS Live (Normal)"/' "$work/ploader.conf"
-sed -i '1i banner /EFI/BOOT/theme/oneos-banner.png' "$work/ploader.conf"
-mcopy -o -i "$work/efi.img" "$work/ploader.conf" ::/EFI/BOOT/ploader.conf
-mcopy -o -i "$work/efi.img" "$work/initrd" ::/EFI/BOOT/initrd
-mcopy -o -i "$work/efi.img" "$repo/branding/installer/boot-menu.png" ::/EFI/BOOT/theme/oneos-banner.png
-rsvg-convert --width=128 --height=128 --output "$work/oneos-boot-icon.png" "$repo/branding/oneos-icon.svg"
-mcopy -o -i "$work/efi.img" "$work/oneos-boot-icon.png" ::/EFI/BOOT/theme/icons/os_pearos.png
+sed -Ei 's/pear[ ]?os Live/One OS Live/Ig; s/pear[ ]?os on BIOS/One OS on BIOS/Ig' "$syslinux_config"
+sed -Ei 's/pear[ ]?os Live/One OS Live/Ig; s/^default_selection .*/default_selection "One OS Live (Normal)"/' "$efi_config"
+sed -i '1i banner /EFI/BOOT/theme/oneos-banner.png' "$efi_config"
+install -m 644 "$repo/branding/installer/boot-menu.png" "$media/syslinux/splash.png"
+install -m 644 "$repo/branding/installer/boot-menu.png" "$media/EFI/BOOT/theme/oneos-banner.png"
+install -m 644 "$live_initrd" "$media/EFI/BOOT/initrd"
+rsvg-convert --width=128 --height=128 --output "$media/EFI/BOOT/theme/icons/os_pearos.png" "$repo/branding/oneos-icon.svg"
+mcopy -o -i "$efi_image" "$efi_config" ::/EFI/BOOT/ploader.conf
+mcopy -o -i "$efi_image" "$media/EFI/BOOT/initrd" ::/EFI/BOOT/initrd
+mcopy -o -i "$efi_image" "$media/EFI/BOOT/theme/oneos-banner.png" ::/EFI/BOOT/theme/oneos-banner.png
+mcopy -o -i "$efi_image" "$media/EFI/BOOT/theme/icons/os_pearos.png" ::/EFI/BOOT/theme/icons/os_pearos.png
 
-mksquashfs "$root" "$work/filesystem.squashfs" -comp xz -noappend -one-file-system -processors "${ONEOS_JOBS:-4}"
-xorriso -abort_on FAILURE -indev "$base" -outdev "$work/oneos.iso" -volid ONE_OS \
-  -map "$work/filesystem.squashfs" /live/filesystem.squashfs \
-  -map "$work/initrd" /live/initrd -map "$work/initrd" /EFI/BOOT/initrd \
-  -map "$work/efi.img" /boot/efi.img \
-  -map "$work/ploader.conf" /EFI/BOOT/ploader.conf \
-  -map "$work/oneos-boot-icon.png" /EFI/BOOT/theme/icons/os_pearos.png \
-  -map "$repo/branding/installer/boot-menu.png" /EFI/BOOT/theme/oneos-banner.png \
-  -map "$repo/branding/installer/boot-menu.png" /syslinux/splash.png \
-  -map "$work/syslinux.cfg" /syslinux/syslinux.cfg -boot_image any replay -commit -end
+mksquashfs "$root" "$media/live/filesystem.squashfs" -comp xz -noappend -one-file-system -processors "${ONEOS_JOBS:-4}"
+rm -f "$media/syslinux/boot.cat"
+xorriso -as mkisofs -o "$work/oneos.iso" -iso-level 3 -J -R -V ONE_OS \
+  -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin \
+  -eltorito-boot syslinux/isolinux.bin -eltorito-catalog syslinux/boot.cat \
+  -no-emul-boot -boot-load-size 4 -boot-info-table \
+  -eltorito-alt-boot -e boot/efi.img -no-emul-boot -isohybrid-gpt-basdat "$media"
 xorriso -indev "$work/oneos.iso" -report_el_torito plain -report_system_area plain > "$out/boot-layout.txt" 2>&1
 grep -Eq 'El Torito boot img.*BIOS' "$out/boot-layout.txt"
 grep -Eq 'El Torito boot img.*UEFI' "$out/boot-layout.txt"

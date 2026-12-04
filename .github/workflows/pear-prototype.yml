@@ -34,7 +34,7 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends age xorriso squashfs-tools mtools initramfs-tools-core librsvg2-bin qemu-system-x86 qemu-utils ovmf python3-pil tesseract-ocr
+          sudo apt-get install -y --no-install-recommends age xorriso squashfs-tools isolinux mtools initramfs-tools-core librsvg2-bin qemu-system-x86 qemu-utils ovmf python3-pil tesseract-ocr
           if [[ -e /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
 
       - name: Verify the user-supplied assets
