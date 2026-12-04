@@ -117,7 +117,8 @@ class Qemu:
             bitmap.save(self.image.with_suffix('.png'))
         table = run('tesseract', str(self.image.with_suffix('.png')), 'stdout', '--psm', '6' if region else '11', 'tsv').decode()
         lines = {}
-        for row in csv.DictReader(io.StringIO(table), delimiter='\t'):
+        # Tesseract writes literal quotes and tab-separated fields without CSV quoting.
+        for row in csv.DictReader(io.StringIO(table), delimiter='\t', quoting=csv.QUOTE_NONE):
             if not row['text'].strip() or row['level'] != '5':
                 continue
             scale = 1 if raw else 2
