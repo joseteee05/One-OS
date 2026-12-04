@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: oneos-pear-prototype-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   live:
@@ -80,20 +80,126 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Encrypt the verified single ISO for private delivery
+      - name: Stage the single ISO for private delivery
+        id: transfer
         run: |
-          cd dist
-          sha256sum --check SHA256SUMS.txt
-          age --encrypt --recipient "$ONEOS_ISO_RECIPIENT" --output "$RUNNER_TEMP/OneOS-2.2-Preview-x86_64.iso.age" OneOS-2.2-Preview-x86_64.iso
+          set -o pipefail
+          ( cd dist; sha256sum --check SHA256SUMS.txt )
+          mkdir relay
+          age --encrypt --recipient "$ONEOS_ISO_RECIPIENT" dist/OneOS-2.2-Preview-x86_64.iso |
+            split -b 384M -d -a 2 - relay/part-
+          parts=$(find relay -maxdepth 1 -name 'part-[0-9][0-9]' | wc -l)
+          (( parts >= 1 && parts <= 10 ))
+          read -r sha _ < dist/SHA256SUMS.txt
+          printf 'sha256=%s\nparts=%s\n' "$sha" "$parts" | tee relay/transfer.txt
+          printf 'parts=%s\n' "$parts" >> "$GITHUB_OUTPUT"
 
-      - name: Upload the encrypted preview
+      - name: Upload the transfer manifest
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.2-Preview-cifrada
+          name: OneOS-2.2-Preview-envio
           path: |
-            ${{ runner.temp }}/OneOS-2.2-Preview-x86_64.iso.age
-            dist/SHA256SUMS.txt
+            relay/transfer.txt
             dist/BUILD-REPORT.txt
           if-no-files-found: error
+          retention-days: 2
+
+      - name: Stage encrypted transfer part 1
+        if: fromJSON(steps.transfer.outputs.parts || '0') > 0
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.2-Preview-part-00
+          path: relay/part-00
+          if-no-files-found: error
           compression-level: 0
-          retention-days: 7
+          retention-days: 2
+
+      - name: Stage encrypted transfer part 2
+        if: fromJSON(steps.transfer.outputs.parts || '0') > 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.2-Preview-part-01
+          path: relay/part-01
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+      - name: Stage encrypted transfer part 3
+        if: fromJSON(steps.transfer.outputs.parts || '0') > 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.2-Preview-part-02
+          path: relay/part-02
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+      - name: Stage encrypted transfer part 4
+        if: fromJSON(steps.transfer.outputs.parts || '0') > 3
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.2-Preview-part-03
+          path: relay/part-03
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+      - name: Stage encrypted transfer part 5
+        if: fromJSON(steps.transfer.outputs.parts || '0') > 4
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.2-Preview-part-04
+          path: relay/part-04
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+      - name: Stage encrypted transfer part 6
+        if: fromJSON(steps.transfer.outputs.parts || '0') > 5
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.2-Preview-part-05
+          path: relay/part-05
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+      - name: Stage encrypted transfer part 7
+        if: fromJSON(steps.transfer.outputs.parts || '0') > 6
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.2-Preview-part-06
+          path: relay/part-06
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+      - name: Stage encrypted transfer part 8
+        if: fromJSON(steps.transfer.outputs.parts || '0') > 7
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.2-Preview-part-07
+          path: relay/part-07
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+      - name: Stage encrypted transfer part 9
+        if: fromJSON(steps.transfer.outputs.parts || '0') > 8
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.2-Preview-part-08
+          path: relay/part-08
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+      - name: Stage encrypted transfer part 10
+        if: fromJSON(steps.transfer.outputs.parts || '0') > 9
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.2-Preview-part-09
+          path: relay/part-09
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2

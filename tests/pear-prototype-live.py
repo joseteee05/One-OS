@@ -28,8 +28,11 @@ def main():
             except RuntimeError:
                 print('The UEFI menu was not captured before its timeout; checking the Live desktop.', flush=True)
             try:
-                vm.wait_text([r'Install One OS|Welcome to One OS|Applications|Live User'], timeout=240,
-                             stage='escritorio-live', raw=True)
+                ready = vm.wait_text([r'Install One OS|Welcome to One OS|Applications|Live User'], timeout=240,
+                                     stage='bienvenida-live', raw=True)
+                if 'welcome to one os' in ' '.join(word['text'] for word in ready).lower():
+                    vm.key('alt', 'f4')
+                    time.sleep(2)
             except RuntimeError:
                 # Some Plasma layouts have no readable text other than the clock.
                 # The subsequent launch of a branded native app is the required check.
