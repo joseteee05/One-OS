@@ -34,14 +34,15 @@ def open_installer(vm, shortcut):
     top = min(int(word['top']) for word in shortcut)
     for _ in range(2):
         vm.click((left + right) / 2, top - 26)
-    vm.click_text(STOCK_DESKTOP + r'|^Install$', 'installer-front-end',
-                  timeout=110, region=(.20, .18, .80, .79))
-    for number in range(1, 4):
-        vm.click_text(r'^(?:Continue|Continuar)\W*$', f'installer-continue-{number}', timeout=55,
-                      region=(.12, .23, .91, .94))
-        time.sleep(2)
-    vm.wait_text([r'Welcome to the .*installer', r'One OS Installer', r'Bienvenido.*instalad'],
-                 timeout=140, stage='calamares-open')
+    installer = [r'Welcome to the .*installer', r'One OS Installer', r'Bienvenido.*instalad']
+    try:
+        vm.wait_text(installer, timeout=55, stage='calamares-open')
+    except RuntimeError:
+        # KDE can leave a newly rebuilt desktop shortcut untrusted until it is opened explicitly.
+        vm.key('alt', 'spc')
+        vm.text('gio launch /home/liveuser/Desktop/system_install.desktop')
+        vm.key('ret')
+        vm.wait_text(installer, timeout=75, stage='calamares-from-desktop-entry')
 
 
 def install(vm):
@@ -85,7 +86,7 @@ def main():
         disk = directory / 'blank.qcow2'
         tools.run('qemu-img', 'create', '-f', 'qcow2', str(disk), '40G')
         firmware = tools.uefi_options(directory)
-        with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware) as vm:
+        with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware, network=True) as vm:
             shortcut = boot_to_desktop(vm)
             open_installer(vm, shortcut)
             install(vm)

@@ -73,6 +73,7 @@ def desktop_identity(root, art, logo):
                 set_values(path, 'Desktop Entry', {'Icon': 'oneos-vivid-' + APPLICATION_ICONS[path.name]})
             if path.name == 'system_install.desktop':
                 set_values(path, 'Desktop Entry', {'Name': 'Install One OS', 'Name[es]': 'Instalar One OS',
+                                                   'Exec': '/usr/bin/calamares-install-debian',
                                                    'Icon': '/usr/share/pixmaps/pearos-logo.png'})
             if re.search(r'(?m)^Exec=pearos-welcome\b', path.read_text()):
                 set_values(path, 'Desktop Entry', {'Hidden': 'true', 'NoDisplay': 'true'})
