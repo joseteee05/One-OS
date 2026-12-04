@@ -14,6 +14,7 @@ PRODUCT = re.compile(r'(?<![\w/.-])pear\s*os(?![\w/.-])(?:\s+(?:Goldwing|NiceC0r
 DESKTOP_FIELD = re.compile(r'^(Name|GenericName|Comment|Keywords)(?:\[[^]]+\])?=')
 WEB_MIME = ('text/html', 'application/xhtml+xml', 'x-scheme-handler/http', 'x-scheme-handler/https')
 BROWSER = 'com.ione.onebrowser.desktop'
+INSTALL_COMMAND = '/usr/bin/pkexec /usr/local/sbin/oneos-live-installer'
 APPLICATION_ICONS = {
     'org.gnome.Nautilus.desktop': 'files', 'org.kde.kmail2.desktop': 'mail',
     'org.gnome.Maps.desktop': 'maps', 'org.kde.gwenview.desktop': 'photos',
@@ -73,7 +74,7 @@ def desktop_identity(root, art, logo):
                 set_values(path, 'Desktop Entry', {'Icon': 'oneos-vivid-' + APPLICATION_ICONS[path.name]})
             if path.name in ('system_install.desktop', 'calamares-install-debian.desktop'):
                 set_values(path, 'Desktop Entry', {'Name': 'Install One OS', 'Name[es]': 'Instalar One OS',
-                                                   'Exec': 'sudo -n /usr/bin/calamares-install-debian',
+                                                   'Exec': INSTALL_COMMAND,
                                                    'Icon': '/usr/share/pixmaps/pearos-logo.png'})
             if path.name == 'system_install.desktop':
                 path.chmod(0o755)
@@ -117,6 +118,11 @@ def desktop_identity(root, art, logo):
 
 
 def install_identity(root, logo):
+    installer = root / 'usr/local/sbin/oneos-live-installer'
+    copy(BRAND / 'oneos-live-installer', installer)
+    installer.chmod(0o755)
+    copy(BRAND / 'io.oneos.live-installer.policy', root / 'usr/share/polkit-1/actions/io.oneos.live-installer.policy')
+    copy(BRAND / '49-oneos-live-installer.rules', root / 'etc/polkit-1/rules.d/49-oneos-live-installer.rules')
     info = root / 'usr/lib/os-release'
     contents = info.read_text()
     values = {'NAME': 'One OS', 'PRETTY_NAME': 'One OS 2.2 Preview R2', 'LOGO': 'oneos-logo',

@@ -41,7 +41,7 @@ def open_installer(vm, shortcut):
         # Goldwing assigns Alt+Space to its application launcher and Alt+F2 to KRunner.
         vm.key('alt', 'f2')
         time.sleep(2)
-        vm.text('konsole --hold -e sudo -n /usr/bin/calamares-install-debian')
+        vm.text('konsole --hold -e /usr/bin/pkexec /usr/local/sbin/oneos-live-installer')
         vm.key('ret')
         vm.wait_text(installer, timeout=70, stage='calamares-with-console')
 
