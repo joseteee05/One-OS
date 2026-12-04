@@ -280,6 +280,7 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
         QToolButton#calendarArrow:hover {{ background: {highlight}; }}
         QToolButton#settingsShortcut {{ background: {selection}; border-radius: 8px; padding: 2px 8px; font-weight: 650; }}
         QToolButton#settingsShortcut:hover {{ background: {highlight}; }}
+        QToolButton#settingsNavArrow {{ min-width: 19px; font-size: 17px; padding: 0 4px; }}
         QToolButton#closeWindow, QToolButton#minimizeWindow, QToolButton#maximizeWindow {{
             border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 0;
         }}
@@ -305,7 +306,11 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
         QScrollBar::handle {{ background: {selection}; border-radius: 3px; min-height: 20px; min-width: 20px; }}
         QScrollBar::add-line, QScrollBar::sub-line {{ width: 0px; height: 0px; }}
         QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+        QComboBox {{ combobox-popup: 0; }}
         QComboBox::drop-down {{ border: none; width: 17px; }}
+        QComboBox QAbstractItemView {{ background: {surface}; color: {ink};
+            selection-background-color: {selection}; selection-color: {ink}; }}
+        QComboBox QAbstractItemView::item:selected {{ background: {selection}; color: {ink}; }}
         QToolButton#dockTile {{ background: transparent; border: 1px solid transparent; padding: 0; border-radius: 13px; }}
         QToolButton#dockTile:hover {{ background: {selection}; border-color: {edge}; }}
         QLineEdit, QTextEdit, QListWidget, QListView, QTreeView {{

@@ -1272,10 +1272,11 @@ class Settings(Window):
   self.back = W.QToolButton()
   self.forward = W.QToolButton()
   for button, caption, icon, key, step in (
-   (self.back, settings_text('Back', 'Atrás'), 'go-previous', 'Alt+Left', -1),
-   (self.forward, settings_text('Forward', 'Adelante'), 'go-next', 'Alt+Right', 1),
+   (self.back, settings_text('Back', 'Atrás'), '‹', 'Alt+Left', -1),
+   (self.forward, settings_text('Forward', 'Adelante'), '›', 'Alt+Right', 1),
   ):
-   button.setIcon(one_icon(icon))
+   button.setText(icon)
+   button.setObjectName('settingsNavArrow')
    button.setAccessibleName(caption)
    button.setToolTip(caption)
    button.setShortcut(G.QKeySequence(key))
