@@ -64,6 +64,7 @@ jobs:
           key: pear-project-debian-${{ hashFiles('scripts/pear-base.conf') }}
 
       - name: Build One OS with the Pear Project desktop
+        id: assemble
         env:
           ONEOS_PEAR_BASE: ${{ runner.temp }}/oneos-pear-cache/base.iso
         run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_PEAR_BASE,RUNNER_TEMP bash scripts/build-pear-prototype.sh
@@ -81,6 +82,7 @@ jobs:
           retention-days: 7
 
       - name: Stage the single ISO for private delivery
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
         id: transfer
         run: |
           set -o pipefail
@@ -95,6 +97,7 @@ jobs:
           printf 'parts=%s\n' "$parts" >> "$GITHUB_OUTPUT"
 
       - name: Upload the transfer manifest
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-2.2-Preview-envio
@@ -105,7 +108,7 @@ jobs:
           retention-days: 2
 
       - name: Stage encrypted transfer part 1
-        if: fromJSON(steps.transfer.outputs.parts || '0') > 0
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 0 }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-2.2-Preview-part-00
@@ -115,7 +118,7 @@ jobs:
           retention-days: 2
 
       - name: Stage encrypted transfer part 2
-        if: fromJSON(steps.transfer.outputs.parts || '0') > 1
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 1 }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-2.2-Preview-part-01
@@ -125,7 +128,7 @@ jobs:
           retention-days: 2
 
       - name: Stage encrypted transfer part 3
-        if: fromJSON(steps.transfer.outputs.parts || '0') > 2
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 2 }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-2.2-Preview-part-02
@@ -135,7 +138,7 @@ jobs:
           retention-days: 2
 
       - name: Stage encrypted transfer part 4
-        if: fromJSON(steps.transfer.outputs.parts || '0') > 3
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 3 }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-2.2-Preview-part-03
@@ -145,7 +148,7 @@ jobs:
           retention-days: 2
 
       - name: Stage encrypted transfer part 5
-        if: fromJSON(steps.transfer.outputs.parts || '0') > 4
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 4 }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-2.2-Preview-part-04
@@ -155,7 +158,7 @@ jobs:
           retention-days: 2
 
       - name: Stage encrypted transfer part 6
-        if: fromJSON(steps.transfer.outputs.parts || '0') > 5
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 5 }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-2.2-Preview-part-05
@@ -165,7 +168,7 @@ jobs:
           retention-days: 2
 
       - name: Stage encrypted transfer part 7
-        if: fromJSON(steps.transfer.outputs.parts || '0') > 6
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 6 }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-2.2-Preview-part-06
@@ -175,7 +178,7 @@ jobs:
           retention-days: 2
 
       - name: Stage encrypted transfer part 8
-        if: fromJSON(steps.transfer.outputs.parts || '0') > 7
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 7 }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-2.2-Preview-part-07
@@ -185,7 +188,7 @@ jobs:
           retention-days: 2
 
       - name: Stage encrypted transfer part 9
-        if: fromJSON(steps.transfer.outputs.parts || '0') > 8
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 8 }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-2.2-Preview-part-08
@@ -195,7 +198,7 @@ jobs:
           retention-days: 2
 
       - name: Stage encrypted transfer part 10
-        if: fromJSON(steps.transfer.outputs.parts || '0') > 9
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 9 }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-2.2-Preview-part-09

@@ -12,7 +12,8 @@ from PIL import Image
 
 
 def capture_desktop(vm, tools):
-    ready = vm.wait_text([r'Explore the desktop|Explorar el escritorio', r'UEFI Interactive Shell'],
+    ready = vm.wait_text([r'Welcome to One OS|Bienvenida a One OS', r'Install One OS|Instalar One OS',
+                          r'UEFI Interactive Shell'],
                          timeout=170, stage='bienvenida-live', raw=True)
     text = ' '.join(word['text'] for word in ready).lower()
     if 'uefi interactive shell' in text:
@@ -20,7 +21,9 @@ def capture_desktop(vm, tools):
     vm.click_text(r'Appearance|Apariencia', 'acceso-ajustes', timeout=35, region=(.39, .66, .61, .81))
     vm.wait_text([r'One Settings|Icon style|Estilo de iconos'], timeout=75, stage='ajustes-live')
     vm.key('alt', 'f4')
-    vm.click_text(r'Explore the desktop|Explorar el escritorio', 'cerrar-bienvenida', timeout=35)
+    vm.wait_text([r'Welcome to One OS|Bienvenida a One OS', r'Install One OS|Instalar One OS'],
+                 timeout=25, stage='cerrar-bienvenida')
+    vm.key('alt', 'f4')
     time.sleep(15)
     vm.command('screendump', filename=str(vm.image))
     with Image.open(vm.image) as screen:
