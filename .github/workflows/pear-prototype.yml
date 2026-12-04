@@ -1,0 +1,78 @@
+name: One OS 2.2 Plasma preview
+
+on:
+  push:
+    branches: [prototype-pear]
+    paths:
+      - .github/workflows/pear-prototype.yml
+      - scripts/build-pear-prototype.sh
+      - scripts/rebrand-pear.py
+      - tests/pear-prototype-live.py
+      - branding/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oneos-pear-prototype-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    if: github.ref == 'refs/heads/prototype-pear'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      ONEOS_ISO_RECIPIENT: age1zf08r59mgt0llh8vxx3gtdtevwh3uytqll0ted56k2avepl04qtq8lhr7n
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build and verification tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age xorriso squashfs-tools mtools initramfs-tools-core librsvg2-bin qemu-system-x86 qemu-utils ovmf python3-pil tesseract-ocr
+          if [[ -e /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
+
+      - name: Verify the user-supplied assets
+        run: |
+          cat > "$RUNNER_TEMP/oneos-assets.json" <<'JSON'
+          {"inputs":{"browser_url":"https://www.mediafire.com/file/urzj0u9fleqfq29/One-Browser-2026.0.29-linux-amd64.deb/file","icon_url":"https://www.mediafire.com/file/ods1ssyu5f735aq/One_OS_2.0_Vivid_200_Icons.zip/file"}}
+          JSON
+          /usr/bin/python3 scripts/fetch-one-browser.py "$RUNNER_TEMP/oneos-assets.json" "$RUNNER_TEMP/one-browser.deb"
+          /usr/bin/python3 scripts/prepare-vivid-icons.py --event "$RUNNER_TEMP/oneos-assets.json" "$RUNNER_TEMP/vivid"
+          printf 'ONEOS_BROWSER_DEB=%s\nONEOS_ICON_ART=%s\n' "$RUNNER_TEMP/one-browser.deb" "$RUNNER_TEMP/vivid" >> "$GITHUB_ENV"
+
+      - name: Build One OS with the Pear Project desktop
+        run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,RUNNER_TEMP bash scripts/build-pear-prototype.sh
+
+      - name: Boot the ISO and photograph the native desktop
+        run: /usr/bin/python3 tests/pear-prototype-live.py dist/OneOS-2.2-Preview-x86_64.iso
+
+      - name: Upload virtual machine screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.2-Preview-capturas
+          path: evidence/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Encrypt the verified single ISO for private delivery
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS.txt
+          age --encrypt --recipient "$ONEOS_ISO_RECIPIENT" --output "$RUNNER_TEMP/OneOS-2.2-Preview-x86_64.iso.age" OneOS-2.2-Preview-x86_64.iso
+
+      - name: Upload the encrypted preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.2-Preview-cifrada
+          path: |
+            ${{ runner.temp }}/OneOS-2.2-Preview-x86_64.iso.age
+            dist/SHA256SUMS.txt
+            dist/BUILD-REPORT.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
