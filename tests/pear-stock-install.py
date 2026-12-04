@@ -38,11 +38,12 @@ def open_installer(vm, shortcut):
     try:
         vm.wait_text(installer, timeout=55, stage='calamares-open')
     except RuntimeError:
-        # KDE can leave a newly rebuilt desktop shortcut untrusted until it is opened explicitly.
-        vm.key('alt', 'spc')
-        vm.text('gio launch /home/liveuser/Desktop/system_install.desktop')
+        # Goldwing assigns Alt+Space to its application launcher and Alt+F2 to KRunner.
+        vm.key('alt', 'f2')
+        time.sleep(2)
+        vm.text('konsole --hold -e /usr/bin/calamares-install-debian')
         vm.key('ret')
-        vm.wait_text(installer, timeout=75, stage='calamares-from-desktop-entry')
+        vm.wait_text(installer, timeout=70, stage='calamares-with-console')
 
 
 def install(vm):
