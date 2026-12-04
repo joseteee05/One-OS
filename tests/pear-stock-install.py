@@ -60,7 +60,7 @@ def install(vm):
     if ' '.join(row['text'] for row in confirmation).lower() == 'install now':
         vm.click_text(r'^Install Now$', 'installer-confirm-erase')
     vm.wait_text([r'All done', r'Installation is complete', r'Installation complete', r'Restart now'],
-                 timeout=1180, stage='07-installation-completed')
+                 timeout=1180, stage='07-installation-completed', keep_awake=True)
     vm.command('quit')
 
 

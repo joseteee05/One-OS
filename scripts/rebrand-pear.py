@@ -75,6 +75,7 @@ def desktop_identity(root, art, logo):
                 set_values(path, 'Desktop Entry', {'Name': 'Install One OS', 'Name[es]': 'Instalar One OS',
                                                    'Exec': '/usr/bin/calamares-install-debian',
                                                    'Icon': '/usr/share/pixmaps/pearos-logo.png'})
+                path.chmod(0o755)
             if re.search(r'(?m)^Exec=pearos-welcome\b', path.read_text()):
                 set_values(path, 'Desktop Entry', {'Hidden': 'true', 'NoDisplay': 'true'})
     for destination in ('etc/xdg/mimeapps.list', 'etc/skel/.config/mimeapps.list', 'home/liveuser/.config/mimeapps.list'):
@@ -141,6 +142,7 @@ def install_identity(root, logo):
     copy(logo, branding / 'logo.png')
     copy(logo, branding / 'icon.png')
     copy(BRAND / 'installer/oneos-welcome.png', branding / 'welcome.png')
+    copy(BRAND / 'installer/oneos-welcome.png', branding / 'slide1.png')
     for stage in ('system_install', 'post-install'):
         app = root / 'usr/share/pearOS-installer' / stage
         for path in (app / 'gtkapp').rglob('*.py'):

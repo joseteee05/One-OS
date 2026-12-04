@@ -128,11 +128,16 @@ class Qemu:
             lines.setdefault(key, []).append(row)
         return list(lines.values())
 
-    def wait_text(self, patterns, timeout=100, *, stage, raw=False, region=None, alternate=None):
+    def wait_text(self, patterns, timeout=100, *, stage, raw=False, region=None, alternate=None,
+                  keep_awake=False):
         deadline = time.monotonic() + timeout
         patterns = [re.compile(pattern, re.I) for pattern in patterns]
         matches = []
+        next_wake = time.monotonic()
         while time.monotonic() < deadline:
+            if keep_awake and time.monotonic() >= next_wake:
+                self.key('shift')
+                next_wake = time.monotonic() + 20
             for crop in (region,) if alternate is None else (region, alternate):
                 lines = self.screen_text(raw=raw, region=crop)
                 matches = [' '.join(row['text'] for row in line) for line in lines]

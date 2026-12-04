@@ -9,6 +9,7 @@ on:
       - scripts/fetch-pear-base.sh
       - scripts/pear-base.conf
       - scripts/rebrand-pear.py
+      - tests/install-in-qemu.py
       - tests/pear-stock-install.py
       - branding/**
   workflow_dispatch:
