@@ -1,8 +1,8 @@
 polkit.addRule(function(action, subject) {
     if (action.id === "io.oneos.live-installer" && subject.user === "liveuser" &&
         subject.local && subject.active) {
-        var arguments = polkit.spawn(["/usr/bin/cat", "/proc/cmdline"]).split(/\s+/);
-        if (arguments.indexOf("boot=live") !== -1) {
+        var bootArguments = polkit.spawn(["/usr/bin/cat", "/proc/cmdline"]).split(/\s+/);
+        if (bootArguments.indexOf("boot=live") !== -1) {
             return polkit.Result.YES;
         }
     }
