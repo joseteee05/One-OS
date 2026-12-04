@@ -71,10 +71,11 @@ def desktop_identity(root, art, logo):
                                                     for line in text.splitlines(keepends=True)))
             if path.name in APPLICATION_ICONS:
                 set_values(path, 'Desktop Entry', {'Icon': 'oneos-vivid-' + APPLICATION_ICONS[path.name]})
-            if path.name == 'system_install.desktop':
+            if path.name in ('system_install.desktop', 'calamares-install-debian.desktop'):
                 set_values(path, 'Desktop Entry', {'Name': 'Install One OS', 'Name[es]': 'Instalar One OS',
-                                                   'Exec': '/usr/bin/calamares-install-debian',
+                                                   'Exec': 'sudo -n /usr/bin/calamares-install-debian',
                                                    'Icon': '/usr/share/pixmaps/pearos-logo.png'})
+            if path.name == 'system_install.desktop':
                 path.chmod(0o755)
             if re.search(r'(?m)^Exec=pearos-welcome\b', path.read_text()):
                 set_values(path, 'Desktop Entry', {'Hidden': 'true', 'NoDisplay': 'true'})
@@ -130,6 +131,8 @@ def install_identity(root, logo):
         (root / 'etc/os-release').write_text(contents)
     replace_text(root / 'etc/issue', visible)
     replace_text(root / 'etc/issue.net', visible)
+    (root / 'etc/hostname').write_text('oneos\n')
+    replace_text(root / 'etc/hosts', lambda text: text.rstrip() + '\n127.0.1.1\toneos\n')
     replace_text(root / 'etc/default/grub', lambda text: re.sub(r'(?m)^GRUB_DISTRIBUTOR=.*$', 'GRUB_DISTRIBUTOR="One OS"', text))
     grub_theme = root / 'usr/share/grub/themes/pearOS'
     replace_text(grub_theme / 'theme.txt', visible)
