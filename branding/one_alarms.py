@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from PyQt6 import QtCore as C, QtWidgets as W
 
-from one_sounds import SoundPlayer
+from one_sounds import ALARM_CHOICES, ALARM_TONES, SoundPlayer
 from silver_glass import appearance, feature_banner, label, one_icon, settings_text as tr, watch_settings
 
 
@@ -62,6 +62,11 @@ def next_date(value, now):
 
 def alarm_title(alarm):
     return alarm['title'] or tr('Alarm', 'Alarma')
+
+
+def alarm_sound(alarm):
+    tone = alarm.get('sound')
+    return tone if tone in ALARM_TONES else 'morning'
 
 
 class AlarmService(C.QObject):
@@ -125,7 +130,7 @@ class AlarmService(C.QObject):
         self.dialog = dialog
         dialog.show()
         dialog.raise_()
-        self.player.play('morning', self.settings.value('clock/volume', 65, type=int), repeat=True)
+        self.player.play(alarm_sound(alarm), self.settings.value('clock/volume', 65, type=int), repeat=True)
 
     def snooze(self, alarm):
         self.snoozed.append((datetime.now() + timedelta(minutes=5), alarm))
@@ -170,7 +175,7 @@ class AlarmPanel(W.QWidget):
         slider.valueChanged.connect(self.save_volume)
         volume.addWidget(slider, 1)
         test = W.QPushButton(tr('Test sound', 'Probar sonido'))
-        test.clicked.connect(lambda: self.preview.play('morning', slider.value()))
+        test.clicked.connect(lambda: self.preview.play(alarm_sound(self.selected() or {}), slider.value()))
         volume.addWidget(test)
         layout.addLayout(volume)
         self.list.itemSelectionChanged.connect(self.update_buttons)
@@ -253,6 +258,18 @@ class AlarmPanel(W.QWidget):
         name = W.QLineEdit(alarm['title'] if alarm else '')
         name.setMaxLength(60)
         form.addRow(tr('Label', 'Nombre'), name)
+        sound = W.QComboBox()
+        for value, english, spanish in ALARM_CHOICES:
+            sound.addItem(tr(english, spanish), value)
+        sound.setCurrentIndex(sound.findData(alarm_sound(alarm or {})))
+        sound_row = W.QHBoxLayout()
+        sound_row.addWidget(sound, 1)
+        preview = W.QPushButton(tr('Test sound', 'Probar sonido'))
+        preview.clicked.connect(lambda: self.preview.play(sound.currentData(),
+                                                         self.settings.value('clock/volume', 65, type=int)))
+        dialog.finished.connect(self.preview.stop)
+        sound_row.addWidget(preview)
+        form.addRow(tr('Alarm tone', 'Tono de alarma'), sound_row)
         buttons = W.QDialogButtonBox(W.QDialogButtonBox.StandardButton.Save | W.QDialogButtonBox.StandardButton.Cancel)
         buttons.button(W.QDialogButtonBox.StandardButton.Save).setText(tr('Save', 'Guardar'))
         buttons.button(W.QDialogButtonBox.StandardButton.Cancel).setText(tr('Cancel', 'Cancelar'))
@@ -262,5 +279,6 @@ class AlarmPanel(W.QWidget):
         if dialog.exec() == W.QDialog.DialogCode.Accepted:
             value = clock.time().toString('HH:mm')
             updated = {'id': alarm['id'] if alarm else uuid4().hex, 'time': value, 'title': name.text().strip(),
-                       'repeat': repeat.currentData(), 'date': next_date(value, datetime.now()).isoformat(), 'enabled': True}
+                       'repeat': repeat.currentData(), 'date': next_date(value, datetime.now()).isoformat(),
+                       'sound': sound.currentData(), 'enabled': True}
             self.save([item for item in self.alarms if item['id'] != updated['id']] + [updated])

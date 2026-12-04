@@ -36,6 +36,7 @@ Description: One OS native desktop and session settings
  One Shell, One Files, One Settings, artwork and maintenance tools.
 """)
 configuration = (
+    '/etc/apt/sources.list.d/oneos-backports.sources',
     '/etc/default/grub.d/60-oneos-splash.cfg',
     '/etc/sddm.conf.d/99-oneos-session.conf',
     '/etc/X11/xorg.conf.d/60-oneos-touchpad.conf',

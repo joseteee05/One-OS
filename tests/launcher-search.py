@@ -77,6 +77,17 @@ with tempfile.TemporaryDirectory() as directory:
     original = ui.application_icon(browser)
     assert original.pixmap(48, 48).toImage().pixelColor(0, 0) == ui.G.QColor('#ee4874')
 
+    settings_window = ui.Settings()
+    settings_window.select_section('Linked devices')
+    settings_window.select_section('Printers')
+    settings_window.back.click()
+    assert settings_window.history[settings_window.history_index] == 'Linked devices'
+    settings_window.forward.click()
+    assert settings_window.history[settings_window.history_index] == 'Printers'
+    settings_window.query.setText('AirPlay')
+    assert settings_window.history[settings_window.history_index] == 'Linked devices'
+    settings_window.close()
+
     clipboard = ClipboardHistory(ui.app)
     ui.app.clipboard().setText('Unrecorded clipboard fixture')
     assert not clipboard.items

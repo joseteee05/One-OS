@@ -57,6 +57,11 @@ with TemporaryDirectory() as work:
     service.dialog.accept()
     service.check()
     assert service.player.play.call_count == 2, 'The same occurrence rang twice'
+    panel.save([alarm, dict(alarm, id='another-alarm', sound='sunrise')])
+    service.reload()
+    service.check()
+    service.player.play.assert_called_with('sunrise', 65, repeat=True)
+    service.dialog.accept()
 
     notifications = Notifications(app)
     notifications.sound.play = Mock()

@@ -145,8 +145,13 @@ copy(brand/'one-ui.py','/usr/lib/oneos/one-ui')
 p('/usr/lib/oneos/one-ui').chmod(0o755)
 p('/usr/bin').mkdir(parents=True, exist_ok=True)
 if not p('/usr/bin/one-ui').is_symlink(): p('/usr/bin/one-ui').symlink_to('../lib/oneos/one-ui')
-for module in ('silver_glass.py','one_locale.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py','one_store.py','one_clipboard.py','one_text.py','one_touchpad.py','one_alarms.py','one_sounds.py'):
+for module in ('silver_glass.py','one_locale.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py','one_store.py','one_clipboard.py','one_text.py','one_touchpad.py','one_alarms.py','one_sounds.py','one_link.py','one_print.py'):
  copy(brand/module,'/usr/lib/oneos/'+module)
+copy(brand/'service-packages.sh','/usr/lib/oneos/service-packages.sh')
+copy(brand/'setup-services.sh','/usr/lib/oneos/setup-services')
+p('/usr/lib/oneos/setup-services').chmod(0o755)
+copy(brand/'pipewire-airplay.conf','/usr/share/oneos/pipewire-airplay.conf')
+copy(brand/'oneos-backports.sources','/etc/apt/sources.list.d/oneos-backports.sources')
 for sound in sorted((brand/'sounds').glob('*.wav')):
  copy(sound, '/usr/share/oneos/sounds/'+sound.name)
 put('/etc/X11/xorg.conf.d/60-oneos-touchpad.conf', '''Section "InputClass"
@@ -210,8 +215,9 @@ for path in sorted((brand/'plymouth').iterdir()):
 put('/etc/default/grub.d/60-oneos-splash.cfg',
     'case " $GRUB_CMDLINE_LINUX_DEFAULT " in\n  *" splash "*) ;;\n  *) GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT splash" ;;\nesac\n')
 # Do not auto-login installed systems. Override only the default session selection.
-for filename in ('Main.qml','metadata.desktop'):
- copy(brand/'sddm'/filename,'/usr/share/sddm/themes/oneos-silver-glass/'+filename)
+put('/usr/share/sddm/themes/oneos-silver-glass/Main.qml',
+    (brand/'sddm'/'Main.qml').read_text().replace('@ONEOS_VERSION@', build['ONEOS_VERSION']))
+copy(brand/'sddm'/'metadata.desktop','/usr/share/sddm/themes/oneos-silver-glass/metadata.desktop')
 copy(brand/'silver-dark.jpg','/usr/share/sddm/themes/oneos-silver-glass/wallpaper.jpg')
 copy(brand/'oneos-icon.svg','/usr/share/sddm/themes/oneos-silver-glass/orbit.svg')
 put('/etc/sddm.conf.d/99-oneos-session.conf','[General]\nInputMethod=\n\n[Autologin]\nSession=oneos.desktop\n[Users]\nRememberLastSession=true\n[Theme]\nCurrent=oneos-silver-glass\n')

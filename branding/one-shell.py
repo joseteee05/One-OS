@@ -11,6 +11,7 @@ from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
 from one_alarms import AlarmService
 from one_clipboard import ClipboardHistory
+from one_link import activate_devices
 from one_notifications import Notifications
 from one_display import connected_outputs
 from one_windows import SnapPreview, place_window, set_workspace_names, tile_area
@@ -450,6 +451,8 @@ class Shell:
         self.notifications = Notifications(app)
         if app.platformName() == 'xcb':
             self.alarms = AlarmService(app)
+            if self.settings.value('link/enabled', False, type=bool):
+                activate_devices()
         self.wallpaper = Wallpaper()
         self.desktop = Desktop(self.wallpaper)
         self.windows = [self.desktop]

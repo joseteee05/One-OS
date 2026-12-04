@@ -55,11 +55,12 @@ echo '[3/6] Applying One OS branding and desktop configuration'
 python3 "$HERE/scripts/customize.py" "$TMP/rootfs" "$HERE/branding" "$TMP/grub.cfg" "$TMP/native"
 # Install Qt in the extracted Debian root with temporary, signed network sources.
 # Keep the original Live APT configuration and resolver unchanged in the output.
-if [[ -n "$browser_deb" ]] || ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets; from gi.repository import Gio" && command -v openbox && command -v wmctrl && command -v xrandr && command -v wpctl && command -v pactl && command -v pkcon && command -v brightnessctl && command -v powerprofilesctl && command -v blueman-manager && command -v lpstat && command -v xinput && command -v lsusb && command -v lspci && command -v mokutil && command -v picom && command -v feh && command -v glxinfo && command -v flatpak && command -v xsecurelock && command -v mpv && command -v plymouth-set-default-theme && command -v plasma-discover && command -v cosign && command -v xss-lock && command -v rsync && command -v udisksctl && command -v curl && command -v nmcli && command -v setxkbmap && dpkg-query -W python3-xlib gir1.2-glib-2.0 plymouth-themes kde-config-flatpak fonts-inter qt6-svg-plugins polkit-kde-agent-1 plasma-discover-backend-flatpak >/dev/null 2>&1' ; then
-  unshare --mount --propagation private -- bash -s -- "$TMP" "$browser_deb" <<'PACKAGES'
+if [[ -n "$browser_deb" ]] || ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "from PyQt6 import QtWidgets, QtPrintSupport; from gi.repository import Gio" && command -v openbox && command -v wmctrl && command -v xrandr && command -v wpctl && command -v pactl && command -v pkcon && command -v brightnessctl && command -v powerprofilesctl && command -v blueman-manager && command -v lpstat && command -v xinput && command -v lsusb && command -v lspci && command -v mokutil && command -v picom && command -v feh && command -v glxinfo && command -v flatpak && command -v xsecurelock && command -v mpv && command -v plymouth-set-default-theme && command -v plasma-discover && command -v cosign && command -v xss-lock && command -v rsync && command -v udisksctl && command -v curl && command -v nmcli && command -v setxkbmap && command -v kdeconnectd && command -v uxplay && command -v system-config-printer && dpkg-query -W python3-xlib gir1.2-glib-2.0 plymouth-themes kde-config-flatpak fonts-inter qt6-svg-plugins polkit-kde-agent-1 plasma-discover-backend-flatpak pipewire-pulse >/dev/null 2>&1 && dpkg --compare-versions "$(dpkg-query -W -f="\${Version}" pipewire)" ge 1.6.9~' ; then
+  unshare --mount --propagation private -- bash -s -- "$TMP" "$browser_deb" "$HERE/branding/service-packages.sh" <<'PACKAGES'
     set -Eeuo pipefail
     work=$1
     browser=$2
+    source "$3"
     ROOT="$work/rootfs"
     RESOLVER="$work/resolv.conf.upstream"
     POLICY="$work/policy-rc.d.upstream"
@@ -80,10 +81,11 @@ if [[ -n "$browser_deb" ]] || ! chroot "$TMP/rootfs" /bin/sh -c 'python3 -c "fro
     mount --bind /dev/pts "$ROOT/dev/pts"
     mount -t proc proc "$ROOT/proc"
     mount --bind /sys "$ROOT/sys"
-    printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie main' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian-security trixie-security main' > "$ROOT/etc/apt/oneos-build.list"
+    printf '%s\n' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie main' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian-security trixie-security main' 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie-backports main' > "$ROOT/etc/apt/oneos-build.list"
     apt_opts=(-o Dir::Etc::sourcelist=/etc/apt/oneos-build.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 -o APT::Update::Error-Mode=any)
     chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" update
-    chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg qt6-svg-plugins openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils wireplumber network-manager network-manager-gnome breeze-icon-theme picom feh mesa-utils flatpak plasma-discover-backend-flatpak polkit-kde-agent-1 xsecurelock fonts-inter pulseaudio-utils packagekit-tools brightnessctl power-profiles-daemon bluez blueman xdotool cups-client kde-config-flatpak xinput usbutils pciutils mokutil plasma-discover plymouth plymouth-themes mpv cosign curl rsync xss-lock udisks2 gvfs gvfs-backends fwupd python3-xlib btrfs-progs
+    chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg qt6-svg-plugins openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils wireplumber network-manager network-manager-gnome breeze-icon-theme picom feh mesa-utils flatpak plasma-discover-backend-flatpak polkit-kde-agent-1 xsecurelock fonts-inter pulseaudio-utils packagekit-tools brightnessctl power-profiles-daemon bluez blueman xdotool kde-config-flatpak xinput usbutils pciutils mokutil plasma-discover plymouth plymouth-themes mpv cosign curl rsync xss-lock udisks2 gvfs gvfs-backends fwupd python3-xlib btrfs-progs \
+      "${oneos_printing_packages[@]}" "${oneos_link_packages[@]}" "${oneos_airplay_packages[@]}"
     if [[ -n "$browser" ]]; then
       install -m 644 "$browser" "$ROOT/tmp/one-browser.deb"
       chroot "$ROOT" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get "${apt_opts[@]}" install -y --no-install-recommends /tmp/one-browser.deb libglib2.0-bin
@@ -102,6 +104,7 @@ MIME
     chroot "$ROOT" apt-get clean
 PACKAGES
 fi
+install -Dm644 "$HERE/branding/pipewire-airplay.conf" "$TMP/rootfs/etc/pipewire/pipewire.conf.d/60-oneos-airplay.conf"
 python3 "$HERE/scripts/package-oneos.py" "$TMP/native" "$TMP/oneos-desktop.deb"
 install -D -m 644 "$TMP/oneos-desktop.deb" "$TMP/rootfs/tmp/oneos-desktop.deb"
 chroot "$TMP/rootfs" dpkg -i /tmp/oneos-desktop.deb

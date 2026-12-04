@@ -28,7 +28,7 @@ def default_apps(layout):
     layout.addLayout(form)
     status = message(layout, '')
     for name, mime_types in (
-        (tr('Browser', 'Navegador'), ('x-scheme-handler/https', 'x-scheme-handler/http', 'text/html')),
+        (tr('Browser', 'Navegador'), ('x-scheme-handler/https', 'x-scheme-handler/http', 'text/html', 'application/xhtml+xml')),
         (tr('Email', 'Correo'), ('x-scheme-handler/mailto',)),
         (tr('Images', 'Imágenes'), ('image/png', 'image/jpeg', 'image/webp')),
         ('PDF', ('application/pdf',)),

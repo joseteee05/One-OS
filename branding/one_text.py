@@ -1,7 +1,7 @@
 """UTF-8 editor with atomic saves and protection against external edits."""
 from pathlib import Path
 
-from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
+from PyQt6 import QtCore as C, QtGui as G, QtPrintSupport as Print, QtWidgets as W
 from silver_glass import label, settings_text as tr
 
 
@@ -28,6 +28,7 @@ class TextEditor(W.QWidget):
             (tr('Open…', 'Abrir…'), G.QKeySequence.StandardKey.Open, self.open_dialog),
             (tr('Save', 'Guardar'), G.QKeySequence.StandardKey.Save, self.save),
             (tr('Save as…', 'Guardar como…'), G.QKeySequence.StandardKey.SaveAs, self.save_as),
+            (tr('Print…', 'Imprimir…'), G.QKeySequence.StandardKey.Print, self.print_document),
         ):
             button = W.QPushButton(caption)
             button.clicked.connect(handler)
@@ -116,6 +117,12 @@ class TextEditor(W.QWidget):
     def save_as(self):
         filename, _ = W.QFileDialog.getSaveFileName(self, tr('Save text file', 'Guardar archivo de texto'))
         return bool(filename) and self.write(Path(filename).resolve())
+
+    def print_document(self):
+        printer = Print.QPrinter(Print.QPrinter.PrinterMode.HighResolution)
+        printer.setDocName(self.path.name if self.path else tr('Untitled', 'Sin título'))
+        if Print.QPrintDialog(printer, self).exec() == W.QDialog.DialogCode.Accepted:
+            self.edit.document().print(printer)
 
     def write(self, path):
         data = self.edit.toPlainText().replace('\n', self.newline).encode('utf-8-sig' if self.bom else 'utf-8')

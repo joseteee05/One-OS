@@ -7,8 +7,27 @@ from PyQt6 import QtCore as C, QtWidgets as W
 from silver_glass import asset
 
 
-NOTIFICATION_TONES = ('crystal', 'orbit', 'soft')
-TONES = (*NOTIFICATION_TONES, 'timer', 'morning')
+NOTIFICATION_CHOICES = (
+    ('crystal', 'Crystal', 'Cristal'),
+    ('orbit', 'Orbit', 'Órbita'),
+    ('soft', 'Soft', 'Suave'),
+    ('drop', 'Drop', 'Gota'),
+    ('echo', 'Echo', 'Eco'),
+    ('spark', 'Spark', 'Chispa'),
+    ('breeze', 'Breeze', 'Brisa'),
+    ('pulse', 'Pulse', 'Pulso'),
+    ('comet', 'Comet', 'Cometa'),
+)
+ALARM_CHOICES = (
+    ('morning', 'Morning', 'Mañana'),
+    ('sunrise', 'Sunrise', 'Amanecer'),
+    ('horizon', 'Horizon', 'Horizonte'),
+    ('lantern', 'Lantern', 'Farol'),
+    ('beacon', 'Beacon', 'Faro'),
+)
+NOTIFICATION_TONES = tuple(value for value, _, _ in NOTIFICATION_CHOICES)
+ALARM_TONES = tuple(value for value, _, _ in ALARM_CHOICES)
+TONES = (*NOTIFICATION_TONES, 'timer', *ALARM_TONES)
 
 
 class SoundPlayer(C.QObject):

@@ -8,6 +8,7 @@ Item {
     height: 900
     property date now: new Date()
     property bool waiting: false
+    readonly property string title: "One OS @ONEOS_VERSION@"
 
     component GlassField: TextField {
         implicitHeight: screen.height < 670 ? 39 : 47
@@ -71,7 +72,7 @@ Item {
 
     Text {
         anchors { left: parent.left; top: parent.top; margins: 28 }
-        text: "One OS 2.0"
+        text: screen.title
         color: "#f2f6ff"
         font.pixelSize: 22
         font.weight: Font.DemiBold
@@ -120,7 +121,7 @@ Item {
             }
             Text {
                 Layout.alignment: Qt.AlignHCenter
-                text: "One OS 2.0"
+                text: screen.title
                 color: "#292133"
                 font.pixelSize: screen.height < 670 ? 31 : 38
                 font.weight: Font.DemiBold

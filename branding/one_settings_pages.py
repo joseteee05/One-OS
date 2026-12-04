@@ -10,6 +10,8 @@ import tempfile
 from PyQt6 import QtCore as C, QtWidgets as W
 
 from one_radios import BluetoothPanel
+from one_link import LinkedDevicesPanel
+from one_print import PrinterQueue, install_printing
 from one_touchpad import TouchpadPanel
 from one_daily_ui import default_apps, diagnostics, preferences_combo, store_sources
 from silver_glass import build_label, feature_banner, label, one_icon, run_command, settings_text as tr
@@ -20,6 +22,7 @@ SECTIONS = (
     ('Users', 'Usuarios', 'system-users', 'account profile password cuenta perfil contraseña'),
     ('Network', 'Wi-Fi', 'network-wireless', 'wireless wifi connection red inalámbrica internet'),
     ('Bluetooth', 'Bluetooth', 'bluetooth', 'pairing devices auriculares dispositivos'),
+    ('Linked devices', 'Dispositivos vinculados', 'devices', 'mobile phone iPhone Android AirPlay mirror enviar recibir archivos vinculación compartir altavoces notificaciones'),
     ('Internet', 'Red e Internet', 'network-wired', 'routing red vpn ethernet internet dns direcciones'),
     ('Display', 'Pantallas', 'video-display', 'display monitor resolución escala brillo brightness'),
     ('Personalization', 'Apariencia', 'preferences-desktop-theme', 'personalización personalization theme color tema'),
@@ -40,7 +43,7 @@ SECTIONS = (
     ('Accessibility', 'Accesibilidad', 'preferences-desktop-accessibility', 'motion transparency contrast accesibilidad'),
     ('Language', 'Idioma y región', 'preferences-desktop-locale', 'language locale idioma región'),
     ('Date and time', 'Fecha y hora', 'preferences-system-time', 'timezone ntp reloj time'),
-    ('Printers', 'Impresoras y escáneres', 'printer', 'print cups scanner impress'),
+    ('Printers', 'Impresoras y escáneres', 'printer', 'print cups ipp scan imprimir impresión escanear trabajos cola predeterminada papel'),
     ('Devices', 'Dispositivos', 'computer', 'hardware usb pci dispositivos'),
     ('Updates', 'Actualizaciones', 'system-software-update', 'upgrade actualización packages debian'),
     ('Recovery', 'Restablecimiento', 'system-reboot', 'recovery reset reinstall restablecer reinstalar recuperar'),
@@ -303,6 +306,7 @@ class SystemPages:
     def build(self, section, page):
         handlers = {
             'Home': self.home, 'Users': self.users, 'Bluetooth': self.bluetooth, 'Internet': self.internet,
+            'Linked devices': self.linked_devices,
             'Power': self.power, 'Applications': self.apps, 'Privacy': self.privacy, 'Security': self.security,
             'Gaming': self.gaming,
             'Pointer': self.pointer, 'Language': self.language, 'Date and time': self.date_time,
@@ -440,9 +444,13 @@ class SystemPages:
         self.button(layout, tr('Date and time settings…', 'Configurar fecha y hora…'), 'systemsettings', 'kcm_clock')
 
     def printers(self, layout):
-        system_output(self.card(layout, tr('CUPS printers', 'Impresoras CUPS')), 'CUPS', ('lpstat', '-t'))
-        self.button(layout, tr('Manage printers…', 'Gestionar impresoras…'), 'systemsettings', 'kcm_printer_manager')
+        self.card(layout, tr('Printers and print queue', 'Impresoras y cola de impresión')).addWidget(PrinterQueue())
+        if not shutil.which('system-config-printer'):
+            self.window.button(layout, tr('Install printing support…', 'Instalar soporte de impresión…'), install_printing)
         self.button(layout, tr('Open document scanner…', 'Abrir escáner de documentos…'), 'skanlite')
+
+    def linked_devices(self, layout):
+        layout.addWidget(LinkedDevicesPanel(lambda: self.window.select_section('Sound')))
 
     def devices(self, layout):
         system_output(self.card(layout, tr('Storage devices', 'Dispositivos de almacenamiento')), 'lsblk',

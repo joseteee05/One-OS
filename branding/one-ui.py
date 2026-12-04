@@ -12,7 +12,8 @@ from one_network import NetworkPanel
 from one_productivity import Calculator, Calendar, Clock, Help, Monitor, Notes, Tasks
 from one_settings_pages import SECTIONS, SystemPages, audio_devices, brightness_panel, pending_button, system_output
 from one_radios import RadioToggle
-from one_sounds import NOTIFICATION_TONES, SoundPlayer
+from one_print import can_print, print_file
+from one_sounds import NOTIFICATION_CHOICES, SoundPlayer
 from one_text import TextEditor
 from one_system import KeyboardPanel, installer_command, launch_installer
 from silver_glass import (GlassArtwork, ONE_BROWSER_DESKTOP, ToggleSwitch, appearance, appearance_mode, apply_palette,
@@ -473,7 +474,8 @@ class Files(Window):
   self.selection_menu().exec(button.mapToGlobal(C.QPoint(0, button.height())))
 
  def selection_menu(self):
-  available = self.selected_path() is not None and self.operation is None
+  selected = self.selected_path()
+  available = selected is not None and self.operation is None
   menu = W.QMenu()
   for title, action in (
    (settings_text('Copy', 'Copiar'), lambda: self.stage_selection(False)),
@@ -484,6 +486,8 @@ class Files(Window):
    item = menu.addAction(title)
    item.setEnabled(available)
    item.triggered.connect(action)
+  if available and can_print(selected):
+   menu.addAction(settings_text('Print…', 'Imprimir…'), lambda: print_file(self, selected))
   menu.addSeparator()
   paste = menu.addAction(settings_text('Paste here', 'Pegar aquí'))
   mime = app.clipboard().mimeData()
@@ -1223,7 +1227,7 @@ class Settings(Window):
  accents = ('#6879df', '#647e69', '#a66365', '#9d694a', '#9b853e', '#3c8586', '#5680a3', '#8767a5')
  groups = (
   ('All settings', 'Todos los ajustes', ()),
-  ('Connections', 'Conexiones', ('Network', 'Bluetooth', 'Internet')),
+  ('Connections', 'Conexiones', ('Network', 'Bluetooth', 'Linked devices', 'Internet')),
   ('Desktop and sound', 'Escritorio y sonido', ('Display', 'Personalization', 'Desktop', 'Wallpaper',
                                               'Sound', 'Notifications', 'Focus')),
   ('Device and input', 'Equipo y entrada', ('Users', 'Power', 'Storage', 'Keyboard', 'Pointer',
@@ -1241,6 +1245,9 @@ class Settings(Window):
   self.recovery_panel = None
   self.system_pages = SystemPages(self, application_mode, command_button)
   self.pages = {}
+  self.history = []
+  self.history_index = -1
+  self.replaying_history = False
   body = W.QHBoxLayout()
   body.setSpacing(13)
   self.outer.addLayout(body, 1)
@@ -1261,6 +1268,21 @@ class Settings(Window):
   profile_text.addWidget(label(build_label(), 'status'))
   profile_row.addLayout(profile_text, 1)
   rail.addWidget(profile)
+  navigation_row = W.QHBoxLayout()
+  self.back = W.QToolButton()
+  self.forward = W.QToolButton()
+  for button, caption, icon, key, step in (
+   (self.back, settings_text('Back', 'Atrás'), 'go-previous', 'Alt+Left', -1),
+   (self.forward, settings_text('Forward', 'Adelante'), 'go-next', 'Alt+Right', 1),
+  ):
+   button.setIcon(one_icon(icon))
+   button.setAccessibleName(caption)
+   button.setToolTip(caption)
+   button.setShortcut(G.QKeySequence(key))
+   button.clicked.connect(lambda _, step=step: self.navigate_history(step))
+   navigation_row.addWidget(button)
+  navigation_row.addStretch()
+  rail.addLayout(navigation_row)
   self.query = W.QLineEdit(placeholderText=settings_text('Search settings', 'Buscar en Ajustes'))
   self.query.setClearButtonEnabled(True)
   self.query.addAction(one_icon('search'), W.QLineEdit.ActionPosition.LeadingPosition)
@@ -1300,15 +1322,34 @@ class Settings(Window):
   return settings_text(name, spanish)
 
  def select_section(self, section):
-  self.query.clear()
-  if self.category.currentData() and section not in self.category.currentData():
-   self.category.setCurrentIndex(0)
-  self.navigation.setCurrentRow(self.sections.index(section))
+  with C.QSignalBlocker(self.query), C.QSignalBlocker(self.category):
+   self.query.clear()
+   if self.category.currentData() and section not in self.category.currentData():
+    self.category.setCurrentIndex(0)
+  with C.QSignalBlocker(self.navigation):
+   self.filter_sections('')
+   self.navigation.setCurrentRow(self.sections.index(section))
+  self.show_section(self.sections.index(section))
+
+ def navigate_history(self, step):
+  index = self.history_index + step
+  if 0 <= index < len(self.history):
+   self.history_index = index
+   self.replaying_history = True
+   try:
+    self.select_section(self.history[index])
+   finally:
+    self.replaying_history = False
 
  def show_section(self, index):
   if index < 0:
    return
   section = self.sections[index]
+  if not self.replaying_history and (self.history_index < 0 or self.history[self.history_index] != section):
+   self.history[self.history_index + 1:] = [section]
+   self.history_index = len(self.history) - 1
+  self.back.setEnabled(self.history_index > 0)
+  self.forward.setEnabled(self.history_index < len(self.history) - 1)
   if section not in self.pages:
    scroll, layout = self.page(section)
    native = {
@@ -1340,7 +1381,7 @@ class Settings(Window):
   self.empty.setVisible(first is None)
   self.stack.setVisible(first is not None)
   current = self.navigation.currentItem()
-  if first is not None and (term or current is None or current.isHidden()):
+  if first is not None and (current is None or current.isHidden()):
    self.navigation.setCurrentRow(first)
 
  def page(self, title):
@@ -1657,9 +1698,8 @@ class Settings(Window):
   row = W.QHBoxLayout()
   tone = W.QComboBox()
   tone.setAccessibleName(settings_text('Notification tone', 'Tono de notificación'))
-  for name, value in zip((settings_text('Crystal', 'Cristal'), settings_text('Orbit', 'Órbita'),
-                         settings_text('Soft', 'Suave')), NOTIFICATION_TONES):
-   tone.addItem(name, value)
+  for value, english, spanish in NOTIFICATION_CHOICES:
+   tone.addItem(settings_text(english, spanish), value)
   tone.setCurrentIndex(max(0, tone.findData(self.settings.value('notifications/tone', 'crystal'))))
   def save_tone():
    self.settings.setValue('notifications/tone', tone.currentData())
