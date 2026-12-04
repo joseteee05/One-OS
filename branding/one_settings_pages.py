@@ -12,7 +12,7 @@ from PyQt6 import QtCore as C, QtWidgets as W
 from one_radios import BluetoothPanel
 from one_touchpad import TouchpadPanel
 from one_daily_ui import default_apps, diagnostics, preferences_combo, store_sources
-from silver_glass import build_label, label, one_icon, run_command, settings_text as tr
+from silver_glass import build_label, feature_banner, label, one_icon, run_command, settings_text as tr
 
 
 SECTIONS = (
@@ -322,25 +322,38 @@ class SystemPages:
         return self.command_button(self.window, layout, title, command)
 
     def home(self, layout):
-        header = self.card(layout, tr('This device', 'Este equipo'))
-        self.text(header, build_label(), 'metric')
-        self.text(header, f'{platform.node()}  ·  {getpass.getuser()}  ·  {platform.machine()}')
+        layout.addWidget(feature_banner(build_label(), 'welcome',
+                                        f'{platform.node()}  ·  {getpass.getuser()}  ·  {platform.machine()}'))
         summary = W.QHBoxLayout()
+        summary.setSpacing(10)
         layout.addLayout(summary)
         disk = shutil.disk_usage(Path.home())
         storage = self.card(summary, tr('Home storage', 'Almacenamiento personal'))
         self.text(storage, C.QLocale().formattedDataSize(disk.free), 'metric')
-        self.text(storage, tr('Available', 'Disponible'))
+        capacity = C.QLocale().formattedDataSize(disk.total)
+        self.text(storage, tr(f'Available out of {capacity}', f'Disponibles de {capacity}'))
+        usage = W.QProgressBar()
+        usage.setAccessibleName(tr('Used storage', 'Almacenamiento utilizado'))
+        usage.setTextVisible(False)
+        usage.setFixedHeight(7)
+        usage.setValue(round(100 * disk.used / max(1, disk.total)))
+        storage.addWidget(usage)
         power = self.card(summary, tr('Power supply', 'Alimentación'))
+        icon = label()
+        icon.setPixmap(one_icon('power').pixmap(32, 32))
+        power.addWidget(icon)
         self.text(power, battery_status())
+        summary.setStretch(0, 1)
+        summary.setStretch(1, 1)
         links = self.card(layout, tr('Quick access', 'Accesos rápidos'))
         shortcuts = W.QGridLayout()
+        shortcuts.setSpacing(8)
         for index, (section, icon) in enumerate((('Network', 'network'), ('Pointer', 'pointer'),
                                                  ('Display', 'desktop'), ('Personalization', 'appearance'),
                                                  ('Bluetooth', 'bluetooth'), ('Updates', 'updates'))):
             action = W.QPushButton(one_icon(icon), self.window.section_title(section))
-            action.setIconSize(C.QSize(26, 26))
-            action.setMinimumHeight(45)
+            action.setObjectName('shortcutTile')
+            action.setIconSize(C.QSize(32, 32))
             action.clicked.connect(lambda _checked=False, key=section: self.window.select_section(key))
             shortcuts.addWidget(action, index // 2, index % 2)
         links.addLayout(shortcuts)

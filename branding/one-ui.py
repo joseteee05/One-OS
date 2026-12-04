@@ -12,11 +12,13 @@ from one_network import NetworkPanel
 from one_productivity import Calculator, Calendar, Clock, Help, Monitor, Notes, Tasks
 from one_settings_pages import SECTIONS, SystemPages, audio_devices, brightness_panel, pending_button, system_output
 from one_radios import RadioToggle
+from one_sounds import NOTIFICATION_TONES, SoundPlayer
 from one_text import TextEditor
 from one_system import KeyboardPanel, installer_command, launch_installer
-from silver_glass import (GlassArtwork, ONE_BROWSER_DESKTOP, appearance, appearance_mode, apply_palette,
-                          asset, build_label, dark_appearance, graphics_profile, icon_variant, label, one_browser_icon, one_icon, read_command,
-                          run_command, settings_text, tile_icon, wallpaper_path, watch_palette)
+from silver_glass import (GlassArtwork, ONE_BROWSER_DESKTOP, ToggleSwitch, appearance, appearance_mode, apply_palette,
+                          asset, build_label, dark_appearance, feature_banner, graphics_profile, icon_variant,
+                          label, one_browser_icon, one_icon, read_command,
+                          run_command, settings_text, tile_icon, wallpaper_path, watch_palette, watch_settings)
 P=pathlib.Path
 home=P.home()
 def run(*args):
@@ -94,10 +96,11 @@ class Files(Window):
   sidebar.setFixedWidth(150)
   places = W.QVBoxLayout(sidebar)
   places.setContentsMargins(8, 10, 8, 8)
-  places.addWidget(label('Places', 'widgetTitle'))
+  places.addWidget(label(settings_text('Places', 'Ubicaciones'), 'widgetTitle'))
   self.sidebar = W.QListWidget(objectName='places')
+  self.sidebar.setIconSize(C.QSize(24, 24))
   places.addWidget(self.sidebar, 1)
-  self.favorites = W.QListWidget()
+  self.favorites = W.QListWidget(objectName='places')
   self.favorites.setAccessibleName(settings_text('Favorite folders', 'Carpetas favoritas'))
   self.favorites.setMaximumHeight(108)
   self.favorites.setDragDropMode(W.QAbstractItemView.DragDropMode.InternalMove)
@@ -111,8 +114,11 @@ class Files(Window):
   body.addWidget(sidebar)
   content = W.QVBoxLayout()
   body.addLayout(content, 1)
-  toolbar = W.QHBoxLayout()
-  content.addLayout(toolbar)
+  navigation = W.QFrame(objectName='toolbarSurface')
+  toolbar = W.QHBoxLayout(navigation)
+  toolbar.setContentsMargins(8, 6, 8, 6)
+  toolbar.setSpacing(6)
+  content.addWidget(navigation)
   tabs_row = W.QHBoxLayout()
   self.tabs = W.QTabBar(objectName='fileTabs')
   self.tabs.setAccessibleName(settings_text('Folder tabs', 'Pestañas de carpetas'))
@@ -123,16 +129,19 @@ class Files(Window):
   tabs_row.addWidget(self.tabs, 1)
   add_tab = self.button(tabs_row, '+', self.new_tab)
   add_tab.setAccessibleName(settings_text('New tab', 'Nueva pestaña'))
+  add_tab.setToolTip(add_tab.accessibleName())
   content.addLayout(tabs_row)
   self.active_tab = -1
   self.tab_history = []
   self.back = self.button(toolbar, '‹', lambda: self.travel(-1))
-  self.back.setAccessibleName('Back')
+  self.back.setAccessibleName(settings_text('Back', 'Atrás'))
+  self.back.setToolTip(self.back.accessibleName())
   self.forward = self.button(toolbar, '›', lambda: self.travel(1))
-  self.forward.setAccessibleName('Forward')
+  self.forward.setAccessibleName(settings_text('Forward', 'Adelante'))
+  self.forward.setToolTip(self.forward.accessibleName())
   self.address = W.QLineEdit()
   toolbar.addWidget(self.address, 1)
-  self.address.setAccessibleName('Folder path')
+  self.address.setAccessibleName(settings_text('Folder path', 'Ruta de la carpeta'))
   self.address.returnPressed.connect(self.enter_path)
   paths = G.QFileSystemModel(self.address)
   paths.setFilter(C.QDir.Filter.AllDirs | C.QDir.Filter.NoDotAndDotDot)
@@ -142,30 +151,30 @@ class Files(Window):
   self.address.setCompleter(completer)
   for sequence, action in (('Ctrl+L', self.focus_address), ('Ctrl+T', self.new_tab), ('Ctrl+W', self.close_active_tab)):
    G.QShortcut(G.QKeySequence(sequence), self).activated.connect(action)
-  self.search = W.QLineEdit(placeholderText='Filter files')
+  self.search = W.QLineEdit(placeholderText=settings_text('Filter files', 'Filtrar archivos'))
   self.search.setMaximumWidth(145)
   self.search.setClearButtonEnabled(True)
   toolbar.addWidget(self.search)
   self.search.setToolTip(settings_text('Filter this folder. Enter searches subfolders.', 'Filtra aquí. Intro busca en subcarpetas.'))
   self.search.returnPressed.connect(self.find_recursive)
 
-  locations = [('Home', home, 'user-home')]
-  for name, folder, icon in (
-   ('Desktop', GLib.UserDirectory.DIRECTORY_DESKTOP, 'user-desktop'),
-   ('Documents', GLib.UserDirectory.DIRECTORY_DOCUMENTS, 'folder-documents'),
-   ('Downloads', GLib.UserDirectory.DIRECTORY_DOWNLOAD, 'folder-download'),
-   ('Pictures', GLib.UserDirectory.DIRECTORY_PICTURES, 'folder-pictures'),
-   ('Music', GLib.UserDirectory.DIRECTORY_MUSIC, 'folder-music'),
-   ('Videos', GLib.UserDirectory.DIRECTORY_VIDEOS, 'folder-videos'),
+  locations = [(settings_text('Home', 'Inicio'), home, 'user-home')]
+  for name, spanish, folder, icon in (
+   ('Desktop', 'Escritorio', GLib.UserDirectory.DIRECTORY_DESKTOP, 'folder-desktop'),
+   ('Documents', 'Documentos', GLib.UserDirectory.DIRECTORY_DOCUMENTS, 'folder-documents'),
+   ('Downloads', 'Descargas', GLib.UserDirectory.DIRECTORY_DOWNLOAD, 'folder-download'),
+   ('Pictures', 'Imágenes', GLib.UserDirectory.DIRECTORY_PICTURES, 'folder-pictures'),
+   ('Music', 'Música', GLib.UserDirectory.DIRECTORY_MUSIC, 'folder-music'),
+   ('Videos', 'Vídeos', GLib.UserDirectory.DIRECTORY_VIDEOS, 'folder-videos'),
   ):
    location = GLib.get_user_special_dir(folder)
    path = P(location) if location else home / name
    if path != home and path.is_dir():
-    locations.append((name, path, icon))
-  locations.extend([('Devices', P('/media'), 'drive-removable-media'),
-                    ('File System', P('/'), 'drive-harddisk')])
+    locations.append((settings_text(name, spanish), path, icon))
+  locations.extend([(settings_text('Devices', 'Dispositivos'), P('/media'), 'drive-removable-media-usb'),
+                    (settings_text('File System', 'Sistema de archivos'), P('/'), 'drive-harddisk')])
   for name, location, icon in locations:
-   item = W.QListWidgetItem(one_icon(icon), name, self.sidebar)
+   item = W.QListWidgetItem(G.QIcon.fromTheme(icon, one_icon(icon, 'folder')), name, self.sidebar)
    item.setData(C.Qt.ItemDataRole.UserRole, str(location))
   self.sidebar.itemClicked.connect(lambda item: self.go(P(item.data(C.Qt.ItemDataRole.UserRole))))
 
@@ -177,15 +186,19 @@ class Files(Window):
   favorite.setAccessibleName(settings_text('Save this folder as favorite', 'Guardar esta carpeta como favorita'))
   favorite.setToolTip(favorite.accessibleName())
   self.button(actions, settings_text('New folder', 'Nueva carpeta'), self.mkdir)
-  self.button(actions, 'Grid', lambda: self.switch_view(0))
-  self.button(actions, 'List', lambda: self.switch_view(1))
+  self.button(actions, settings_text('Grid', 'Cuadrícula'), lambda: self.switch_view(0))
+  self.button(actions, settings_text('List', 'Lista'), lambda: self.switch_view(1))
   more = self.button(actions, '⋯', lambda: self.show_file_actions(more))
   more.setAccessibleName(settings_text('File actions', 'Acciones de archivo'))
   more.setToolTip(more.accessibleName())
-  details = self.button(actions, 'Info', lambda: self.inspector.setVisible(not self.inspector.isVisible()))
-  details.setAccessibleName('Show or hide file information')
+  details = self.button(actions, settings_text('Info', 'Detalles'), lambda: self.inspector.setVisible(not self.inspector.isVisible()))
+  details.setAccessibleName(settings_text('Show or hide file information', 'Mostrar u ocultar los detalles del archivo'))
+  well = W.QFrame(objectName='contentWell')
+  well_layout = W.QVBoxLayout(well)
+  well_layout.setContentsMargins(3, 3, 3, 3)
   self.views = W.QStackedWidget()
-  content.addWidget(self.views, 1)
+  well_layout.addWidget(self.views)
+  content.addWidget(well, 1)
   self.model = G.QFileSystemModel(self)
   self.model.setRootPath(str(home))
   self.filter = DirectoryFilter(self.model)
@@ -228,8 +241,9 @@ class Files(Window):
   self.recent_panel = W.QFrame(objectName='card')
   recent_layout = W.QVBoxLayout(self.recent_panel)
   recent_layout.setContentsMargins(10, 7, 10, 7)
-  recent_layout.addWidget(label('Recent Files', 'widgetTitle'))
-  self.recent_empty = label('Files you open here will appear in this list.', 'sub')
+  recent_layout.addWidget(label(settings_text('Recent Files', 'Archivos recientes'), 'widgetTitle'))
+  self.recent_empty = label(settings_text('Files you open here will appear in this list.',
+                                         'Los archivos que abras aquí aparecerán en esta lista.'), 'sub')
   recent_layout.addWidget(self.recent_empty)
   self.recent_list = W.QListWidget()
   self.recent_list.setMaximumHeight(93)
@@ -743,34 +757,47 @@ def application_icon(entry):
 
 class Launcher(Window):
  def __init__(self):
-  super().__init__('One Launcher', (750, 385), glass=True, heading=False)
+  super().__init__('One Launcher', (790, 500), glass=True, heading=False)
   self.entries = applications()
   self.entry_search = [app_search_text(entry) for entry in self.entries]
   self.icons = {}
-  self.query = W.QLineEdit(placeholderText='Find an installed application')
-  navigation = W.QHBoxLayout()
-  navigation.addWidget(label('One OS Apps', 'widgetTitle'))
+  self.outer.addWidget(feature_banner(settings_text('Applications', 'Aplicaciones'), 'launcher'))
+  self.query = W.QLineEdit(placeholderText=settings_text('Find an installed application', 'Buscar una aplicación instalada'))
+  self.query.setClearButtonEnabled(True)
+  toolbar = W.QFrame(objectName='toolbarSurface')
+  navigation = W.QHBoxLayout(toolbar)
+  navigation.setContentsMargins(8, 6, 8, 6)
   self.categories = W.QComboBox()
-  self.groups = {
-   'All apps': (),
-   'Productivity': ('Office', 'Utility'),
-   'Creative': ('Graphics', 'Development'),
-   'Media': ('AudioVideo', 'Audio', 'Video'),
-   'System': ('System', 'Settings'),
-  }
-  self.categories.addItems(self.groups)
-  navigation.addWidget(self.categories)
+  self.categories.setAccessibleName(settings_text('Application category', 'Categoría de aplicaciones'))
+  for english, spanish, categories in (
+   ('All apps', 'Todas', ()),
+   ('Productivity', 'Productividad', ('Office', 'Utility')),
+   ('Creative', 'Creatividad', ('Graphics', 'Development')),
+   ('Media', 'Multimedia', ('AudioVideo', 'Audio', 'Video')),
+   ('System', 'Sistema', ('System', 'Settings')),
+  ):
+   self.categories.addItem(settings_text(english, spanish), categories)
   navigation.addWidget(self.query, 1)
-  self.outer.addLayout(navigation)
+  navigation.addWidget(self.categories)
+  self.outer.addWidget(toolbar)
+  library = W.QFrame(objectName='contentWell')
+  library_layout = W.QVBoxLayout(library)
+  library_layout.setContentsMargins(8, 5, 8, 8)
   self.grid = W.QListWidget(objectName='appGrid')
   self.grid.setViewMode(W.QListView.ViewMode.IconMode)
   self.grid.setResizeMode(W.QListView.ResizeMode.Adjust)
   self.grid.setMovement(W.QListView.Movement.Static)
-  self.grid.setGridSize(C.QSize(81, 76))
+  self.grid.setGridSize(C.QSize(96, 95))
   self.grid.setLayoutMode(W.QListView.LayoutMode.Batched)
-  self.grid.setIconSize(C.QSize(48, 48))
+  self.grid.setIconSize(C.QSize(52, 52))
   self.grid.setWordWrap(True)
-  self.outer.addWidget(self.grid, 1)
+  library_layout.addWidget(self.grid, 1)
+  self.empty = label(settings_text('No applications found', 'No se encontraron aplicaciones'), 'sub')
+  self.empty.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
+  library_layout.addWidget(self.empty, 1)
+  self.outer.addWidget(library, 1)
+  self.matches_count = label(role='status')
+  self.outer.addWidget(self.matches_count)
   self.query.textChanged.connect(self.filter)
   self.categories.currentTextChanged.connect(lambda _: self.filter(self.query.text()))
   self.query.returnPressed.connect(self.activate_current)
@@ -782,7 +809,7 @@ class Launcher(Window):
 
  def filter(self, text):
   self.grid.clear()
-  group = self.groups[self.categories.currentText()]
+  group = self.categories.currentData()
   term = search_text(text.strip())
   self.visible_entries = [
    entry for entry, keywords in zip(self.entries, self.entry_search)
@@ -800,6 +827,10 @@ class Launcher(Window):
      self.icons[identity] = tile_icon(icon, 48, dark_appearance(appearance()))
    item = W.QListWidgetItem(self.icons[identity], name, self.grid)
    item.setToolTip(name)
+  count = len(self.visible_entries)
+  self.grid.setVisible(count > 0)
+  self.empty.setVisible(count == 0)
+  self.matches_count.setText(settings_text(f'{count} applications', f'{count} aplicaciones'))
   if self.visible_entries:
    self.grid.setCurrentRow(0)
 
@@ -844,13 +875,15 @@ class Search(Window):
   self.query = W.QLineEdit(placeholderText=settings_text('Search applications, files or calculations',
                                                         'Buscar aplicaciones, archivos o cálculos'))
   self.query.setMinimumHeight(40)
+  self.query.setClearButtonEnabled(True)
+  self.outer.addWidget(feature_banner(settings_text('Search One OS', 'Buscar en One OS'), 'search'))
   self.outer.addWidget(self.query)
   body = W.QHBoxLayout()
   self.outer.addLayout(body, 1)
   sidebar = W.QFrame(objectName='sidebar')
   sidebar.setFixedWidth(178)
   filters = W.QVBoxLayout(sidebar)
-  filters.addWidget(label('One Search', 'widgetTitle'))
+  filters.addWidget(label(settings_text('Filters', 'Filtros'), 'widgetTitle'))
   self.filters = W.QListWidget(objectName='sections')
   self.groups = ('All Results', 'Apps', 'Files', 'Settings', 'Calculations', 'Conversions')
   self.filters.addItems([settings_text(name, spanish) for name, spanish in zip(self.groups,
@@ -859,7 +892,7 @@ class Search(Window):
   filters.addWidget(self.filters)
   body.addWidget(sidebar)
   content = W.QVBoxLayout()
-  self.result_heading = label('Search One OS', 'widgetTitle')
+  self.result_heading = label(settings_text('Results', 'Resultados'), 'widgetTitle')
   content.addWidget(self.result_heading)
   self.results = W.QListWidget()
   self.results.setIconSize(C.QSize(29, 29))
@@ -926,7 +959,7 @@ class Search(Window):
   if self.query.text().strip():
    self.result_heading.setText(f'{self.filters.item(selected).text()} · {len(self.actions)}')
   else:
-   self.result_heading.setText('Search One OS')
+   self.result_heading.setText(settings_text('Results', 'Resultados'))
 
  def search(self, query):
   self.revision += 1
@@ -1100,8 +1133,9 @@ def volume_slider(layout, *, microphone=False):
 class Controls(Window):
  def __init__(self):
   title = settings_text('Control Center', 'Centro de control')
-  super().__init__(title, (520, 555), glass=True, heading=False)
+  super().__init__(title, (690, 590), glass=True, heading=False)
   self.settings = appearance()
+  self.outer.addWidget(feature_banner(title, 'controls'))
   scroll = W.QScrollArea()
   scroll.setWidgetResizable(True)
   scroll.setFrameShape(W.QFrame.Shape.NoFrame)
@@ -1110,21 +1144,30 @@ class Controls(Window):
   scroll.setWidget(surface)
   contents = W.QVBoxLayout(surface)
   contents.setContentsMargins(0, 0, 6, 0)
-  connectivity = self.card(contents, settings_text('Connectivity', 'Conectividad'))
+  columns = W.QBoxLayout(W.QBoxLayout.Direction.LeftToRight)
+  self.columns = columns
+  columns.setSpacing(11)
+  contents.addLayout(columns)
+  connected = W.QVBoxLayout()
+  desktop = W.QVBoxLayout()
+  columns.addLayout(connected, 1)
+  columns.addLayout(desktop, 1)
+  connectivity = self.card(connected, settings_text('Connectivity', 'Conectividad'))
   connectivity.addWidget(RadioToggle('wifi'))
   connectivity.addWidget(RadioToggle('bluetooth'))
-  appearance_card = self.card(contents, settings_text('Appearance', 'Apariencia'))
-  self.toggle_row(appearance_card, settings_text('Dark mode', 'Modo oscuro'),
-                  dark_appearance(self.settings)).toggled.connect(self.set_dark)
-  lightweight = graphics_profile(self.settings) == 'essential'
-  self.toggle_row(appearance_card, settings_text('Lightweight mode', 'Modo ligero'),
-                  lightweight).toggled.connect(self.set_lightweight)
-  quiet = self.settings.value('notifications/quiet', False, type=bool)
-  self.toggle_row(appearance_card, settings_text('Do not disturb', 'No molestar'),
-                  quiet).toggled.connect(self.set_quiet)
-  sound = self.card(contents, settings_text('Output volume', 'Volumen de salida'))
+  appearance_card = self.card(desktop, settings_text('Appearance', 'Apariencia'))
+  self.dark_switch = self.toggle_row(appearance_card, settings_text('Dark mode', 'Modo oscuro'))
+  self.dark_switch.toggled.connect(self.set_dark)
+  self.lightweight_switch = self.toggle_row(appearance_card, settings_text('Lightweight mode', 'Modo ligero'))
+  self.lightweight_switch.toggled.connect(self.set_lightweight)
+  self.quiet_switch = self.toggle_row(appearance_card, settings_text('Do not disturb', 'No molestar'))
+  self.quiet_switch.toggled.connect(self.set_quiet)
+  watch_settings(self, self.settings, self.sync_switches)
+  sound = self.card(connected, settings_text('Output volume', 'Volumen de salida'))
   volume_slider(sound)
-  volume_slider(self.card(contents, settings_text('Microphone', 'Micrófono')), microphone=True)
+  volume_slider(self.card(desktop, settings_text('Microphone', 'Micrófono')), microphone=True)
+  connected.addStretch()
+  desktop.addStretch()
   brightness_panel(self.card(contents, settings_text('Internal display brightness', 'Brillo de la pantalla interna')))
   actions = W.QHBoxLayout()
   self.button(actions, settings_text('Display', 'Pantalla'), lambda: application_mode('settings', 'Display'))
@@ -1133,15 +1176,32 @@ class Controls(Window):
   contents.addLayout(actions)
   contents.addStretch()
 
- def toggle_row(self, parent, title, checked=False):
+ def resizeEvent(self, event):
+  super().resizeEvent(event)
+  minimum = sum(self.columns.itemAt(index).minimumSize().width() for index in range(self.columns.count()))
+  direction = (W.QBoxLayout.Direction.LeftToRight if self.width() >= minimum + 70
+               else W.QBoxLayout.Direction.TopToBottom)
+  self.columns.setDirection(direction)
+
+ def toggle_row(self, parent, title):
   row = W.QHBoxLayout()
-  row.addWidget(label(title, 'widgetTitle'), 1)
-  toggle = W.QCheckBox()
-  toggle.setAccessibleName(title)
-  toggle.setChecked(checked)
+  caption = label(title, 'widgetTitle')
+  caption.setWordWrap(True)
+  row.addWidget(caption, 1)
+  toggle = ToggleSwitch(title)
   row.addWidget(toggle)
   parent.addLayout(row)
   return toggle
+
+ def sync_switches(self):
+  self.settings.sync()
+  for switch, enabled in (
+   (self.dark_switch, dark_appearance(self.settings)),
+   (self.lightweight_switch, graphics_profile(self.settings) == 'essential'),
+   (self.quiet_switch, self.settings.value('notifications/quiet', False, type=bool)),
+  ):
+   with C.QSignalBlocker(switch):
+    switch.setChecked(enabled)
 
  def set_dark(self, checked):
   self.settings.setValue('appearance/mode', 'dark' if checked else 'light')
@@ -1161,6 +1221,16 @@ class Controls(Window):
 class Settings(Window):
  sections = tuple(item[0] for item in SECTIONS)
  accents = ('#6879df', '#647e69', '#a66365', '#9d694a', '#9b853e', '#3c8586', '#5680a3', '#8767a5')
+ groups = (
+  ('All settings', 'Todos los ajustes', ()),
+  ('Connections', 'Conexiones', ('Network', 'Bluetooth', 'Internet')),
+  ('Desktop and sound', 'Escritorio y sonido', ('Display', 'Personalization', 'Desktop', 'Wallpaper',
+                                              'Sound', 'Notifications', 'Focus')),
+  ('Device and input', 'Equipo y entrada', ('Users', 'Power', 'Storage', 'Keyboard', 'Pointer',
+                                           'Accessibility', 'Language', 'Date and time', 'Printers', 'Devices', 'About')),
+  ('Apps and maintenance', 'Apps y mantenimiento', ('Applications', 'Startup', 'Gaming', 'Privacy', 'Security',
+                                                    'Updates', 'Recovery', 'Backup')),
+ )
 
  def __init__(self, initial='Home'):
   super().__init__(settings_text('One Settings', 'Ajustes'), (1020, 675), glass=True, heading=False)
@@ -1193,7 +1263,13 @@ class Settings(Window):
   rail.addWidget(profile)
   self.query = W.QLineEdit(placeholderText=settings_text('Search settings', 'Buscar en Ajustes'))
   self.query.setClearButtonEnabled(True)
+  self.query.addAction(one_icon('search'), W.QLineEdit.ActionPosition.LeadingPosition)
   rail.addWidget(self.query)
+  self.category = W.QComboBox()
+  self.category.setAccessibleName(settings_text('Settings category', 'Categoría de ajustes'))
+  for english, spanish, sections in self.groups:
+   self.category.addItem(settings_text(english, spanish), sections)
+  rail.addWidget(self.category)
   self.navigation = W.QListWidget(objectName='sections')
   self.navigation.setIconSize(C.QSize(23, 23))
   self.navigation.setHorizontalScrollBarPolicy(C.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -1215,6 +1291,7 @@ class Settings(Window):
   self.navigation.currentRowChanged.connect(self.show_section)
   self.select_section(initial if initial in self.sections else 'Home')
   self.query.textChanged.connect(self.filter_sections)
+  self.category.currentIndexChanged.connect(lambda _: self.filter_sections(self.query.text()))
   self.resize(self.size().boundedTo(self.screen().availableGeometry().size()))
 
  @staticmethod
@@ -1224,6 +1301,8 @@ class Settings(Window):
 
  def select_section(self, section):
   self.query.clear()
+  if self.category.currentData() and section not in self.category.currentData():
+   self.category.setCurrentIndex(0)
   self.navigation.setCurrentRow(self.sections.index(section))
 
  def show_section(self, index):
@@ -1251,15 +1330,17 @@ class Settings(Window):
  def filter_sections(self, query):
   first = None
   term = search_text(query.strip())
+  group = self.category.currentData()
   for index, (name, spanish, _icon, keywords) in enumerate(SECTIONS):
    haystack = search_text(f'{name} {spanish} {keywords}')
-   matches = all(word in haystack for word in term.split())
+   matches = all(word in haystack for word in term.split()) if term else not group or name in group
    self.navigation.item(index).setHidden(not matches)
    if matches and first is None:
     first = index
   self.empty.setVisible(first is None)
   self.stack.setVisible(first is not None)
-  if first is not None and (term or self.navigation.currentRow() < 0):
+  current = self.navigation.currentItem()
+  if first is not None and (term or current is None or current.isHidden()):
    self.navigation.setCurrentRow(first)
 
  def page(self, title):
@@ -1269,14 +1350,16 @@ class Settings(Window):
   scroll.viewport().setAutoFillBackground(False)
   layout = W.QVBoxLayout(page)
   layout.setContentsMargins(5, 1, 5, 5)
-  header = W.QFrame(objectName='settingsHeader')
-  header_layout = W.QHBoxLayout(header)
-  header_layout.setContentsMargins(17, 13, 17, 13)
-  icon = W.QLabel()
-  icon.setPixmap(one_icon(SECTIONS[self.sections.index(title)][2]).pixmap(40, 40))
-  header_layout.addWidget(icon)
-  header_layout.addWidget(label(self.section_title(title), 'heading'), 1)
-  layout.addWidget(header)
+  layout.setSpacing(10)
+  if title != 'Home':
+   header = W.QFrame(objectName='settingsHeader')
+   header_layout = W.QHBoxLayout(header)
+   header_layout.setContentsMargins(17, 13, 17, 13)
+   icon = W.QLabel()
+   icon.setPixmap(one_icon(SECTIONS[self.sections.index(title)][2]).pixmap(45, 45))
+   header_layout.addWidget(icon)
+   header_layout.addWidget(label(self.section_title(title), 'heading'), 1)
+   layout.addWidget(header)
   scroll.setWidget(page)
   self.stack.addWidget(scroll)
   return scroll, layout
@@ -1344,6 +1427,12 @@ class Settings(Window):
   icon_choices.currentIndexChanged.connect(lambda: self.save('icons', icon_choices.currentData()))
   forms.addRow(settings_text('Icon style', 'Estilo de iconos'), icon_choices)
   modes.addLayout(forms)
+  for directory in G.QIcon.themeSearchPaths():
+   manifest = P(directory) / 'OneIconsStandard/vivid-icons.txt'
+   if manifest.is_file():
+    self.button(modes, settings_text('Browse Vivid icons', 'Ver catálogo de iconos Vivid'),
+                lambda manifest=manifest: self.show_vivid_icons(manifest))
+    break
 
   destinations = self.card(main, settings_text('Personalize your workspace', 'Personaliza tu espacio de trabajo'))
   self.button(destinations, self.section_title('Wallpaper'), lambda: self.select_section('Wallpaper'))
@@ -1377,6 +1466,39 @@ class Settings(Window):
   info.setWordWrap(True)
   quick.addWidget(info)
   side.addStretch()
+
+ def show_vivid_icons(self, manifest):
+  catalog = W.QDialog(self)
+  title = settings_text('Vivid icons', 'Iconos Vivid')
+  catalog.setWindowTitle(title)
+  catalog.resize(820, 600)
+  layout = W.QVBoxLayout(catalog)
+  names = manifest.read_text(encoding='utf-8').splitlines()
+  layout.addWidget(feature_banner(title, 'appearance', settings_text(f'{len(names)} designs', f'{len(names)} diseños')))
+  query = W.QLineEdit(placeholderText=settings_text('Filter by icon name', 'Filtrar por nombre de icono'))
+  query.setClearButtonEnabled(True)
+  layout.addWidget(query)
+  gallery = W.QListWidget(objectName='appGrid')
+  gallery.setViewMode(W.QListView.ViewMode.IconMode)
+  gallery.setResizeMode(W.QListView.ResizeMode.Adjust)
+  gallery.setMovement(W.QListView.Movement.Static)
+  gallery.setIconSize(C.QSize(55, 55))
+  gallery.setGridSize(C.QSize(104, 100))
+  gallery.setLayoutMode(W.QListView.LayoutMode.Batched)
+  gallery.setWordWrap(True)
+  for name in names:
+   icon = manifest.parent / 'scalable/vivid' / f'oneos-vivid-{name}.svg'
+   title = name.replace('-', ' ').title()
+   item = W.QListWidgetItem(G.QIcon(str(icon)), title, gallery)
+   item.setToolTip(name)
+  layout.addWidget(gallery, 1)
+  def filter_icons(value):
+   term = search_text(value.strip())
+   for index in range(gallery.count()):
+    item = gallery.item(index)
+    item.setHidden(term not in search_text(item.text()))
+  query.textChanged.connect(filter_icons)
+  catalog.exec()
 
  def build_startup(self, page):
   panel = self.card(page, settings_text('Apps to start after sign-in', 'Aplicaciones al iniciar sesión'))
@@ -1529,11 +1651,29 @@ class Settings(Window):
               'notifications/app_updates', True)
   preferences.addWidget(label(settings_text('The notification center keeps the current session’s history.',
                                             'El centro conserva el historial de la sesión actual.'), 'sub'))
+  sounds = self.card(page, settings_text('Notification sound', 'Sonido de notificaciones'))
+  self.option(sounds, settings_text('Play a sound for notifications', 'Reproducir sonido con las notificaciones'),
+              'notifications/sounds', True)
+  row = W.QHBoxLayout()
+  tone = W.QComboBox()
+  tone.setAccessibleName(settings_text('Notification tone', 'Tono de notificación'))
+  for name, value in zip((settings_text('Crystal', 'Cristal'), settings_text('Orbit', 'Órbita'),
+                         settings_text('Soft', 'Suave')), NOTIFICATION_TONES):
+   tone.addItem(name, value)
+  tone.setCurrentIndex(max(0, tone.findData(self.settings.value('notifications/tone', 'crystal'))))
+  def save_tone():
+   self.settings.setValue('notifications/tone', tone.currentData())
+   self.settings.sync()
+  tone.currentIndexChanged.connect(save_tone)
+  row.addWidget(tone, 1)
+  player = SoundPlayer(self)
+  self.button(row, settings_text('Test sound', 'Probar sonido'), lambda: player.play(tone.currentData()))
+  sounds.addLayout(row)
   self.button(page, self.section_title('Focus'), lambda: self.select_section('Focus'))
 
  def build_focus(self, page):
   panel = self.card(page, settings_text('Do not disturb', 'No molestar'))
-  self.option(panel, settings_text('Mute notification banners', 'Silenciar avisos emergentes'),
+  self.option(panel, settings_text('Silence notification sounds and banners', 'Silenciar sonidos y avisos emergentes'),
               'notifications/quiet', False)
 
  def option(self, layout, title, key, fallback):
@@ -1622,17 +1762,20 @@ class Welcome(Window):
   super().__init__(settings_text('Welcome to One OS', 'Bienvenida a One OS'), (750, 450), glass=True, heading=False)
   self.first_run = first_run
   live = bool(installer_command())
-  panel = W.QFrame(objectName='card')
+  panel = W.QFrame(objectName='contentWell')
   content = W.QVBoxLayout(panel)
-  content.setContentsMargins(19, 16, 19, 16)
-  hero = W.QHBoxLayout()
+  content.setContentsMargins(10, 10, 10, 10)
+  content.setSpacing(10)
+  scene = W.QFrame(objectName='featureSurface')
+  hero = W.QHBoxLayout(scene)
+  hero.setContentsMargins(20, 15, 20, 15)
   message = W.QVBoxLayout()
   message.addStretch()
-  message.addWidget(label('One OS', 'heroTitle'))
-  message.addWidget(label(build_label(), 'sub'))
+  message.addWidget(label('One OS', 'featureTitle'))
+  message.addWidget(label(build_label(), 'featureDetail'))
   if live:
    introduction = label(settings_text('Try the system from the Live session or install it on a drive.',
-                                      'Prueba el sistema en modo Live o instálalo en un disco.'), 'sub')
+                                      'Prueba el sistema en modo Live o instálalo en un disco.'), 'featureDetail')
    introduction.setWordWrap(True)
    message.addWidget(introduction)
    install = self.button(message, settings_text('Install One OS', 'Instalar One OS'), lambda: launch_installer(self))
@@ -1644,7 +1787,7 @@ class Welcome(Window):
   hero.addLayout(message, 1)
 
   hero.addWidget(GlassArtwork(asset('oneos-icon.svg')), 1)
-  content.addLayout(hero, 1)
+  content.addWidget(scene, 1)
   shortcuts = W.QHBoxLayout()
   for name, icon_name, target in (
    ('Wi-Fi', 'network-wireless', ('settings', 'Network')),
@@ -1653,10 +1796,10 @@ class Welcome(Window):
    (settings_text('Language', 'Idioma'), 'language', ('settings', 'Language')),
    (settings_text('Files', 'Archivos'), 'system-file-manager', ('files',)),
   ):
-   button = W.QToolButton(text=name)
+   button = W.QToolButton(text=name, objectName='welcomeShortcut')
    button.setToolButtonStyle(C.Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
    button.setIcon(one_icon(icon_name))
-   button.setIconSize(C.QSize(27, 27))
+   button.setIconSize(C.QSize(33, 33))
    button.setMinimumHeight(75)
    button.setSizePolicy(W.QSizePolicy.Policy.Expanding, W.QSizePolicy.Policy.Fixed)
    button.clicked.connect(lambda checked=False, target=target: application_mode(*target))
@@ -1717,7 +1860,7 @@ if __name__ == '__main__':
             'monitor': lambda: ProductivityWindow('One Monitor', Monitor(), (730, 560)),
             'calendar': lambda: ProductivityWindow('One Calendar', Calendar(), (620, 510)),
             'tasks': lambda: ProductivityWindow('One Tasks', Tasks(), (600, 500)),
-            'clock': lambda: ProductivityWindow('One Clock', Clock(), (465, 484)),
+            'clock': lambda: ProductivityWindow('One Clock', Clock(), (540, 550)),
             'help': lambda: ProductivityWindow('One Help', Help(), (790, 605)),
             'text': lambda: ProductivityWindow('One Text', TextEditor(), (760, 550))}
  app.setDesktopFileName('one-ui-' + mode)

@@ -2,6 +2,7 @@
 from gi.repository import Gio, GLib
 from PyQt6 import QtCore, QtWidgets
 
+from one_sounds import NOTIFICATION_TONES, SoundPlayer
 from silver_glass import appearance, label, settings_text
 
 INTERFACE = 'org.freedesktop.Notifications'
@@ -37,6 +38,8 @@ class Notifications(QtCore.QObject):
         self.bus = None
         self.settings = appearance()
         self.banner = None
+        self.sound = SoundPlayer(self)
+        self.last_sound = QtCore.QElapsedTimer()
         if app.platformName() != 'xcb':
             return
         self.timer = QtCore.QTimer(self)
@@ -65,11 +68,11 @@ class Notifications(QtCore.QObject):
 
     def dispatch(self, bus, sender, path, interface, method, parameters, invocation):
         if method == 'GetCapabilities':
-            invocation.return_value(GLib.Variant('(as)', (['body'],)))
+            invocation.return_value(GLib.Variant('(as)', (['body', 'sound'],)))
         elif method == 'GetServerInformation':
             invocation.return_value(GLib.Variant('(ssss)', ('One Shell', 'iOne', '1.0', '1.2')))
         elif method == 'Notify':
-            name, replace, _, title, body, _, _, _ = parameters.unpack()
+            name, replace, _, title, body, _, hints, _ = parameters.unpack()
             if replace in self.messages:
                 identifier = replace
                 self.messages.pop(identifier)
@@ -80,11 +83,7 @@ class Notifications(QtCore.QObject):
             if len(self.messages) > 40:
                 self.close_message(next(iter(self.messages)), 1)
             invocation.return_value(GLib.Variant('(u)', (identifier,)))
-            self.refresh()
-            self.settings.sync()
-            if (self.settings.value('notifications/banners', True, type=bool)
-                    and not self.settings.value('notifications/quiet', False, type=bool)):
-                self.show_banner(identifier, self.messages[identifier])
+            self.present(identifier, hints.get('suppress-sound', False))
         elif method == 'CloseNotification':
             identifier, = parameters.unpack()
             self.close_message(identifier, 3)
@@ -99,10 +98,20 @@ class Notifications(QtCore.QObject):
             self.actions[identifier] = action
         if len(self.messages) > 40:
             self.close_message(next(iter(self.messages)), 1)
+        self.present(identifier)
+
+    def present(self, identifier, suppress_sound=False):
         self.refresh()
         self.settings.sync()
-        if self.settings.value('notifications/banners', True, type=bool) and not self.settings.value('notifications/quiet', False, type=bool):
+        if self.settings.value('notifications/quiet', False, type=bool):
+            return
+        if self.settings.value('notifications/banners', True, type=bool):
             self.show_banner(identifier, self.messages[identifier])
+        can_play = not self.last_sound.isValid() or self.last_sound.hasExpired(450)
+        if can_play and not suppress_sound and self.settings.value('notifications/sounds', True, type=bool):
+            tone = self.settings.value('notifications/tone', 'crystal', type=str)
+            self.sound.play(tone if tone in NOTIFICATION_TONES else 'crystal')
+            self.last_sound.start()
 
     def invoke(self, identifier):
         action = self.actions.get(identifier)

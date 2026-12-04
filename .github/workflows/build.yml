@@ -15,6 +15,10 @@ on:
         description: MediaFire file link for the verified One Browser package
         type: string
         default: ''
+      icon_url:
+        description: MediaFire file link for the verified Vivid 200 icon pack
+        type: string
+        default: ''
       iso_recipient:
         description: Public age recipient key for the encrypted One Browser ISO
         type: string
@@ -82,8 +86,20 @@ jobs:
       - name: Install desktop and VM test tools
         run: sudo apt-get install -y --no-install-recommends python3-pyqt6 python3-gi python3-pyqt6.qtsvg openbox wmctrl x11-utils x11-xserver-utils x11-xkb-utils xdotool xvfb xauth dbus-x11 libglib2.0-bin breeze-icon-theme shared-mime-info picom feh mesa-utils qemu-system-x86 qemu-utils ovmf tesseract-ocr python3-pil packagekit-tools fonts-inter plasma-discover plasma-discover-backend-flatpak
 
+      - name: Prepare the verified Vivid icon pack
+        if: inputs.icon_url
+        id: vivid
+        run: |
+          test -n "${ONEOS_BROWSER_DEB:-}"
+          icon_art="$RUNNER_TEMP/oneos-vivid-art"
+          /usr/bin/python3 scripts/prepare-vivid-icons.py --event "$GITHUB_EVENT_PATH" "$icon_art"
+          printf 'ONEOS_ICON_ART=%s\n' "$icon_art" >> "$GITHUB_ENV"
+
       - name: Exercise Launcher, Search and Files
         run: xvfb-run -a /usr/bin/python3 tests/launcher-search.py
+
+      - name: Verify alarm scheduling and notification audio
+        run: /usr/bin/python3 tests/alarms.py
 
       - name: Exercise One Shell with procfs absent
         run: /usr/bin/python3 tests/shell-without-proc.py
@@ -98,19 +114,20 @@ jobs:
         run: /usr/bin/python3 scripts/render-one-icons.py icon-gallery
 
       - name: Upload real desktop preflight
-        if: always()
+        if: ${{ always() && !inputs.icon_url }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-desktop-preflight
           path: preflight/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.icon_url }}
         with:
           name: OneOS-B08-One-Icons
           path: icon-gallery/
 
       - name: Build One OS ISO
-        run: sudo env ONEOS_JOBS=4 ONEOS_BROWSER_DEB="${ONEOS_BROWSER_DEB:-}" bash build.sh
+        run: sudo env ONEOS_JOBS=4 ONEOS_BROWSER_DEB="${ONEOS_BROWSER_DEB:-}" ONEOS_ICON_ART="${ONEOS_ICON_ART:-}" bash build.sh
 
       - name: Verify generated ISO hash
         run: cd dist && sha256sum --check SHA256SUMS.txt
@@ -146,7 +163,7 @@ jobs:
           sudo bash tests/boot-smoke.sh "dist/${{ steps.release.outputs.artifact }}.iso" "${options[@]}"
 
       - name: Upload boot diagnostics
-        if: always()
+        if: ${{ always() && !inputs.icon_url }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-boot-diagnostics
@@ -250,12 +267,38 @@ jobs:
           sudo /usr/bin/python3 tests/install-in-qemu.py "dist/$ONEOS_ARTIFACT.iso" "${options[@]}"
 
       - name: Upload firmware and installation evidence
-        if: always()
+        if: ${{ always() && !inputs.icon_url }}
         uses: actions/upload-artifact@v4
         with:
           name: OneOS-firmware-and-installation
           path: evidence/
           if-no-files-found: ignore
+
+      - name: Encrypt the Vivid desktop and firmware captures
+        if: ${{ always() && steps.vivid.outcome == 'success' }}
+        id: private_evidence
+        env:
+          ISO_RECIPIENT: ${{ inputs.iso_recipient }}
+        run: |
+          paths=()
+          for path in evidence dist/boot-smoke-result.txt dist/live-desktop.ppm \
+            preflight/reference/views/settings-01-home.png preflight/reference/one-store.png \
+            preflight/dark-gallery/views/control-center.png icon-gallery/OneIcons-Standard-vivid.png; do
+            if [[ -e "$path" ]]; then paths+=("$path"); fi
+          done
+          if ((${#paths[@]})); then
+            tar -czf - "${paths[@]}" | age --encrypt --recipient "$ISO_RECIPIENT" --output "$RUNNER_TEMP/oneos-evidence.tar.gz.age"
+          fi
+
+      - name: Upload encrypted desktop and firmware captures
+        if: ${{ always() && steps.private_evidence.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-evidence-cifrada
+          path: ${{ runner.temp }}/oneos-evidence.tar.gz.age
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 30
 
   upgrade:
     if: >-
@@ -286,9 +329,9 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run/jobs" |
               jq --exit-status 'any(.jobs[]; .name == "build" and .conclusion == "success")'
             BUILD_ARTIFACT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run/artifacts" |
-              jq --raw-output --exit-status '.artifacts[] | select(.expired == false and (.name | test("^OneOS-[0-9.]+-B08-x86_64$"))) | .name')
+              jq --raw-output --exit-status '.artifacts[] | select(.expired == false and (.name | test("^OneOS-[0-9.]+-B08(-R[0-9]+)?-x86_64$"))) | .name')
           fi
-          [[ "$BUILD_ARTIFACT" =~ ^OneOS-[0-9.]+-B08-x86_64$ ]]
+          [[ "$BUILD_ARTIFACT" =~ ^OneOS-[0-9.]+-B08(-R[0-9]+)?-x86_64$ ]]
           printf 'id=%s\nartifact=%s\n' "$source_run" "$BUILD_ARTIFACT" >> "$GITHUB_OUTPUT"
       - name: Install migration test tools
         run: |

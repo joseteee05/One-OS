@@ -14,7 +14,7 @@ from one_icons import MIME, VARIANTS, install_themes
 
 def gallery(theme, category, destination):
     icons = sorted(theme.glob(f'scalable/{category}/*.svg'))
-    columns = 8
+    columns = 10 if category == 'vivid' else 8
     bounds = 124
     image = QImage(columns * bounds, ((len(icons) + columns - 1) // columns) * 107 + 53,
                    QImage.Format.Format_ARGB32_Premultiplied)
@@ -71,7 +71,9 @@ def main():
         for svg in theme.glob('scalable/*/*.svg'):
             if not QSvgRenderer(str(svg)).isValid():
                 raise ValueError(f'Qt SVG cannot read {svg}')
-        for category in ('apps', 'places', 'mimetypes', 'devices', 'status'):
+        for category in ('apps', 'places', 'mimetypes', 'devices', 'status', 'vivid'):
+            if not (theme / 'scalable' / category).is_dir():
+                continue
             gallery(theme, category, args.destination / f'OneIcons-{variant}-{category}.png')
         if args.png:
             render_sizes(theme, args.destination / 'png' / variant, args.png)

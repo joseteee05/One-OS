@@ -2,6 +2,8 @@
 """Build the One Icons sources and installable FreeDesktop themes."""
 import argparse
 import base64
+from functools import lru_cache
+import os
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -160,6 +162,22 @@ DEVICE_ART = {
     'camera-photo': 'camera', 'input-keyboard': 'keyboard', 'input-mouse': 'pointer',
     'input-gaming': 'gaming', 'network-wired': 'ethernet', 'printer': 'printers',
 }
+VIVID_ALIASES = {
+    'accessibility': 'motor-accessibility', 'archive': 'archive-manager', 'browser': 'compass',
+    'connect': 'link', 'customization': 'appearance', 'desktop': 'display', 'developer': 'build-tools',
+    'devices': 'hardware-info', 'intelligence': 'assistant', 'printers': 'printer', 'workspace': 'virtual-desktops',
+    'drive-removable-media-usb': 'usb-hub', 'audio-headphones': 'audio-accessibility',
+    'input-mouse': 'mouse', 'video-display': 'display',
+}
+FILE_ART_GROUPS = {
+    'file-pdf': ('PDF',), 'file-text': ('TXT',), 'file-document': ('DOC', 'DOCX', 'ODT'),
+    'file-spreadsheet': ('XLS', 'XLSX'), 'file-presentation': ('PPT', 'PPTX'),
+    'file-code': ('HTML', 'CSS', 'JS', 'PHP', 'PY', 'C', 'C++'), 'file-config': ('JSON', 'XML'),
+    'file-archive': ('ZIP', 'RAR', '7Z', 'TAR', 'DEB'), 'file-audio': ('MP3', 'WAV', 'FLAC'),
+    'file-video': ('MP4', 'MKV', 'MOV'), 'file-image': ('PNG', 'JPEG', 'GIF'),
+    'file-vector': ('SVG',), 'file-disk-image': ('ISO', 'DMG'), 'file-system': ('APP', 'EXE', 'MSI'),
+}
+FILE_ART = {extension: art for art, extensions in FILE_ART_GROUPS.items() for extension in extensions}
 
 SYMBOLIC = {
     'network-wireless': 'wifi', 'bluetooth': 'bluetooth', 'network-wired': 'plug', 'battery': 'battery',
@@ -213,20 +231,32 @@ def material(body, color, variant):
 '''
 
 
-def app_art(glyph, color, variant, name=''):
-    if variant in ('Standard', 'Dark') and name:
-        if name == 'welcome':
-            return (APP_ART.parent / 'oneos-icon.svg').read_text(encoding='utf-8')
-        painted = APP_ART / f'{name}.png'
-        if painted.is_file():
-            data = base64.b64encode(painted.read_bytes()).decode('ascii')
-            return ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
-                    'width="256" height="256" viewBox="0 0 256 256">'
-                    f'<image width="256" height="256" xlink:href="data:image/png;base64,{data}"/></svg>\n')
-    return material(GLYPHS[glyph], color, variant)
+@lru_cache(maxsize=256)
+def png_art(artwork):
+    data = base64.b64encode(artwork.read_bytes()).decode('ascii')
+    return ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+            'width="256" height="256" viewBox="0 0 256 256">'
+            f'<image width="256" height="256" xlink:href="data:image/png;base64,{data}"/></svg>\n')
 
 
-def folder_art(glyph, color, variant):
+def painted_art(name, variant, originals=None):
+    if not name or variant not in ('Standard', 'Dark'):
+        return None
+    if name == 'welcome':
+        return (APP_ART.parent / 'oneos-icon.svg').read_text(encoding='utf-8')
+    source = (originals or {}).get(name)
+    artwork = source or APP_ART / f'{name}.png'
+    return png_art(artwork) if artwork.is_file() else None
+
+
+def app_art(glyph, color, variant, name='', originals=None):
+    return painted_art(name, variant, originals) or material(GLYPHS[glyph], color, variant)
+
+
+def folder_art(glyph, color, variant, name='', originals=None):
+    painted = painted_art(name, variant, originals)
+    if painted:
+        return painted
     light, shade, ink = colors(color, variant)
     badge = f'<g transform="translate(39 46) scale(.41)" fill="none" stroke="{ink}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">{GLYPHS[glyph]}</g>' if glyph else ''
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
@@ -261,9 +291,17 @@ def symbolic_art(glyph):
 
 
 def install_themes(output):
-    contexts = {'apps': 'Applications', 'places': 'Places', 'mimetypes': 'MimeTypes',
-                'devices': 'Devices', 'status': 'Status'}
+    pack = os.environ.get('ONEOS_ICON_ART')
+    artwork = {image.stem: image for image in sorted(Path(pack).glob('*.png'))} if pack else {}
+    originals = {**artwork, **{alias: artwork[name] for alias, name in VIVID_ALIASES.items() if name in artwork}}
+    devices = {name: originals.get(name) or originals.get(art) for name, art in DEVICE_ART.items()}
+    devices = {**originals, **{name: image for name, image in devices.items() if image}}
     for variant in VARIANTS:
+        contexts = {'apps': 'Applications', 'places': 'Places', 'mimetypes': 'MimeTypes',
+                    'devices': 'Devices', 'status': 'Status'}
+        has_vivid = bool(artwork) and variant in ('Standard', 'Dark')
+        if has_vivid:
+            contexts['vivid'] = 'Applications'
         theme = output / f'OneIcons{variant}'
         index = ['[Icon Theme]', f'Name=One Icons {variant}', 'Inherits=breeze,hicolor',
                  'Directories=' + ','.join(f'scalable/{name}' for name in contexts)]
@@ -274,13 +312,19 @@ def install_themes(output):
                       'MaxSize=1024', f'Context={context}']
         (theme / 'index.theme').write_text('\n'.join(index) + '\n', encoding='utf-8')
         collections = {
-            'apps': ((f'oneos-{name}', app_art(glyph, color, variant, name)) for name, (glyph, color) in APPS.items()),
-            'places': ((name, folder_art(glyph, color, variant)) for name, (glyph, color) in PLACES.items()),
-            'mimetypes': ((name, document_art(extension, variant)) for name, extension in MIME.items()),
-            'devices': ((name, app_art(glyph, 'steel', variant, DEVICE_ART.get(name))) for name, glyph in DEVICES.items()),
+            'apps': ((f'oneos-{name}', app_art(glyph, color, variant, name, originals))
+                     for name, (glyph, color) in APPS.items()),
+            'places': ((name, folder_art(glyph, color, variant, name, originals)) for name, (glyph, color) in PLACES.items()),
+            'mimetypes': ((name, painted_art(FILE_ART[extension], variant, originals) or document_art(extension, variant))
+                          for name, extension in MIME.items()),
+            'devices': ((name, painted_art(name, variant, devices) or app_art(glyph, 'steel', variant, DEVICE_ART.get(name, name)))
+                        for name, glyph in DEVICES.items()),
             'status': ((f'{name}-symbolic', symbolic_art('next' if name == 'go-next' else glyph))
                        for name, glyph in SYMBOLIC.items()),
         }
+        if has_vivid:
+            (theme / 'vivid-icons.txt').write_text(''.join(f'{name}\n' for name in artwork), encoding='utf-8')
+            collections['vivid'] = ((f'oneos-vivid-{name}', png_art(path)) for name, path in artwork.items())
         for directory, entries in collections.items():
             for name, svg in entries:
                 (theme / 'scalable' / directory / f'{name}.svg').write_text(svg, encoding='utf-8')

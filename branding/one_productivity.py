@@ -5,16 +5,18 @@ import shutil
 
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 
-from silver_glass import appearance, label, run_command, settings_text as tr
+from one_alarms import AlarmPanel
+from one_sounds import SoundPlayer
+from silver_glass import appearance, feature_banner, label, run_command, settings_text as tr
 
 
 def feature(layout, title, description=None):
     panel = W.QFrame(objectName='featureSurface')
     row = W.QVBoxLayout(panel)
     row.setContentsMargins(17, 12, 17, 13)
-    row.addWidget(label(title, 'heading'))
+    row.addWidget(label(title, 'featureTitle'))
     if description:
-        row.addWidget(label(description, 'sub'))
+        row.addWidget(label(description, 'featureDetail'))
     layout.addWidget(panel)
     return row
 
@@ -33,7 +35,7 @@ class Notes(W.QWidget):
         self.body = W.QVBoxLayout(self)
         self.body.setContentsMargins(0, 0, 0, 0)
         self.header = feature(self.body, 'One Notes')
-        self.location = label(role='sub')
+        self.location = label(role='featureDetail')
         self.header.addWidget(self.location)
         toolbar = W.QHBoxLayout()
         toolbar_button(toolbar, tr('New', 'Nueva'), self.new)
@@ -126,7 +128,7 @@ class Calculator(W.QWidget):
         self.calculate = calculate
         body = W.QVBoxLayout(self)
         body.setContentsMargins(0, 0, 0, 0)
-        feature(body, 'One Calculator')
+        body.addWidget(feature_banner('One Calculator', 'calculator'))
         self.expression = W.QLineEdit(placeholderText='(24 + 18) / 6')
         self.expression.setAccessibleName(tr('Expression', 'Expresión'))
         self.expression.returnPressed.connect(self.evaluate)
@@ -167,7 +169,7 @@ class Calendar(W.QWidget):
         self.settings = appearance()
         body = W.QVBoxLayout(self)
         body.setContentsMargins(0, 0, 0, 0)
-        feature(body, 'One Calendar')
+        body.addWidget(feature_banner('One Calendar', 'calendar'))
         self.calendar = W.QCalendarWidget()
         self.calendar.setGridVisible(True)
         body.addWidget(self.calendar, 2)
@@ -226,7 +228,7 @@ class Monitor(W.QWidget):
         self.query = None
         body = W.QVBoxLayout(self)
         body.setContentsMargins(0, 0, 0, 0)
-        feature(body, 'One Monitor', tr('Live resources and processes', 'Recursos y procesos en directo'))
+        body.addWidget(feature_banner('One Monitor', 'monitor', tr('Live resources and processes', 'Recursos y procesos en directo')))
         meters = W.QGridLayout()
         self.cpu = self.meter(meters, 'CPU', 0)
         self.memory = self.meter(meters, tr('Memory', 'Memoria'), 1)
@@ -304,7 +306,7 @@ class Tasks(W.QWidget):
                         and isinstance(item.get('done'), bool)] if isinstance(saved, list) else []
         rows = W.QVBoxLayout(self)
         rows.setContentsMargins(0, 0, 0, 0)
-        feature(rows, 'One Tasks')
+        rows.addWidget(feature_banner('One Tasks', 'tasks'))
         actions = W.QHBoxLayout()
         self.entry = W.QLineEdit(placeholderText=tr('New task', 'Nueva tarea'), maxLength=200)
         self.entry.returnPressed.connect(self.add)
@@ -370,11 +372,13 @@ class Tasks(W.QWidget):
 class Clock(W.QWidget):
     def __init__(self):
         super().__init__()
+        self.sound = SoundPlayer(self)
         body = W.QVBoxLayout(self)
         body.setContentsMargins(0, 0, 0, 0)
-        feature(body, 'One Clock')
+        body.addWidget(feature_banner(tr('Clock', 'Reloj'), 'clock'))
         tabs = W.QTabWidget()
         body.addWidget(tabs, 1)
+        tabs.addTab(AlarmPanel(), tr('Alarms', 'Alarmas'))
 
         world = W.QWidget()
         locations = W.QVBoxLayout(world)
@@ -480,7 +484,7 @@ class Clock(W.QWidget):
             if remaining <= 0:
                 self.countdown.invalidate()
                 self.countdown_status.setText(tr('Timer finished', 'Temporizador terminado'))
-                W.QApplication.beep()
+                self.sound.play('timer')
         self.countdown_display.setText(self.formatted(max(0, remaining + 999)))
 
 
@@ -489,7 +493,7 @@ class Help(W.QWidget):
         super().__init__()
         body = W.QVBoxLayout(self)
         body.setContentsMargins(0, 0, 0, 0)
-        feature(body, 'One Help')
+        body.addWidget(feature_banner('One Help', 'help'))
         topics = W.QComboBox()
         topics.addItem(tr('Getting started', 'Primeros pasos'), 'GETTING-STARTED.md')
         topics.addItem(tr('Install One OS', 'Instalar One OS'), 'INSTALL.md')

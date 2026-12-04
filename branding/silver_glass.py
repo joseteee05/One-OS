@@ -180,7 +180,6 @@ def wallpaper_path(settings, dark, *, custom=True):
 
 
 def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
-
     if not QtGui.QColor(accent).isValid():
         accent = '#6879df'
     accent_color = QtGui.QColor(accent)
@@ -188,13 +187,17 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
     action_hover = accent_color.darker(127).name()
     ink = '#eef2ff' if dark else '#17213c'
     secondary = '#b0bdda' if dark else '#54617d'
-    surface = '#171d2f' if dark else '#f0f3fb'
-    highlight = '#29364f' if dark else '#ffffff'
-    lowlight = '#202941' if dark else '#e8eefb'
-    edge = '#37445e' if dark else '#d8e1f3'
-    selection = '#304575' if dark else '#dbe6ff'
-    pane = '#1c263b' if dark else '#fafdff'
-    rails = '#1a2336' if dark else '#edf2fd'
+    surface = '#131c30' if dark else '#edf2fb'
+    highlight = '#304266' if dark else '#ffffff'
+    lowlight = '#23314e' if dark else '#e7eefb'
+    edge = '#3a4b70' if dark else '#cbd7ed'
+    selection = '#354b7a' if dark else '#dce7ff'
+    pane = '#1c2943' if dark else '#f9fbff'
+    rails = '#17223a' if dark else '#e4ecfa'
+    hero_edge = '#647dac' if dark else '#7087bd'
+    hero_fill = ('qlineargradient(x1:0,y1:1,x2:1,y2:0,stop:0 #14213c,stop:.58 #28436f,stop:1 #594e9b)'
+                 if dark else
+                 'qlineargradient(x1:0,y1:1,x2:1,y2:0,stop:0 #203658,stop:.56 #3a5691,stop:1 #6556a4)')
     if app.style().objectName() != 'fusion':
         app.setStyle('Fusion')
     root = os.environ.get('ONEOS_ICON_DIR')
@@ -205,6 +208,7 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
     palette = app.palette()
     palette.setColor(QtGui.QPalette.ColorRole.Window, QtGui.QColor(surface))
     palette.setColor(QtGui.QPalette.ColorRole.Base, QtGui.QColor(pane))
+    palette.setColor(QtGui.QPalette.ColorRole.AlternateBase, QtGui.QColor(rails))
     palette.setColor(QtGui.QPalette.ColorRole.Button, QtGui.QColor(surface))
     palette.setColor(QtGui.QPalette.ColorRole.WindowText, QtGui.QColor(ink))
     palette.setColor(QtGui.QPalette.ColorRole.Text, QtGui.QColor(ink))
@@ -215,15 +219,21 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
     stylesheet = f"""
         QWidget {{ font-family: "Inter", "Noto Sans", sans-serif; font-size: 13px; color: {ink}; }}
         QMainWindow, QDialog {{ background: {surface}; }}
-        QFrame#windowSurface {{ background: {surface}; border: 1px solid {edge}; border-radius: 13px; }}
+        QFrame#windowSurface {{ background: {surface}; border: 1px solid {edge}; border-radius: 15px; }}
 
         QFrame#card {{ background: {pane}; border: 1px solid {edge}; border-radius: 15px; }}
         QFrame#sidebar {{ background: {rails}; border: 1px solid {edge}; border-radius: 14px; }}
-        QFrame#settingsHeader, QFrame#featureSurface {{
+        QFrame#settingsHeader {{
             background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {pane},stop:1 {selection});
             border: 1px solid {edge}; border-radius: 15px;
         }}
+        QFrame#featureSurface {{ background: {hero_fill}; border: 1px solid {hero_edge}; border-radius: 18px; }}
+        QLabel#featureTitle {{ color: #ffffff; font-size: 30px; font-weight: 720; }}
+        QLabel#featureDetail {{ color: #dce8ff; font-size: 13px; }}
         QFrame#settingsProfile {{ background: {pane}; border: 1px solid {edge}; border-radius: 11px; }}
+        QFrame#toolbarSurface {{ background: {rails}; border: 1px solid {edge}; border-radius: 12px; }}
+        QFrame#contentWell {{ background: {pane}; border: 1px solid {edge}; border-radius: 15px; }}
+        QFrame#footerSurface {{ background: {rails}; border: 1px solid {edge}; border-radius: 11px; }}
         QLabel#metric {{ font-size: 23px; font-weight: 620; }}
         QCheckBox {{ spacing: 8px; padding: 4px 0; }}
         QTextBrowser, QPlainTextEdit {{
@@ -246,6 +256,8 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
         QPushButton:disabled, QToolButton:disabled {{ color: {secondary}; }}
         QPushButton#primary {{ background: {action}; color: white; border-color: {action}; font-weight: 650; }}
         QPushButton#primary:hover {{ background: {action_hover}; }}
+        QPushButton#shortcutTile {{ text-align: left; min-height: 39px; padding: 8px 11px; font-weight: 620; }}
+        QToolButton#welcomeShortcut {{ min-height: 65px; font-weight: 620; }}
         QToolButton#barButton, QPushButton#barButton, QToolButton#calendarArrow {{
             background: transparent; padding: 2px 6px; border: 1px solid transparent; border-radius: 7px;
         }}
@@ -277,6 +289,11 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
         QListWidget:focus, QTreeView:focus, QPlainTextEdit:focus {{
             border: 2px solid {accent};
         }}
+        QTabWidget::pane {{ background: {pane}; border: 1px solid {edge}; border-radius: 12px; top: -1px; }}
+        QTabBar::tab {{ background: {rails}; color: {secondary}; border: 1px solid {edge};
+                        border-radius: 8px; padding: 8px 11px; margin: 0 3px 4px 0; }}
+        QTabBar::tab:hover {{ background: {highlight}; color: {ink}; }}
+        QTabBar::tab:selected {{ background: {selection}; color: {ink}; font-weight: 650; }}
         QTabBar#fileTabs::tab {{
             color: {secondary}; background: {surface}; border: 1px solid {edge};
             border-radius: 8px; padding: 6px 12px; margin-right: 3px;
@@ -290,12 +307,16 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
         QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
         QComboBox::drop-down {{ border: none; width: 17px; }}
         QToolButton#dockTile {{ background: transparent; border: 1px solid transparent; padding: 0; border-radius: 13px; }}
-        QToolButton#dockTile:hover {{ background: {highlight}; border-color: {edge}; }}
+        QToolButton#dockTile:hover {{ background: {selection}; border-color: {edge}; }}
         QLineEdit, QTextEdit, QListWidget, QListView, QTreeView {{
             background: {pane}; border: 1px solid {edge}; border-radius: 10px; padding: 5px;
             selection-background-color: {selection}; selection-color: {ink};
         }}
         QListWidget#appGrid, QListWidget#places, QListView#fileGrid {{ background: transparent; border: none; }}
+        QListWidget#appGrid::item:selected, QListView#fileGrid::item:selected {{
+            background: {selection}; color: {ink};
+        }}
+        QListWidget#places::item {{ min-height: 24px; padding: 3px 6px; }}
         QListWidget::item, QListView::item {{ padding: 4px; border-radius: 8px; }}
         QListWidget::item:hover, QListView::item:hover {{ background: {highlight}; }}
         QMenu {{ background: {pane}; border: 1px solid {edge}; padding: 5px; }}
@@ -309,9 +330,11 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
         QFrame#preview, QFrame#result {{ background: {pane}; border: 1px solid {edge}; border-radius: 13px; }}
         QListWidget#sections {{ background: transparent; border: 0; }}
         QListWidget#sections::item {{ min-height: 34px; padding-left: 8px; border-radius: 8px; }}
-        QListWidget#sections::item:selected {{ background: {selection}; color: {ink}; }}
+        QListWidget#sections::item:selected {{ background: {selection}; color: {ink};
+                                            border-left: 3px solid {accent}; padding-left: 5px; }}
         QListWidget#sections::item:disabled {{ background: transparent; color: {secondary}; }}
         QListWidget#storeList::item {{ min-height: 43px; padding: 5px 8px; }}
+        QListWidget#alarmList::item {{ min-height: 34px; padding: 6px 9px; }}
         QListWidget#storeList::item:selected {{ background: {selection}; color: {ink}; }}
         QLabel#filePreview {{ background: {pane}; border: 1px solid {edge}; border-radius: 13px; }}
         QScrollArea#settingsScroll, QWidget#settingsPage {{ background: transparent; border: none; }}
@@ -330,6 +353,58 @@ def label(text='', role=''):
     widget.setTextFormat(QtCore.Qt.TextFormat.PlainText)
     widget.setObjectName(role)
     return widget
+
+
+def feature_banner(title, icon, detail=''):
+    banner = QtWidgets.QFrame(objectName='featureSurface')
+    row = QtWidgets.QHBoxLayout(banner)
+    row.setContentsMargins(21, 14, 21, 14)
+    row.setSpacing(15)
+    artwork = label()
+    artwork.setPixmap(one_icon(icon).pixmap(54, 54))
+    row.addWidget(artwork)
+    titles = QtWidgets.QVBoxLayout()
+    titles.setSpacing(2)
+    headline = label(title, 'featureTitle')
+    headline.setWordWrap(True)
+    titles.addWidget(headline)
+    if detail:
+        subtitle = label(detail, 'featureDetail')
+        subtitle.setWordWrap(True)
+        titles.addWidget(subtitle)
+    row.addLayout(titles, 1)
+    return banner
+
+
+class ToggleSwitch(QtWidgets.QCheckBox):
+    def __init__(self, title):
+        super().__init__()
+        self.setAccessibleName(title)
+        self.setToolTip(title)
+        self.setFixedSize(44, 26)
+
+    def hitButton(self, position):
+        return self.rect().contains(position)
+
+    def paintEvent(self, event):
+        painter = QtGui.QPainter(self)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        track = QtCore.QRectF(2, 3, 40, 20)
+        dark = self.palette().color(QtGui.QPalette.ColorRole.Window).lightness() < 128
+        active = self.isChecked()
+        track_color = '#536fe2' if active else '#526386' if dark else '#c2cee6'
+        if not self.isEnabled():
+            painter.setOpacity(.55)
+        painter.setPen(QtGui.QPen(QtGui.QColor('#889bca' if dark else '#9aafd7'), 1))
+        painter.setBrush(QtGui.QColor(track_color))
+        painter.drawRoundedRect(track, 10, 10)
+        painter.setPen(QtCore.Qt.PenStyle.NoPen)
+        painter.setBrush(QtGui.QColor('#ffffff' if active or not dark else '#dae5ff'))
+        painter.drawEllipse(QtCore.QRectF(25 if active else 5, 6, 14, 14))
+        if self.hasFocus():
+            painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+            painter.setPen(QtGui.QPen(QtGui.QColor('#819aff' if dark else '#3f55be'), 1.4))
+            painter.drawRoundedRect(track.adjusted(-1.5, -1.5, 1.5, 1.5), 11, 11)
 
 
 def tile_icon(icon, size, dark):

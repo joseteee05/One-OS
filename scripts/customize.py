@@ -145,8 +145,10 @@ copy(brand/'one-ui.py','/usr/lib/oneos/one-ui')
 p('/usr/lib/oneos/one-ui').chmod(0o755)
 p('/usr/bin').mkdir(parents=True, exist_ok=True)
 if not p('/usr/bin/one-ui').is_symlink(): p('/usr/bin/one-ui').symlink_to('../lib/oneos/one-ui')
-for module in ('silver_glass.py','one_locale.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py','one_store.py','one_clipboard.py','one_text.py','one_touchpad.py'):
+for module in ('silver_glass.py','one_locale.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py','one_store.py','one_clipboard.py','one_text.py','one_touchpad.py','one_alarms.py','one_sounds.py'):
  copy(brand/module,'/usr/lib/oneos/'+module)
+for sound in sorted((brand/'sounds').glob('*.wav')):
+ copy(sound, '/usr/share/oneos/sounds/'+sound.name)
 put('/etc/X11/xorg.conf.d/60-oneos-touchpad.conf', '''Section "InputClass"
     Identifier "One OS touchpad defaults"
     MatchIsTouchpad "on"
@@ -166,6 +168,7 @@ for mode,label,icon in [('welcome','Welcome to One OS','oneos'),('launcher','One
   'controls': 'Name[es]=Centro de control\n',
   'welcome': 'Name[es]=Bienvenida a One OS\n',
   'store': 'GenericName=Software Center\nGenericName[es]=Centro de software\n',
+  'clock': 'Name[es]=Reloj\nKeywords=Clock;Alarm;Timer;Reloj;Despertador;Alarma;Temporizador;\n',
  }.get(mode, '')
  categories = {'settings': 'Settings;System;', 'store': 'System;PackageManager;', 'monitor': 'System;Monitor;', 'calendar': 'Office;Calendar;'}.get(mode, 'Utility;')
  put(f'/usr/share/applications/one-ui-{mode}.desktop',

@@ -9,6 +9,7 @@ import sys
 
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 from gi.repository import Gio, GLib
+from one_alarms import AlarmService
 from one_clipboard import ClipboardHistory
 from one_notifications import Notifications
 from one_display import connected_outputs
@@ -222,8 +223,14 @@ class GlassSurface(W.QWidget):
             painter.fillRect(self.rect(), G.QColor('#222d47' if self.dark else '#edf2fb'))
         else:
             painter.fillRect(self.rect(), tint)
-        painter.setPen(G.QColor('#64779e' if self.dark else '#f8faff'))
+        edge = G.QLinearGradient(0, 0, 0, self.height())
+        edge.setColorAt(0, G.QColor('#91a4d5' if self.dark else '#ffffff'))
+        edge.setColorAt(1, G.QColor('#4e6089' if self.dark else '#a6baf1'))
+        painter.setPen(G.QPen(G.QBrush(edge), 1.2))
         painter.drawPath(self.outline(0.7))
+        if not self.reduce_transparency:
+            painter.setPen(G.QColor(126, 158, 255, 35) if self.dark else G.QColor(255, 255, 255, 100))
+            painter.drawPath(self.outline(2.2))
 
 
 class WidgetColumn(W.QWidget):
@@ -441,6 +448,8 @@ class Shell:
                       self.settings.value('appearance/accent', '#6879df', type=str),
                       self.settings.value('appearance/text_scale', 100, type=int), icon_variant(self.settings))
         self.notifications = Notifications(app)
+        if app.platformName() == 'xcb':
+            self.alarms = AlarmService(app)
         self.wallpaper = Wallpaper()
         self.desktop = Desktop(self.wallpaper)
         self.windows = [self.desktop]
@@ -574,6 +583,7 @@ class Shell:
         self.popup_item(menu, settings_text('About One OS', 'Acerca de One OS'), lambda: self.open_ui('about'))
         self.popup_item(menu, settings_text('Settings', 'Ajustes'), lambda: self.open_ui('settings'))
         self.popup_item(menu, 'One Store', lambda: self.open_ui('store'))
+        self.popup_item(menu, settings_text('Clock', 'Reloj'), lambda: self.open_ui('clock'))
         self.popup_item(menu, settings_text('Clipboard', 'Portapapeles'), lambda: self.clipboard_history.open(self.top))
         self.popup_item(menu, settings_text('Help', 'Ayuda'), lambda: self.open_ui('help'))
         if live and installer_command():

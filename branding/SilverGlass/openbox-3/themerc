@@ -1,14 +1,14 @@
 border.width: 1
 padding.width: 7
-padding.height: 5
+padding.height: 7
 window.handle.width: 3
 window.client.padding.width: 0
 
-window.active.border.color: #f8faff
-window.inactive.border.color: #cdd4e4
+window.active.border.color: #b7c8e8
+window.inactive.border.color: #c7d2e7
 window.active.title.bg: flat gradient vertical
-window.active.title.bg.color: #f4f6fc
-window.active.title.bg.colorTo: #dce1f0
+window.active.title.bg.color: #ffffff
+window.active.title.bg.colorTo: #e3ecff
 window.inactive.title.bg: flat gradient vertical
 window.inactive.title.bg.color: #e9edf6
 window.inactive.title.bg.colorTo: #d5daea
@@ -20,7 +20,9 @@ window.*.button.*.bg: parentrelative
 window.active.button.*.image.color: #384057
 window.inactive.button.*.image.color: #626b81
 window.active.button.hover.bg: flat solid
-window.active.button.hover.bg.color: #c6cee8
+window.active.button.hover.bg.color: #d1dfff
+window.active.button.close.hover.bg.color: #b94152
+window.active.button.close.hover.image.color: #ffffff
 window.active.button.pressed.bg: flat solid
 window.active.button.pressed.bg.color: #acb7d6
 window.*.handle.bg: flat solid

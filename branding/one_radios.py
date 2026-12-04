@@ -2,7 +2,7 @@
 
 import re
 from PyQt6 import QtCore as C, QtWidgets as W
-from silver_glass import label, run_command, settings_text as tr
+from silver_glass import ToggleSwitch, label, one_icon, run_command, settings_text as tr
 
 WIFI_DEVICES = ('nmcli', '--terse', '--fields', 'TYPE', 'device', 'status')
 BLUEZ_SHOW = ('bluetoothctl', '--timeout', '4', 'show')
@@ -28,13 +28,20 @@ class RadioToggle(W.QWidget):
         title = 'Wi-Fi' if radio == 'wifi' else 'Bluetooth'
         layout = W.QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.toggle = W.QCheckBox(title)
+        artwork = label()
+        artwork.setPixmap(one_icon('network' if radio == 'wifi' else 'bluetooth').pixmap(24, 24))
+        layout.addWidget(artwork)
+        description = W.QVBoxLayout()
+        description.setSpacing(2)
+        description.addWidget(label(title, 'sectionName'))
+        self.toggle = ToggleSwitch(title)
         self.toggle.setEnabled(False)
         self.toggle.toggled.connect(self.change)
-        layout.addWidget(self.toggle)
         self.status = label(tr('Checking…', 'Comprobando…'), 'sub')
         self.status.setWordWrap(True)
-        layout.addWidget(self.status, 1)
+        description.addWidget(self.status)
+        layout.addLayout(description, 1)
+        layout.addWidget(self.toggle)
         self.timer = C.QTimer(self, interval=3500)
         self.timer.timeout.connect(self.refresh)
 

@@ -9,7 +9,7 @@ from gi.repository import Gio, GLib
 from PyQt6 import QtCore as C, QtGui as G, QtWidgets as W
 
 from one_system import store_command
-from silver_glass import label, one_icon, run_command, settings_text as tr
+from silver_glass import feature_banner, label, one_icon, run_command, settings_text as tr
 
 
 COLLECTIONS = {
@@ -91,20 +91,13 @@ class Store(W.QWidget):
 
         layout = W.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        hero = W.QFrame(objectName='featureSurface')
-        header = W.QHBoxLayout(hero)
-        header.setContentsMargins(20, 14, 20, 14)
-        illustration = W.QLabel()
-        illustration.setPixmap(one_icon('store').pixmap(58, 58))
-        header.addWidget(illustration)
-        titles = W.QVBoxLayout()
-        titles.setSpacing(1)
-        titles.addWidget(label('One Store', 'heading'))
-        titles.addWidget(label(tr('Find and manage your applications', 'Busca y gestiona tus aplicaciones'), 'sub'))
-        header.addLayout(titles, 1)
-        layout.addWidget(hero)
+        layout.setSpacing(10)
+        layout.addWidget(feature_banner('One Store', 'store', tr('System packages and Flatpak',
+                                                               'Paquetes del sistema y Flatpak')))
 
-        bar = W.QHBoxLayout()
+        toolbar = W.QFrame(objectName='toolbarSurface')
+        bar = W.QHBoxLayout(toolbar)
+        bar.setContentsMargins(8, 6, 8, 6)
         self.view = W.QComboBox()
         for title, key in ((tr('Discover', 'Explorar'), 'catalog'), (tr('Search', 'Buscar'), 'search'),
                            (tr('Library', 'Biblioteca'), 'library'), (tr('Activity', 'Actividad'), 'activity')):
@@ -124,22 +117,33 @@ class Store(W.QWidget):
         bar.addWidget(self.category, 1)
         bar.addWidget(self.query, 1)
         bar.addWidget(self.sources_button)
-        layout.addLayout(bar)
+        layout.addWidget(toolbar)
 
         split = W.QSplitter()
+        split.setChildrenCollapsible(False)
         self.results = W.QListWidget(objectName='storeList')
         self.results.setAccessibleName(tr('Applications', 'Aplicaciones'))
         self.results.setMinimumWidth(238)
         self.results.setIconSize(C.QSize(33, 33))
-        split.addWidget(self.results)
+        result_panel = W.QFrame(objectName='contentWell')
+        result_box = W.QVBoxLayout(result_panel)
+        result_box.setContentsMargins(9, 9, 9, 9)
+        result_box.addWidget(label(tr('Applications', 'Aplicaciones'), 'widgetTitle'))
+        result_box.addWidget(self.results, 1)
+        split.addWidget(result_panel)
         self.detail = W.QTextBrowser()
         self.detail.setOpenExternalLinks(False)
+        self.detail.setPlaceholderText(tr('Select an application to see its details.',
+                                          'Selecciona una aplicación para ver sus detalles.'))
         self.detail.document().setDocumentMargin(14)
         split.addWidget(self.detail)
+        split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 2)
         layout.addWidget(split, 1)
 
-        buttons = W.QHBoxLayout()
+        footer = W.QFrame(objectName='footerSurface')
+        buttons = W.QHBoxLayout(footer)
+        buttons.setContentsMargins(8, 6, 8, 6)
         for key, title in (
             ('install', tr('Install', 'Instalar')), ('open', tr('Open', 'Abrir')),
             ('update', tr('Update', 'Actualizar')), ('remove', tr('Uninstall', 'Desinstalar')),
@@ -159,7 +163,7 @@ class Store(W.QWidget):
             alternative = W.QPushButton('KDE Discover')
             alternative.clicked.connect(lambda: C.QProcess.startDetached(discover[0], []))
             buttons.addWidget(alternative)
-        layout.addLayout(buttons)
+        layout.addWidget(footer)
 
         self.progress = W.QProgressBar()
         self.progress.hide()
@@ -223,7 +227,9 @@ class Store(W.QWidget):
         elif source == 'apt':
             query = self.query.text().strip()
             if not query:
-                self.set_status(tr('Enter a name to search system packages.', 'Escribe un nombre para buscar paquetes del sistema.'))
+                self.set_status('')
+                self.describe(tr('Find a system package', 'Busca un paquete del sistema'),
+                              tr('Enter a package or application name above.', 'Escribe arriba el nombre de un paquete o una aplicación.'))
                 return
             command = ('apt-cache', 'search', '--names-only', '--', re.escape(query[:120]))
             parse = lambda output: [(name, name, '') for name, sep, _ in (line.partition(' - ') for line in output.splitlines()) if sep]
@@ -231,12 +237,16 @@ class Store(W.QWidget):
             command = ('flatpak', 'list', '--app', '--columns=application,name,origin,installation')
             parse = lambda output: [(app, name, f'{remote}\t{scope}') for app, name, remote, scope in tsv(output, 4)]
         elif view == 'catalog':
-            self.set_status(tr('Choose Search to find Flatpak applications.', 'Abre Buscar para encontrar aplicaciones Flatpak.'))
+            self.set_status('')
+            self.describe(tr('Explore Flatpak', 'Explora Flatpak'),
+                          tr('Enter an application name or choose Search.', 'Escribe el nombre de una aplicación o elige Buscar.'))
             return
         else:
             query = self.query.text().strip()
             if not query:
-                self.set_status(tr('Enter a name to search Flatpak.', 'Escribe un nombre para buscar en Flatpak.'))
+                self.set_status('')
+                self.describe(tr('Find a Flatpak application', 'Busca una aplicación de Flatpak'),
+                              tr('Enter an application name in the search field.', 'Escribe el nombre de una aplicación en el buscador.'))
                 return
             command = ('flatpak', 'search', '--user', '--columns=application,name,remotes', '--', query[:120])
             parse = lambda output: [(app, name, remote) for app, name, remotes in tsv(output, 3) for remote in remotes.split(',')]
@@ -259,10 +269,26 @@ class Store(W.QWidget):
                 row.setToolTip(package)
                 row.setData(C.Qt.ItemDataRole.UserRole, (source, package, origin))
                 self.results.addItem(row)
-            self.set_status(tr(f'{len(seen)} displayed', f'{len(seen)} resultados visibles') if success
-                            else output or tr('Source unavailable.', 'Fuente no disponible.'))
             if seen:
+                self.set_status(tr(f'{len(seen)} displayed', f'{len(seen)} resultados visibles'))
                 self.results.setCurrentRow(0)
+            elif success:
+                self.set_status('')
+                if view == 'catalog':
+                    self.describe(tr('Empty collection', 'Colección vacía'),
+                                  tr('Try a different collection or check the available sources.',
+                                     'Prueba otra colección o consulta las fuentes disponibles.'))
+                elif view == 'library':
+                    self.describe(tr('Empty library', 'Biblioteca vacía'),
+                                  tr('Applications installed from this source appear here.',
+                                     'Aquí aparecen las aplicaciones instaladas desde esta fuente.'))
+                else:
+                    self.describe(tr('No matches', 'Sin resultados'),
+                                  tr('Try a different term or source.', 'Prueba otro término u otra fuente.'))
+            else:
+                self.set_status('')
+                self.describe(tr('Source unavailable', 'Fuente no disponible'), output or
+                              tr('Check the configuration from Sources.', 'Comprueba la configuración desde Fuentes.'))
         run_command(self, command, displayed, 30000)
 
     def show_details(self, current, _previous):
