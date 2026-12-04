@@ -10,8 +10,9 @@ import tempfile
 from PyQt6 import QtCore as C, QtWidgets as W
 
 from one_radios import BluetoothPanel
+from one_touchpad import TouchpadPanel
 from one_daily_ui import default_apps, diagnostics, preferences_combo, store_sources
-from silver_glass import build_label, label, run_command, settings_text as tr
+from silver_glass import build_label, label, one_icon, run_command, settings_text as tr
 
 
 SECTIONS = (
@@ -321,9 +322,9 @@ class SystemPages:
         return self.command_button(self.window, layout, title, command)
 
     def home(self, layout):
-        header = self.card(layout, platform.node())
+        header = self.card(layout, tr('This device', 'Este equipo'))
         self.text(header, build_label(), 'metric')
-        self.text(header, f'{getpass.getuser()}  ·  {platform.machine()}  ·  Linux {platform.release()}')
+        self.text(header, f'{platform.node()}  ·  {getpass.getuser()}  ·  {platform.machine()}')
         summary = W.QHBoxLayout()
         layout.addLayout(summary)
         disk = shutil.disk_usage(Path.home())
@@ -333,11 +334,16 @@ class SystemPages:
         power = self.card(summary, tr('Power supply', 'Alimentación'))
         self.text(power, battery_status())
         links = self.card(layout, tr('Quick access', 'Accesos rápidos'))
-        row = W.QHBoxLayout()
-        for section in ('Network', 'Display', 'Personalization', 'Updates'):
-            name = self.window.section_title(section)
-            self.window.button(row, name, lambda key=section: self.window.select_section(key))
-        links.addLayout(row)
+        shortcuts = W.QGridLayout()
+        for index, (section, icon) in enumerate((('Network', 'network'), ('Pointer', 'pointer'),
+                                                 ('Display', 'desktop'), ('Personalization', 'appearance'),
+                                                 ('Bluetooth', 'bluetooth'), ('Updates', 'updates'))):
+            action = W.QPushButton(one_icon(icon), self.window.section_title(section))
+            action.setIconSize(C.QSize(26, 26))
+            action.setMinimumHeight(45)
+            action.clicked.connect(lambda _checked=False, key=section: self.window.select_section(key))
+            shortcuts.addWidget(action, index // 2, index % 2)
+        links.addLayout(shortcuts)
 
     def users(self, layout):
         panel = self.card(layout, tr('Current user', 'Usuario actual'))
@@ -408,8 +414,8 @@ class SystemPages:
         self.button(layout, tr('Lock screen', 'Bloquear pantalla'), 'one-lock')
 
     def pointer(self, layout):
+        self.card(layout, tr('Touchpad', 'Panel táctil')).addWidget(TouchpadPanel())
         self.button(layout, tr('Mouse settings…', 'Configurar el ratón…'), 'systemsettings', 'kcm_mouse')
-        self.button(layout, tr('Touchpad settings…', 'Configurar el panel táctil…'), 'systemsettings', 'kcm_touchpad')
         system_output(self.card(layout, tr('X11 input devices', 'Dispositivos de entrada X11')), 'XInput', ('xinput', '--list'))
 
     def language(self, layout):

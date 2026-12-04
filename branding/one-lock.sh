@@ -1,11 +1,13 @@
 #!/bin/sh
 # Keep authentication and input grabs in xsecurelock.
 set -eu
-export XSECURELOCK_BACKGROUND_COLOR='#202038'
-export XSECURELOCK_AUTH_BACKGROUND_COLOR='#292340'
-export XSECURELOCK_AUTH_FOREGROUND_COLOR='#fffbff'
-export XSECURELOCK_AUTH_WARNING_COLOR='#ff9fba'
-export XSECURELOCK_FONT='Inter-17'
+export XSECURELOCK_BACKGROUND_COLOR='#102557'
+export XSECURELOCK_AUTH_BACKGROUND_COLOR='#142a61'
+export XSECURELOCK_AUTH_FOREGROUND_COLOR='#f4f8ff'
+export XSECURELOCK_AUTH_WARNING_COLOR='#ffa9bc'
+export XSECURELOCK_FONT='Inter-19'
+export XSECURELOCK_SHOW_DATETIME=1
+export XSECURELOCK_SHOW_HOSTNAME=0
 export XSECURELOCK_DISCARD_FIRST_KEYPRESS=1
 if command -v mpv >/dev/null && [ -r /usr/share/oneos/lock.png ]; then
     export XSECURELOCK_SAVER=saver_mpv

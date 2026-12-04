@@ -56,23 +56,23 @@ Item {
         color: "#c2b9cf"
         Image {
             anchors.fill: parent
-            source: "wallpaper.svg"
+            source: "wallpaper.jpg"
             fillMode: Image.PreserveAspectCrop
             sourceSize.width: 1920
         }
         Rectangle {
             anchors.fill: parent
             gradient: Gradient {
-                GradientStop { position: 0; color: "#27e7dff1" }
-                GradientStop { position: 1; color: "#508676a0" }
+                GradientStop { position: 0; color: "#20121d4b" }
+                GradientStop { position: 1; color: "#38101d41" }
             }
         }
     }
 
     Text {
         anchors { left: parent.left; top: parent.top; margins: 28 }
-        text: "One OS  ·  iOne"
-        color: "#272132"
+        text: "One OS 2.0"
+        color: "#f2f6ff"
         font.pixelSize: 22
         font.weight: Font.DemiBold
     }
@@ -84,7 +84,7 @@ Item {
         Text {
             text: screen.now.toLocaleDateString(Qt.locale(), Locale.LongFormat)
             font.pixelSize: 19
-            color: "#453b53"
+            color: "#d2dfff"
         }
         Text {
             text: Qt.formatTime(screen.now, "HH:mm")
@@ -120,7 +120,7 @@ Item {
             }
             Text {
                 Layout.alignment: Qt.AlignHCenter
-                text: "One OS"
+                text: "One OS 2.0"
                 color: "#292133"
                 font.pixelSize: screen.height < 670 ? 31 : 38
                 font.weight: Font.DemiBold

@@ -18,7 +18,7 @@ if [[ "${ONEOS_PREFLIGHT:-0}" == 1 ]]; then
   wmconfig="$ONEOS_ASSET_DIR/openbox.xml"
   shell="$ONEOS_ASSET_DIR/one-shell.py"
   compositor="$ONEOS_ASSET_DIR/picom.conf"
-  export ONEOS_WALLPAPER="$ONEOS_ASSET_DIR/oneos.svg"
+  export ONEOS_WALLPAPER="$ONEOS_ASSET_DIR/silver-light.jpg"
 else
   wmconfig=/usr/share/oneos/openbox.xml
   shell=/usr/lib/oneos/one-shell

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 for f in build.sh branding/oneos-release scripts/*.sh tests/*.sh; do bash -n "$f"; done
 python3 - <<'PY'
-import ast,pathlib,subprocess,tempfile,hashlib,xml.etree.ElementTree as ET
+import ast,pathlib,runpy,subprocess,tempfile,hashlib,xml.etree.ElementTree as ET
 for p in pathlib.Path('scripts').glob('*.py'): ast.parse(p.read_text())
 for p in pathlib.Path('branding').glob('*.py'): ast.parse(p.read_text())
 openbox=ET.parse('branding/openbox.xml')
@@ -18,10 +18,13 @@ with tempfile.TemporaryDirectory() as td:
  installer_entry=app.parent/'calamares-install-debian.desktop'
  installer_entry.write_text('[Desktop Entry]\nName=Install Debian\nExec=calamares-install-debian\n')
  dm=root/'etc/calamares/modules/displaymanager.conf'; dm.parent.mkdir(); dm.write_text('displaymanagers: [sddm]\n')
+ bootloader = dm.with_name('bootloader.conf')
+ bootloader.write_text('grubInstall: "grub-install"\n# efiBootloaderId: "dirname"\ninstallEFIFallback: true\n')
  grub=p/'grub.cfg'; grub.write_text('menuentry "Debian Live" {\n linux /live/vmlinuz boot=live\n}\n')
  subprocess.run(['python3','scripts/customize.py',str(root),'branding',str(grub)],check=True)
- assert 'ID=debian' in (root/'usr/lib/os-release').read_text()
- assert 'One OS 1.0 Beta 8' in (root/'usr/lib/os-release').read_text()
+ assert 'ID="oneos"' in (root/'usr/lib/os-release').read_text()
+ assert 'ID_LIKE="debian"' in (root/'usr/lib/os-release').read_text()
+ assert 'One OS 2.0 Beta 8' in (root/'usr/lib/os-release').read_text()
  assert (root/'etc/oneos-release').read_text() == (pathlib.Path('branding/oneos-release').read_text() + 'ONEOS_BASE=debian-13\n')
  settings = (app.parent/'one-ui-settings.desktop').read_text()
  assert 'Name[es]=Ajustes\n' in settings and 'Exec=/usr/bin/one-ui settings\n' in settings
@@ -47,6 +50,26 @@ with tempfile.TemporaryDirectory() as td:
  assert installer.with_name('stylesheet.qss').is_file()
  assert 'Name[es]=Instalar One OS\nExec=calamares-install-debian\n' in installer_entry.read_text()
  assert 'desktopFile: "oneos"' in dm.read_text()
+ assert 'grubInstall: "/usr/sbin/oneos-grub-install"' in bootloader.read_text()
+ assert 'efiBootloaderId: "OneOS"' in bootloader.read_text()
+ assert 'installEFIFallback: false' in bootloader.read_text()
+ assert (root/'usr/sbin/oneos-grub-install').stat().st_mode & 0o111
+ fallback = runpy.run_path('scripts/oneos-grub-install.py')['install_fallback']
+ esp = p/'esp'
+ vendor = esp/'EFI/OneOS'
+ vendor.mkdir(parents=True)
+ (vendor/'grubx64.efi').write_bytes(b'grub')
+ (vendor/'shimx64.efi').write_bytes(b'shim')
+ (vendor/'mmx64.efi').write_bytes(b'mok')
+ (vendor/'grub.cfg').write_text('configfile /boot/grub/grub.cfg')
+ boot = esp/'EFI/BOOT/BOOTX64.EFI'
+ boot.parent.mkdir()
+ boot.write_bytes(b'other operating system')
+ assert not fallback(esp, 'x86_64-efi') and boot.read_bytes() == b'other operating system'
+ boot.unlink()
+ assert fallback(esp, 'x86_64-efi') and boot.read_bytes() == b'shim'
+ assert all((boot.parent/file).read_bytes() == (vendor/file).read_bytes()
+            for file in ('grubx64.efi', 'mmx64.efi', 'grub.cfg'))
  assert (root/'usr/share/sddm/themes/oneos-silver-glass/Main.qml').is_file()
  assert 'Current=oneos-silver-glass' in (root/'etc/sddm.conf.d/99-oneos-session.conf').read_text()
  for path in ('/usr/lib/oneos/silver_glass.py','/usr/lib/oneos/one_display.py','/usr/lib/oneos/one_file_ops.py','/usr/share/oneos/silver-orbit.svg',

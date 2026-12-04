@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Build the One Icons sources and installable FreeDesktop themes."""
 import argparse
+import base64
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 
 VARIANTS = ('Standard', 'Dark', 'Clear', 'Tinted', 'Monochrome')
+APP_ART = Path(__file__).resolve().parents[1] / 'branding' / 'app-art'
 COLORS = {
     'iris': ('#f2edfc', '#9580c5', '#462e72'),
     'blue': ('#e4f6ff', '#67aed3', '#225271'),
@@ -204,7 +206,16 @@ def material(body, color, variant):
 '''
 
 
-def app_art(glyph, color, variant):
+def app_art(glyph, color, variant, name=''):
+    if variant in ('Standard', 'Dark') and name:
+        if name == 'welcome':
+            return (APP_ART.parent / 'oneos-icon.svg').read_text(encoding='utf-8')
+        painted = APP_ART / f'{name}.png'
+        if painted.is_file():
+            data = base64.b64encode(painted.read_bytes()).decode('ascii')
+            return ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+                    'width="256" height="256" viewBox="0 0 256 256">'
+                    f'<image width="256" height="256" xlink:href="data:image/png;base64,{data}"/></svg>\n')
     return material(GLYPHS[glyph], color, variant)
 
 
@@ -256,7 +267,7 @@ def install_themes(output):
                       'MaxSize=1024', f'Context={context}']
         (theme / 'index.theme').write_text('\n'.join(index) + '\n', encoding='utf-8')
         collections = {
-            'apps': ((f'oneos-{name}', app_art(glyph, color, variant)) for name, (glyph, color) in APPS.items()),
+            'apps': ((f'oneos-{name}', app_art(glyph, color, variant, name)) for name, (glyph, color) in APPS.items()),
             'places': ((name, folder_art(glyph, color, variant)) for name, (glyph, color) in PLACES.items()),
             'mimetypes': ((name, document_art(extension, variant)) for name, extension in MIME.items()),
             'devices': ((name, app_art(glyph, 'steel', variant)) for name, glyph in DEVICES.items()),

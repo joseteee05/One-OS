@@ -1,1 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><defs><linearGradient id="metal" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#fefeff"/><stop offset=".25" stop-color="#8f9bac"/><stop offset=".49" stop-color="#f9fcff"/><stop offset=".72" stop-color="#a7afc1"/><stop offset="1" stop-color="#eef1f7"/></linearGradient></defs><rect x="7" y="7" width="242" height="242" rx="61" fill="#e7ebf3" stroke="#fff" stroke-width="3"/><g transform="rotate(-32 128 128)"><ellipse cx="128" cy="128" rx="76" ry="60" fill="none" stroke="#a2aab9" stroke-width="34"/><ellipse cx="128" cy="121" rx="76" ry="60" fill="none" stroke="url(#metal)" stroke-width="31"/><ellipse cx="128" cy="121" rx="60" ry="44" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="left" x1="19" y1="19" x2="77" y2="112" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9ff3ff"/>
+      <stop offset=".49" stop-color="#52baff"/>
+      <stop offset="1" stop-color="#2851f5"/>
+    </linearGradient>
+    <linearGradient id="right" x1="88" y1="15" x2="120" y2="108" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ece2ff"/>
+      <stop offset=".48" stop-color="#a296ff"/>
+      <stop offset="1" stop-color="#6256ed"/>
+    </linearGradient>
+  </defs>
+  <path d="M65 10c-31 0-54 24-54 53 0 29 22 52 50 54l17-19H63a34 34 0 1 1 0-68h21L68 10z" fill="url(#left)"/>
+  <path d="M68 10l16 20h-6a34 34 0 0 1-15 68H51l15 19c29-1 51-24 51-54 0-28-21-51-49-53z" fill="url(#right)"/>
+  <path d="M38 31a42 42 0 0 1 30-20l15 18H65a34 34 0 0 0-27 13z" fill="#d5fcff" opacity=".55"/>
+  <path d="M66 117l-15-19h12a34 34 0 0 0 25-11l7 3a54 54 0 0 1-29 27z" fill="#393ee1" opacity=".35"/>
+</svg>

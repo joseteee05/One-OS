@@ -1,25 +1,28 @@
-Window.SetBackgroundTopColor(0.06, 0.06, 0.12);
-Window.SetBackgroundBottomColor(0.13, 0.10, 0.24);
+Window.SetBackgroundTopColor(0.03, 0.08, 0.24);
+Window.SetBackgroundBottomColor(0.06, 0.18, 0.40);
 logo = Sprite(Image("wordmark.png"));
 message = Sprite();
 entry = Sprite();
-dots[0] = Sprite(Image("dot.png"));
-dots[1] = Sprite(Image("dot.png"));
-dots[2] = Sprite(Image("dot.png"));
+track = Sprite(Image("track.png"));
+sweep = Sprite(Image("sweep.png"));
 frame = 0;
 prompt = 0;
 
 fun render() {
     center = Window.GetWidth() / 2;
     middle = Window.GetHeight() / 2;
-    logo.SetX(center - 144);
-    logo.SetY(middle - 118);
+    reveal = global.frame / 37.0;
+    if (reveal > 1) reveal = 1;
+    logo.SetX(center - 160);
+    logo.SetY(middle - 128 + (1 - reveal) * 18);
+    logo.SetOpacity(reveal);
+    track.SetX(center - 85);
+    track.SetY(middle + 115);
+    sweep.SetY(middle + 115);
     if (!global.prompt) {
-        for (i = 0; i < 3; i = i + 1) {
-            dots[i].SetX(center - 23 + i * 18);
-            dots[i].SetY(middle + 108);
-            dots[i].SetOpacity(0.63 + 0.32 * Math.Cos(global.frame / 14 - i * 1.6));
-        }
+        track.SetOpacity(reveal * 0.8);
+        sweep.SetX(center - 85 + (1 - Math.Cos(global.frame / 15.0)) * 62);
+        sweep.SetOpacity(reveal);
     }
     global.frame = global.frame + 1;
 }
@@ -40,7 +43,8 @@ fun normal() {
 
 fun show_password(text, bullets) {
     global.prompt = 1;
-    for (i = 0; i < 3; i = i + 1) dots[i].SetOpacity(0);
+    track.SetOpacity(0);
+    sweep.SetOpacity(0);
     show_message(text, 110, message);
     stars = "";
     for (i = 0; i < bullets; i = i + 1) stars = stars + "*";
@@ -49,7 +53,8 @@ fun show_password(text, bullets) {
 
 fun show_question(text, answer) {
     global.prompt = 1;
-    for (i = 0; i < 3; i = i + 1) dots[i].SetOpacity(0);
+    track.SetOpacity(0);
+    sweep.SetOpacity(0);
     show_message(text, 110, message);
     show_message(answer, 142, entry);
 }

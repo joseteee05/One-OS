@@ -92,11 +92,16 @@ class Store(W.QWidget):
         layout = W.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         hero = W.QFrame(objectName='featureSurface')
-        header = W.QVBoxLayout(hero)
+        header = W.QHBoxLayout(hero)
         header.setContentsMargins(20, 14, 20, 14)
-        header.addWidget(label(tr('Explore applications', 'Explora aplicaciones'), 'heading'))
-        intro = tr('Applications from your configured sources.', 'Aplicaciones de tus fuentes configuradas.')
-        header.addWidget(label(intro, 'sub'))
+        illustration = W.QLabel()
+        illustration.setPixmap(one_icon('store').pixmap(58, 58))
+        header.addWidget(illustration)
+        titles = W.QVBoxLayout()
+        titles.setSpacing(1)
+        titles.addWidget(label('One Store', 'heading'))
+        titles.addWidget(label(tr('Find and manage your applications', 'Busca y gestiona tus aplicaciones'), 'sub'))
+        header.addLayout(titles, 1)
         layout.addWidget(hero)
 
         bar = W.QHBoxLayout()
@@ -105,7 +110,7 @@ class Store(W.QWidget):
                            (tr('Library', 'Biblioteca'), 'library'), (tr('Activity', 'Actividad'), 'activity')):
             self.view.addItem(title, key)
         self.source = W.QComboBox()
-        self.source.addItem('Debian', 'apt')
+        self.source.addItem(tr('System packages', 'Paquetes del sistema'), 'apt')
         self.source.addItem('Flatpak', 'flatpak')
         self.category = W.QComboBox()
         for names, packages in COLLECTIONS.items():
@@ -122,7 +127,7 @@ class Store(W.QWidget):
         layout.addLayout(bar)
 
         split = W.QSplitter()
-        self.results = W.QListWidget()
+        self.results = W.QListWidget(objectName='storeList')
         self.results.setAccessibleName(tr('Applications', 'Aplicaciones'))
         self.results.setMinimumWidth(238)
         self.results.setIconSize(C.QSize(33, 33))
@@ -218,7 +223,7 @@ class Store(W.QWidget):
         elif source == 'apt':
             query = self.query.text().strip()
             if not query:
-                self.set_status(tr('Enter a name to search Debian.', 'Escribe un nombre para buscar en Debian.'))
+                self.set_status(tr('Enter a name to search system packages.', 'Escribe un nombre para buscar paquetes del sistema.'))
                 return
             command = ('apt-cache', 'search', '--names-only', '--', re.escape(query[:120]))
             parse = lambda output: [(name, name, '') for name, sep, _ in (line.partition(' - ') for line in output.splitlines()) if sep]
@@ -280,7 +285,7 @@ class Store(W.QWidget):
                     return
                 record = next(deb_records(output), {}) if success else {}
                 overview = [
-                    tr('Source   Debian / configured APT repositories', 'Fuente   Debian / repositorios APT configurados'),
+                    tr('Source   Configured APT repositories', 'Fuente   Repositorios APT configurados'),
                     tr('Version   ', 'Versión   ') + record.get('Version', '—'),
                     tr('Maintainer   ', 'Responsable   ') + record.get('Maintainer', '—'),
                     tr('Download   ', 'Descarga   ') + size_label(record.get('Size')),
@@ -424,12 +429,12 @@ class Store(W.QWidget):
         output = W.QPlainTextEdit(readOnly=True)
         body.addWidget(output)
         if shutil.which('pkcon'):
-            refresh = W.QPushButton(tr('Refresh Debian package index', 'Actualizar el índice de Debian'))
+            refresh = W.QPushButton(tr('Refresh system package index', 'Actualizar el índice de paquetes del sistema'))
             body.addWidget(refresh)
 
             def update_index():
                 dialog.accept()
-                self.confirm_and_start('Debian', 'refresh', ('pkcon', '--plain', '--noninteractive', 'refresh', 'force'))
+                self.confirm_and_start(tr('System packages', 'Paquetes del sistema'), 'refresh', ('pkcon', '--plain', '--noninteractive', 'refresh', 'force'))
             refresh.clicked.connect(update_index)
         if shutil.which('apt-cache'):
             run_command(output, ('apt-cache', 'policy'), lambda value, _ok: output.appendPlainText('APT\n' + value))
@@ -451,7 +456,7 @@ class Store(W.QWidget):
     def import_file(self):
         filters = []
         if shutil.which('pkcon'):
-            filters.append(tr('Debian packages (*.deb)', 'Paquetes Debian (*.deb)'))
+            filters.append(tr('System packages (*.deb)', 'Paquetes del sistema (*.deb)'))
         if shutil.which('flatpak'):
             filters.append('Flatpak (*.flatpak *.flatpakref)')
         if not filters:

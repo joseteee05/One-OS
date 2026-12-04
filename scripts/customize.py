@@ -2,7 +2,7 @@
 """Apply narrowly scoped branding to an extracted official KDE live root."""
 from pathlib import Path
 import sys,shutil,re,json,os
-from one_icons import app_art, install_themes
+from one_icons import install_themes
 os.umask(0o022)
 root,brand,grub=map(Path,sys.argv[1:4])
 native_root=Path(sys.argv[4]) if len(sys.argv) > 4 else root
@@ -16,11 +16,14 @@ def put(name,text):
  target=p(name); target.parent.mkdir(parents=True,exist_ok=True); target.write_text(text); return target
 def copy(src,name):
  target=p(name); target.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(src,target)
-# Keep ID=debian and the upstream distribution version for apt, installer and compatibility.
+# Present the product name and retain its base in ID_LIKE for package detection.
 release=p('/usr/lib/os-release')
 if not release.is_file(): raise SystemExit('No os-release found')
 text=release.read_text()
-for key,value in {'PRETTY_NAME':version_label, 'NAME':'One OS', 'LOGO':'oneos'}.items():
+for key,value in {'PRETTY_NAME':version_label, 'NAME':'One OS', 'LOGO':'oneos', 'ID':'oneos', 'ID_LIKE':'debian',
+                  'VERSION_ID':build['ONEOS_VERSION'], 'VERSION':version_label.removeprefix('One OS '),
+                  'HOME_URL':'https://github.com/joseteee05/One-OS', 'SUPPORT_URL':'https://github.com/joseteee05/One-OS/issues',
+                  'BUG_REPORT_URL':'https://github.com/joseteee05/One-OS/issues'}.items():
  line=f'{key}="{value}"'
  if re.search(rf'^{key}=.*$',text,re.M): text=re.sub(rf'^{key}=.*$',line,text,flags=re.M)
  else: text+='\n'+line+'\n'
@@ -53,7 +56,7 @@ if installer.is_file():
  for key,value in overrides.items():
   raw=re.sub(rf'(?m)^([ \t]*{key}:)[^\n]*$',lambda m:f'{m[1]} {value}',raw)
  installer.write_text(raw)
- installer.with_name('oneos-icon.svg').write_text(app_art('orbit','iris','Standard'))
+ shutil.copyfile(brand/'oneos-icon.svg', installer.with_name('oneos-icon.svg'))
  for name in ('show.qml', 'oneos-welcome.png'):
   shutil.copyfile(brand/'installer'/name, installer.with_name(name))
  stylesheet=installer.with_name('stylesheet.qss')
@@ -67,6 +70,19 @@ for f in apps.glob('*debian*.desktop'):
   raw=re.sub(r'^Name\[[^\]]+\]=.*\n','',raw,flags=re.M)
   raw=re.sub(r'^Name=.*$', 'Name=Install One OS\nName[es]=Instalar One OS', raw, count=1, flags=re.M)
   f.write_text(raw)
+desktop_installer = p('/usr/bin/add-calamares-desktop-icon')
+if desktop_installer.is_file():
+ desktop_installer.write_text(desktop_installer.read_text().replace('Name=Install Debian', 'Name=Install One OS'))
+bootloader = p('/etc/calamares/modules/bootloader.conf')
+if bootloader.is_file():
+ raw = bootloader.read_text()
+ for key, value in {'grubInstall': '"/usr/sbin/oneos-grub-install"',
+                    'installEFIFallback': 'false', 'efiBootloaderId': '"OneOS"'}.items():
+  raw = re.sub(rf'(?m)^[ \t]*#?[ \t]*{key}:[^\n]*\n?', '', raw)
+  raw = raw.rstrip() + f'\n{key}: {value}\n'
+ bootloader.write_text(raw)
+ copy(Path(__file__).with_name('oneos-grub-install.py'), '/usr/sbin/oneos-grub-install')
+ p('/usr/sbin/oneos-grub-install').chmod(0o755)
 display_manager = p('/etc/calamares/modules/displaymanager.conf')
 if display_manager.is_file() and not re.search(r'^defaultDesktopEnvironment:', display_manager.read_text(), re.M):
  with display_manager.open('a') as config:
@@ -99,7 +115,7 @@ copy(brand/'oneos.svg','/usr/share/wallpapers/OneOS/contents/images/3840x2160.sv
 put('/usr/share/wallpapers/OneOS/metadata.json',json.dumps({'KPlugin':{'Id':'OneOS','Name':'One OS | Silver Flow','Authors':[{'Name':'iOne'}],'License':'MIT'}},indent=2))
 copy(brand/'oneos-icon.svg','/usr/share/icons/hicolor/scalable/apps/oneos.svg')
 copy(brand/'oneos-icon.svg','/usr/share/oneos/oneos-icon.svg')
-for asset in ('silver-orbit.svg','silver-folder.svg','oneos-dark.svg'):
+for asset in ('silver-orbit.svg','silver-folder.svg','oneos-dark.svg','silver-light.jpg','silver-dark.jpg'):
  copy(brand/asset,'/usr/share/oneos/'+asset)
 install_themes(p('/usr/share/icons'))
 for icon in sorted(p('/usr/share/icons/OneIconsStandard/scalable/apps').glob('*.svg')):
@@ -129,8 +145,16 @@ copy(brand/'one-ui.py','/usr/lib/oneos/one-ui')
 p('/usr/lib/oneos/one-ui').chmod(0o755)
 p('/usr/bin').mkdir(parents=True, exist_ok=True)
 if not p('/usr/bin/one-ui').is_symlink(): p('/usr/bin/one-ui').symlink_to('../lib/oneos/one-ui')
-for module in ('silver_glass.py','one_locale.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py','one_store.py','one_clipboard.py','one_text.py'):
+for module in ('silver_glass.py','one_locale.py','one_notifications.py','one_display.py','one_file_ops.py','one_network.py','one_radios.py','one_system.py','one_settings_pages.py','one_productivity.py','one_recovery.py','one_maintenance_ui.py','one_file_ui.py','one_daily_ui.py','one_windows.py','one_store.py','one_clipboard.py','one_text.py','one_touchpad.py'):
  copy(brand/module,'/usr/lib/oneos/'+module)
+put('/etc/X11/xorg.conf.d/60-oneos-touchpad.conf', '''Section "InputClass"
+    Identifier "One OS touchpad defaults"
+    MatchIsTouchpad "on"
+    MatchDriver "libinput"
+    Option "Tapping" "on"
+    Option "TappingButtonMap" "lrm"
+EndSection
+''')
 put('/usr/share/applications/one-ui-text.desktop',
     '[Desktop Entry]\nType=Application\nName=One Text\nGenericName=Text Editor\nGenericName[es]=Editor de texto\n'
     'Exec=/usr/bin/one-ui text %f\nIcon=oneos-text\nCategories=Utility;TextEditor;\n'
@@ -185,8 +209,8 @@ put('/etc/default/grub.d/60-oneos-splash.cfg',
 # Do not auto-login installed systems. Override only the default session selection.
 for filename in ('Main.qml','metadata.desktop'):
  copy(brand/'sddm'/filename,'/usr/share/sddm/themes/oneos-silver-glass/'+filename)
-copy(brand/'oneos.svg','/usr/share/sddm/themes/oneos-silver-glass/wallpaper.svg')
-put('/usr/share/sddm/themes/oneos-silver-glass/orbit.svg', app_art('orbit','iris','Standard'))
+copy(brand/'silver-dark.jpg','/usr/share/sddm/themes/oneos-silver-glass/wallpaper.jpg')
+copy(brand/'oneos-icon.svg','/usr/share/sddm/themes/oneos-silver-glass/orbit.svg')
 put('/etc/sddm.conf.d/99-oneos-session.conf','[General]\nInputMethod=\n\n[Autologin]\nSession=oneos.desktop\n[Users]\nRememberLastSession=true\n[Theme]\nCurrent=oneos-silver-glass\n')
 # Force the One OS session only after Live configuration has generated its login.
 # Installed systems keep normal password authentication and the KDE recovery choice.

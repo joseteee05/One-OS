@@ -177,9 +177,9 @@ def extract_boot(iso, directory):
     return extracted
 
 
-def uefi_options(directory):
+def uefi_options(directory, name='OVMF_VARS.fd'):
     ovmf = Path('/usr/share/OVMF')
-    variables = directory / 'OVMF_VARS.fd'
+    variables = directory / name
     shutil.copyfile(ovmf / 'OVMF_VARS_4M.fd', variables)
     return ('-machine', 'q35',
             '-drive', f"if=pflash,format=raw,readonly=on,file={ovmf / 'OVMF_CODE_4M.fd'}",
@@ -333,6 +333,14 @@ def boot_installed(directory, disk, update=None, firmware=(), browser=False):
     return None
 
 
+def verify_uefi_fallback(directory, disk):
+    firmware = uefi_options(directory, 'OVMF_VARS_fresh.fd')
+    with Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:
+        sign_in(vm, 'uefi-fallback-')
+        vm.command('quit')
+    print('PASS: The installed disk booted without ISO or any saved UEFI boot entry.', flush=True)
+
+
 def restore_after_reinstall(iso, directory, backup, media):
     disk = directory / 'reinstalled.qcow2'
     run('qemu-img', 'create', '-f', 'qcow2', str(disk), '40G')
@@ -368,10 +376,13 @@ if __name__ == '__main__':
     parser.add_argument('image', type=Path)
     parser.add_argument('--firmware', action='store_true')
     parser.add_argument('--uefi-install', action='store_true')
+    parser.add_argument('--uefi-fallback', action='store_true')
     parser.add_argument('--update-media', type=Path)
     parser.add_argument('--reinstall-iso', type=Path)
     parser.add_argument('--one-browser', action='store_true')
     args = parser.parse_args()
+    if args.uefi_fallback and (args.firmware or not args.uefi_install):
+        parser.error('--uefi-fallback requires an installed UEFI system')
     if args.reinstall_iso and not (args.update_media and args.uefi_install):
         parser.error('--reinstall-iso requires --update-media and --uefi-install')
     EVIDENCE.mkdir(exist_ok=True)
@@ -388,6 +399,8 @@ if __name__ == '__main__':
             install(image, directory, disk, firmware)
             backup = boot_installed(directory, disk, update, firmware, browser=args.one_browser)
             print('PASS: Installed, booted without ISO and verified One Shell sign-in and screen lock.', flush=True)
+            if args.uefi_fallback:
+                verify_uefi_fallback(directory, disk)
             if args.reinstall_iso:
                 EVIDENCE = EVIDENCE / 'after-reinstall'
                 EVIDENCE.mkdir()

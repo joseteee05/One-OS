@@ -9,16 +9,17 @@ os.umask(0o022)
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('stage', type=Path)
 parser.add_argument('output', type=Path)
-parser.add_argument('--revision', type=int, default=0)
+parser.add_argument('--revision', type=int)
 args = parser.parse_args()
-if args.revision < 0:
-    parser.error('revision must be non-negative')
-
 release = dict(line.split('=', 1) for line in (args.stage / 'etc/oneos-release').read_text().splitlines())
+revision = args.revision if args.revision is not None else int(release.get('ONEOS_PACKAGE_REVISION', '0'))
+if revision < 0:
+    parser.error('revision must be non-negative')
 channel = release['ONEOS_CHANNEL']
 if channel == 'beta':
-    version = f"{release['ONEOS_VERSION']}~beta{release['ONEOS_BUILD']}.{args.revision}"
-elif channel == 'stable' and args.revision == 0:
+    series = release.get('ONEOS_PACKAGE_SERIES', release['ONEOS_VERSION'])
+    version = f"{series}~beta{release['ONEOS_BUILD']}.{revision}"
+elif channel == 'stable' and revision == 0:
     version = release['ONEOS_VERSION']
 else:
     parser.error('use the beta channel with a revision, or the stable channel without one')
@@ -37,6 +38,7 @@ Description: One OS native desktop and session settings
 configuration = (
     '/etc/default/grub.d/60-oneos-splash.cfg',
     '/etc/sddm.conf.d/99-oneos-session.conf',
+    '/etc/X11/xorg.conf.d/60-oneos-touchpad.conf',
 )
-(control / 'conffiles').write_text(''.join(f'{path}\n' for path in configuration))
+(control / 'conffiles').write_text(''.join(f'{path}\n' for path in configuration if (args.stage / path.lstrip('/')).is_file()))
 subprocess.run(['dpkg-deb', '--root-owner-group', '--build', str(args.stage), str(args.output)], check=True)

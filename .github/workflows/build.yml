@@ -39,6 +39,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      artifact: ${{ steps.release.outputs.artifact }}
     steps:
       - uses: actions/checkout@v4
 
@@ -174,12 +176,13 @@ jobs:
           retention-days: 30
 
       - uses: sigstore/cosign-installer@v3
-        if: ${{ !inputs.browser_url && github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0') }}
+        if: ${{ github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0') }}
         with:
           cosign-release: 'v2.5.0'
 
       - name: Sign and check the One OS update package
-        if: ${{ !inputs.browser_url && github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0') }}
+        id: signed_update
+        if: ${{ github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0') }}
         run: |
           packages=(dist/oneos-desktop_*_all.deb)
           test "${#packages[@]}" -eq 1
@@ -190,6 +193,27 @@ jobs:
             --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com "$package"
           sudo install -m 644 "$bundle" "$package.sigstore.json"
+
+      - name: Encrypt the signed update for its recipient
+        if: ${{ inputs.browser_url && steps.signed_update.outcome == 'success' }}
+        env:
+          ISO_RECIPIENT: ${{ inputs.iso_recipient }}
+        run: |
+          bundle="$RUNNER_TEMP/oneos-signed-update.tar.age"
+          packages=(dist/oneos-desktop_*_all.deb)
+          package="${packages[0]##*/}"
+          tar -C dist -cf - "$package" "$package.sigstore.json" |
+            age --encrypt --recipient "$ISO_RECIPIENT" --output "$bundle"
+
+      - name: Upload the encrypted signed update
+        if: ${{ inputs.browser_url && steps.signed_update.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-signed-update-cifrada
+          path: ${{ runner.temp }}/oneos-signed-update.tar.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
 
       - name: Retain the verified update signature
         if: ${{ !inputs.browser_url && github.repository == 'joseteee05/One-OS' && (github.ref == 'refs/heads/beta-8' || github.ref == 'refs/tags/v1.0') }}
@@ -216,12 +240,12 @@ jobs:
         if: ${{ !cancelled() && steps.live.outcome == 'success' }}
         run: sudo /usr/bin/python3 tests/install-in-qemu.py "dist/${{ steps.release.outputs.artifact }}.iso" --firmware
 
-      - name: Install in UEFI and validate the installed system
+      - name: Install in UEFI and validate disk boot with and without saved firmware entries
         if: ${{ !cancelled() && steps.live.outcome == 'success' }}
         env:
           ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
         run: |
-          options=(--uefi-install)
+          options=(--uefi-install --uefi-fallback)
           if [[ -n "${ONEOS_BROWSER_DEB:-}" ]]; then options+=(--one-browser); fi
           sudo /usr/bin/python3 tests/install-in-qemu.py "dist/$ONEOS_ARTIFACT.iso" "${options[@]}"
 
@@ -250,6 +274,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERIFY_RUN_ID: ${{ inputs.verify_run_id }}
+          BUILD_ARTIFACT: ${{ needs.build.outputs.artifact }}
         run: |
           source_run="${VERIFY_RUN_ID:-$GITHUB_RUN_ID}"
           if [[ -n "$VERIFY_RUN_ID" ]]; then
@@ -260,8 +285,11 @@ jobs:
                 .path == ".github/workflows/build.yml" and .head_branch == "beta-8"'
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run/jobs" |
               jq --exit-status 'any(.jobs[]; .name == "build" and .conclusion == "success")'
+            BUILD_ARTIFACT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run/artifacts" |
+              jq --raw-output --exit-status '.artifacts[] | select(.expired == false and (.name | test("^OneOS-[0-9.]+-B08-x86_64$"))) | .name')
           fi
-          printf 'id=%s\n' "$source_run" >> "$GITHUB_OUTPUT"
+          [[ "$BUILD_ARTIFACT" =~ ^OneOS-[0-9.]+-B08-x86_64$ ]]
+          printf 'id=%s\nartifact=%s\n' "$source_run" "$BUILD_ARTIFACT" >> "$GITHUB_OUTPUT"
       - name: Install migration test tools
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
@@ -281,22 +309,26 @@ jobs:
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
-          name: OneOS-1.0-B08-x86_64
+          name: ${{ steps.beta8.outputs.artifact }}
           path: beta8
           run-id: ${{ steps.beta8.outputs.id }}
           github-token: ${{ github.token }}
       - name: Update Beta 7 in place, then reinstall Beta 8 and verify the external copy
+        env:
+          BETA8_ARTIFACT: ${{ steps.beta8.outputs.artifact }}
         run: |
           (cd beta7 && sha256sum --check SHA256SUMS.txt)
           (cd beta8 && sha256sum --check SHA256SUMS.txt)
           media="$RUNNER_TEMP/oneos-maintenance"
           mkdir -p "$media"
-          cp update/oneos-desktop_beta8.0_all.deb "$media/update.deb"
-          cp update/oneos-desktop_beta8.0_all.deb.sigstore.json "$media/update.deb.sigstore.json"
+          packages=(update/oneos-desktop_*_all.deb)
+          test "${#packages[@]}" = 1
+          cp "${packages[0]}" "$media/update.deb"
+          cp "${packages[0]}.sigstore.json" "$media/update.deb.sigstore.json"
           cp tests/installed-maintenance.sh tests/installed-recovery.sh tests/store-transaction.py "$media/"
           xorriso -as mkisofs -r -J -o "$RUNNER_TEMP/oneos-maintenance.iso" "$media"
           sudo /usr/bin/python3 tests/install-in-qemu.py beta7/OneOS-1.0-B07-x86_64.iso --uefi-install \
-            --update-media "$RUNNER_TEMP/oneos-maintenance.iso" --reinstall-iso beta8/OneOS-1.0-B08-x86_64.iso
+            --update-media "$RUNNER_TEMP/oneos-maintenance.iso" --reinstall-iso "beta8/$BETA8_ARTIFACT.iso"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -328,6 +360,7 @@ jobs:
             gh release create "$tag" --target "$GITHUB_SHA" --title 'One OS Native 1.0 Beta 8' \
               --notes 'Signed in-place update for One OS Beta 7. The ISO is distributed through GitHub Actions.' --draft --prerelease
           fi
-          gh release upload "$tag" update/oneos-desktop_beta8.0_all.deb \
-            update/oneos-desktop_beta8.0_all.deb.sigstore.json --clobber
+          packages=(update/oneos-desktop_*_all.deb)
+          test "${#packages[@]}" = 1
+          gh release upload "$tag" "${packages[0]}" "${packages[0]}.sigstore.json" --clobber
           gh release edit "$tag" --draft=false

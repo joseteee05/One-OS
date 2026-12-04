@@ -14,8 +14,9 @@ from one_notifications import Notifications
 from one_display import connected_outputs
 from one_windows import SnapPreview, place_window, set_workspace_names, tile_area
 from one_system import apply_saved_keyboard, installer_command, kernel_arguments, launch_installer
+from one_touchpad import restore_touchpads
 from silver_glass import (one_icon, appearance, apply_palette, asset, dark_appearance, graphics_profile, icon_variant, label,
-                          has_compositor, read_command, run_command, settings_text, wallpaper_path)
+                          has_compositor, read_command, run_command, settings_text, wallpaper_path, watch_settings)
 
 Qt = C.Qt
 UI = Path(__file__).with_name('one-ui.py') if os.environ.get('ONEOS_PREFLIGHT') == '1' else '/usr/bin/one-ui'
@@ -165,6 +166,8 @@ class GlassSurface(W.QWidget):
         self.dark = False
         self.reduce_transparency = False
         self.profile = 'silver'
+        self.backing = G.QPixmap()
+        self.appearance_key = None
         self.composited = os.environ.get('ONEOS_COMPOSITOR') == 'glx' and self.isWindow()
         if self.composited:
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -181,13 +184,27 @@ class GlassSurface(W.QWidget):
         super().resizeEvent(event)
 
     def paintEvent(self, event):
+        soft = self.wallpaper.soft
+        origin = C.QPoint()
+        if not self.composited and not self.reduce_transparency:
+            origin = self.mapToGlobal(C.QPoint()) - self.wallpaper.geometry.topLeft()
+        ratio = self.devicePixelRatioF()
+        key = (self.size(), ratio, origin, soft.cacheKey(), self.dark, self.reduce_transparency, self.profile)
+        if key != self.appearance_key:
+            self.appearance_key = key
+            self.backing = G.QPixmap(round(self.width() * ratio), round(self.height() * ratio))
+            self.backing.setDevicePixelRatio(ratio)
+            self.backing.fill(Qt.GlobalColor.transparent)
+            self.draw_surface(origin, soft)
         painter = G.QPainter(self)
+        painter.drawPixmap(0, 0, self.backing)
+
+    def draw_surface(self, origin, soft):
+        painter = G.QPainter(self.backing)
         painter.setRenderHint(G.QPainter.RenderHint.Antialiasing)
         painter.setClipPath(self.outline())
         if not self.composited and not self.reduce_transparency:
             painter.fillRect(self.rect(), G.QColor('#b9b4c4'))
-            origin = self.mapToGlobal(C.QPoint()) - self.wallpaper.geometry.topLeft()
-            soft = self.wallpaper.soft
             full = self.wallpaper.geometry
             if not soft.isNull() and not full.isEmpty():
                 dx, dy = soft.width() / full.width(), soft.height() / full.height()
@@ -196,15 +213,15 @@ class GlassSurface(W.QWidget):
                 painter.drawPixmap(C.QRectF(self.rect()), soft, source)
         tint = G.QLinearGradient(0, 0, 0, self.height())
         ultra = self.profile == 'ultra' and self.composited
-        tint.setColorAt(0, G.QColor(45, 45, 58, 158 if ultra else 226) if self.dark
-                        else G.QColor(251, 251, 255, 156 if ultra else 221))
-        tint.setColorAt(1, G.QColor(26, 26, 35, 219 if ultra else 236) if self.dark
-                        else G.QColor(221, 225, 238, 195 if ultra else 225))
+        tint.setColorAt(0, G.QColor(37, 49, 80, 158 if ultra else 220) if self.dark
+                        else G.QColor(251, 253, 255, 156 if ultra else 225))
+        tint.setColorAt(1, G.QColor(15, 23, 45, 219 if ultra else 234) if self.dark
+                        else G.QColor(213, 227, 255, 195 if ultra else 222))
         if self.reduce_transparency:
-            painter.fillRect(self.rect(), G.QColor('#292b33' if self.dark else '#eceef3'))
+            painter.fillRect(self.rect(), G.QColor('#222d47' if self.dark else '#edf2fb'))
         else:
             painter.fillRect(self.rect(), tint)
-        painter.setPen(G.QColor('#686075' if self.dark else '#f8faff'))
+        painter.setPen(G.QColor('#64779e' if self.dark else '#f8faff'))
         painter.drawPath(self.outline(0.7))
 
 
@@ -432,6 +449,8 @@ class Shell:
         self.dock_commands = {}
         self.window_classes = {}
         self.window_connection = None
+        self.window_notifier = None
+        self.window_dirty = False
         self.focus_maximized = False
         self.power_state = None
         self.visible_outputs = set()
@@ -440,6 +459,8 @@ class Shell:
         self.dock_entries = []
         self.known_windows = {}
         self.window_query = None
+        self.window_refresh = C.QTimer(app, interval=45, singleShot=True)
+        self.window_refresh.timeout.connect(self.refresh_windows)
         self.dock_timer = C.QTimer(app)
         self.dock_timer.setInterval(125)
         self.dock_timer.timeout.connect(self.update_dock_visibility)
@@ -460,12 +481,22 @@ class Shell:
         self.desktop.lower()
         if app.platformName() == 'xcb':
             try:
-                from Xlib import display, error
+                from Xlib import X, display, error
                 self.window_connection = display.Display()
                 self.window_error = error.XError
+                self.window_root = self.window_connection.screen().root
+                self.window_atom_events = {
+                    self.window_connection.intern_atom(name) for name in
+                    ('_NET_CLIENT_LIST', '_NET_ACTIVE_WINDOW', '_NET_WM_NAME', 'WM_NAME', '_NET_WM_STATE')
+                }
+                self.window_root.change_attributes(event_mask=X.PropertyChangeMask)
+                self.window_connection.flush()
+                self.window_notifier = C.QSocketNotifier(self.window_connection.fileno(), C.QSocketNotifier.Type.Read, app)
+                self.window_notifier.activated.connect(lambda *_: self.read_window_events())
             except (ImportError, OSError):
                 pass
             apply_saved_keyboard(app)
+            restore_touchpads(app, self.settings)
             C.QTimer.singleShot(800, self.restore_display_profiles)
             saved_names = self.settings.value('desktop/names', [], type=list)
             if saved_names:
@@ -484,9 +515,14 @@ class Shell:
         self.clock_timer.timeout.connect(self.tick)
         self.clock_timer.start(5000)
         self.tick()
+        self.power_timer = C.QTimer(app, interval=30000)
+        self.power_timer.timeout.connect(self.update_battery)
+        self.power_timer.start()
+        self.update_battery()
         self.stats_timer = C.QTimer(app)
         self.stats_timer.timeout.connect(self.refresh)
         self.stats_timer.start(2000)
+        watch_settings(app, self.settings, self.sync_preferences)
         if not live and app.platformName() == 'xcb' and os.environ.get('ONEOS_PREFLIGHT') != '1':
             C.QTimer.singleShot(1000, self.start_user_apps)
             self.updates_timer = C.QTimer(app, interval=3 * 60 * 60 * 1000)
@@ -494,6 +530,7 @@ class Shell:
             self.updates_timer.start()
             C.QTimer.singleShot(90000, self.check_app_updates)
         self.refresh()
+        self.refresh_windows()
 
     def start_user_apps(self):
         for identity in self.settings.value('desktop/startup_apps', [], type=list):
@@ -1007,6 +1044,16 @@ class Shell:
                                else now.toString('HH:mm') + '\n' + locale.toString(now.date(), 'dd MMM'))
         self.date.setText(locale.toString(now.date(), date_pattern))
         self.clock_face.setText(now.toString('HH:mm'))
+        hour = now.time().hour()
+        if hour < 12:
+            greeting = settings_text('Good morning', 'Buenos días')
+        elif hour < 19:
+            greeting = settings_text('Good afternoon', 'Buenas tardes')
+        else:
+            greeting = settings_text('Good evening', 'Buenas noches')
+        self.greeting.setText(greeting)
+
+    def update_battery(self):
         batteries = []
         for device in Path('/sys/class/power_supply').glob('*'):
             try:
@@ -1019,14 +1066,6 @@ class Shell:
             percentage = round(sum(batteries) / len(batteries))
             self.battery.setText(f'{percentage}%')
             self.battery.setToolTip(settings_text('Battery charge', 'Carga de la batería'))
-        hour = now.time().hour()
-        if hour < 12:
-            greeting = settings_text('Good morning', 'Buenos días')
-        elif hour < 19:
-            greeting = settings_text('Good afternoon', 'Buenas tardes')
-        else:
-            greeting = settings_text('Good evening', 'Buenas noches')
-        self.greeting.setText(greeting)
 
     @staticmethod
     def parse_windows(result):
@@ -1039,11 +1078,13 @@ class Shell:
                     windows[wid] = int(pid), title
         return windows
 
-    def refresh(self):
+    def sync_preferences(self):
         self.sync_appearance()
         self.sync_idle()
         self.sync_dock()
         self.select_screen()
+
+    def refresh(self):
         if self.widgets.isVisible():
             self.system.refresh()
             if not self.media.isHidden():
@@ -1053,7 +1094,20 @@ class Shell:
             self.calendar_date = key
             self.calendar.update_days()
         self.tasks = {key: task for key, task in self.tasks.items() if task.poll() is None}
+        if self.window_notifier is None:
+            self.refresh_windows()
+
+    def read_window_events(self):
+        while self.window_connection.pending_events():
+            event = self.window_connection.next_event()
+            if getattr(event, 'atom', None) in self.window_atom_events:
+                self.window_dirty = True
+        if self.window_dirty and not self.window_refresh.isActive():
+            self.window_refresh.start()
+
+    def refresh_windows(self):
         if self.window_query is None:
+            self.window_dirty = False
             self.window_query = read_command(self.app, ('wmctrl', '-lp'), self.update_indicators)
 
     def update_indicators(self, result):
@@ -1061,13 +1115,18 @@ class Shell:
         windows = self.parse_windows(result)
         self.window_classes = {wid: name for wid, name in self.window_classes.items() if wid in windows}
         if self.window_connection:
+            from Xlib import X
             for wid in windows.keys() - self.window_classes.keys():
                 try:
                     client = self.window_connection.create_resource_object('window', int(wid, 16))
                     names = client.get_wm_class() or ()
                     self.window_classes[wid] = '|'.join(name.casefold() for name in names)
+                    client.change_attributes(event_mask=X.PropertyChangeMask)
                 except (self.window_error, ValueError):
                     continue
+            self.window_connection.flush()
+            if self.window_notifier is not None:
+                self.read_window_events()
         self.known_windows = windows
         if self.classic:
             if self.active_window is None:

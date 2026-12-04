@@ -31,10 +31,33 @@ def watch_palette(app):
             apply_palette(app, *palette)
             previous = palette
 
-    timer = QtCore.QTimer(app)
-    timer.timeout.connect(refresh)
+    watch_settings(app, settings, refresh)
+
+
+def watch_settings(owner, settings, callback):
+    path = Path(settings.fileName())
+    watcher = QtCore.QFileSystemWatcher(owner)
+    debounce = QtCore.QTimer(owner, interval=65, singleShot=True)
+    clock = QtCore.QTimer(owner, interval=60000)
+
+    def refresh():
+        # QSettings writes atomically, so both a replaced file and a newly
+        # created settings directory need their watches attached again.
+        parent = next((part for part in path.parents if part.is_dir()), None)
+        if parent is not None and str(parent) not in watcher.directories():
+            if watcher.directories():
+                watcher.removePaths(watcher.directories())
+            watcher.addPath(str(parent))
+        if path.is_file() and str(path) not in watcher.files():
+            watcher.addPath(str(path))
+        callback()
+
+    watcher.fileChanged.connect(lambda _: debounce.start())
+    watcher.directoryChanged.connect(lambda _: debounce.start())
+    debounce.timeout.connect(refresh)
+    clock.timeout.connect(refresh)
+    clock.start()
     refresh()
-    timer.start(1200)
 
 
 def build_label():
@@ -147,6 +170,9 @@ def wallpaper_path(settings, dark, *, custom=True):
     selected = settings.value('appearance/wallpaper', '', type=str) if custom else ''
     if selected and Path(selected).is_file():
         return selected
+    painted = asset('silver-dark.jpg' if dark else 'silver-light.jpg')
+    if painted.is_file():
+        return str(painted)
     if dark:
         return str(asset('oneos-dark.svg'))
     return str(Path(__file__).with_name('oneos.svg')) if Path(__file__).with_name('oneos.svg').is_file() else WALLPAPER
@@ -156,14 +182,18 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
 
     if not QtGui.QColor(accent).isValid():
         accent = '#6879df'
-    ink = '#f3f3f6' if dark else '#23242a'
-    secondary = '#c3c4cf' if dark else '#555966'
-    surface = '#25262c' if dark else '#e9ebef'
-    highlight = '#3c3e48' if dark else '#fdfdff'
-    lowlight = '#282a33' if dark else '#e3e6ee'
-    edge = '#4e515e' if dark else '#ffffff'
-    selection = '#494558' if dark else '#e3e1ee'
-    pane = '#22242c' if dark else '#f6f7fa'
+    accent_color = QtGui.QColor(accent)
+    action = accent_color.darker(151).name()
+    action_hover = accent_color.darker(127).name()
+    ink = '#eef2ff' if dark else '#17213c'
+    secondary = '#b0bdda' if dark else '#54617d'
+    surface = '#171d2f' if dark else '#f0f3fb'
+    highlight = '#29364f' if dark else '#ffffff'
+    lowlight = '#202941' if dark else '#e8eefb'
+    edge = '#37445e' if dark else '#d8e1f3'
+    selection = '#304575' if dark else '#dbe6ff'
+    pane = '#1c263b' if dark else '#fafdff'
+    rails = '#1a2336' if dark else '#edf2fd'
     if app.style().objectName() != 'fusion':
         app.setStyle('Fusion')
     root = os.environ.get('ONEOS_ICON_DIR')
@@ -183,21 +213,23 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
     gradient = f'qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {highlight},stop:1 {lowlight})'
     stylesheet = f"""
         QWidget {{ font-family: "Inter", "Noto Sans", sans-serif; font-size: 13px; color: {ink}; }}
-        QMainWindow, QDialog {{ background: {gradient}; }}
-        QFrame#windowSurface {{ background: {gradient}; border: 1px solid {edge}; border-radius: 17px; }}
+        QMainWindow, QDialog {{ background: {surface}; }}
+        QFrame#windowSurface {{ background: {surface}; border: 1px solid {edge}; border-radius: 13px; }}
 
         QFrame#card {{ background: {pane}; border: 1px solid {edge}; border-radius: 15px; }}
-        QFrame#sidebar {{ background: {lowlight}; border: 1px solid {edge}; border-radius: 16px; }}
+        QFrame#sidebar {{ background: {rails}; border: 1px solid {edge}; border-radius: 14px; }}
         QFrame#settingsHeader, QFrame#featureSurface {{
-            background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {highlight},stop:1 {selection});
-            border: 1px solid {edge}; border-radius: 16px;
+            background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {pane},stop:1 {selection});
+            border: 1px solid {edge}; border-radius: 15px;
         }}
+        QFrame#settingsProfile {{ background: {pane}; border: 1px solid {edge}; border-radius: 11px; }}
         QLabel#metric {{ font-size: 23px; font-weight: 620; }}
         QCheckBox {{ spacing: 8px; padding: 4px 0; }}
         QTextBrowser, QPlainTextEdit {{
             background: {pane}; border: 1px solid {edge}; border-radius: 10px; padding: 5px;
         }}
-        QLabel#heading {{ font-size: 25px; font-weight: 650; }}
+        QLabel#heading {{ font-size: 25px; font-weight: 700; }}
+        QLabel#sectionName {{ font-size: 12px; color: {secondary}; font-weight: 650; }}
         QLabel#heroTitle {{ font-size: 47px; font-weight: 700; }}
         QLabel#sub, QLabel#status {{ color: {secondary}; }}
         QLabel#status {{ font-size: 11px; }}
@@ -211,8 +243,8 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
         QPushButton:hover, QToolButton:hover, QComboBox:hover {{ background: {highlight}; }}
         QPushButton:pressed, QToolButton:checked, QPushButton:checked {{ background: {selection}; }}
         QPushButton:disabled, QToolButton:disabled {{ color: {secondary}; }}
-        QPushButton#primary {{ background: #544368; color: white; border-color: #74618c; }}
-        QPushButton#primary:hover {{ background: #654f7e; }}
+        QPushButton#primary {{ background: {action}; color: white; border-color: {action}; font-weight: 650; }}
+        QPushButton#primary:hover {{ background: {action_hover}; }}
         QToolButton#barButton, QPushButton#barButton, QToolButton#calendarArrow {{
             background: transparent; padding: 2px 6px; border: 1px solid transparent; border-radius: 7px;
         }}
@@ -275,8 +307,11 @@ def apply_palette(app, dark, accent='#6879df', scale=100, variant=None):
         QSlider::handle:horizontal {{ width: 15px; margin: -5px 0; border-radius: 7px; background: {highlight}; border: 1px solid {edge}; }}
         QFrame#preview, QFrame#result {{ background: {pane}; border: 1px solid {edge}; border-radius: 13px; }}
         QListWidget#sections {{ background: transparent; border: 0; }}
-        QListWidget#sections::item {{ min-height: 31px; padding-left: 9px; }}
+        QListWidget#sections::item {{ min-height: 34px; padding-left: 8px; border-radius: 8px; }}
         QListWidget#sections::item:selected {{ background: {selection}; color: {ink}; }}
+        QListWidget#sections::item:disabled {{ background: transparent; color: {secondary}; }}
+        QListWidget#storeList::item {{ min-height: 43px; padding: 5px 8px; }}
+        QListWidget#storeList::item:selected {{ background: {selection}; color: {ink}; }}
         QLabel#filePreview {{ background: {pane}; border: 1px solid {edge}; border-radius: 13px; }}
         QScrollArea#settingsScroll, QWidget#settingsPage {{ background: transparent; border: none; }}
         QLabel#count {{ color: {secondary}; font-size: 11px; }}
@@ -303,10 +338,10 @@ def tile_icon(icon, size, dark):
     painter = QtGui.QPainter(pixmap)
     painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
     gradient = QtGui.QLinearGradient(0, 0, 0, size)
-    gradient.setColorAt(0, QtGui.QColor('#443d50' if dark else '#ffffff'))
-    gradient.setColorAt(1, QtGui.QColor('#2c2635' if dark else '#e2dbea'))
+    gradient.setColorAt(0, QtGui.QColor('#303f5e' if dark else '#ffffff'))
+    gradient.setColorAt(1, QtGui.QColor('#19243e' if dark else '#dce6fa'))
     painter.setBrush(gradient)
-    painter.setPen(QtGui.QColor('#716582' if dark else '#ffffff'))
+    painter.setPen(QtGui.QColor('#516484' if dark else '#e1e9fa'))
     painter.drawRoundedRect(QtCore.QRectF(1, 1, size - 2, size - 2), 12, 12)
     margin = size // 5
     icon.paint(painter, QtCore.QRect(margin, margin, size - 2 * margin, size - 2 * margin))
@@ -347,16 +382,17 @@ CORE_ICONS = {
 
 def one_icon(name, fallback=None):
     name = CORE_ICONS.get(name, name)
-    filename = asset('icons/' + name + '.png')
-    legacy = QtGui.QIcon(str(filename)) if filename.is_file() else QtGui.QIcon.fromTheme(fallback or name)
-    settings = appearance()
-    if icon_variant(settings) == 'Tinted' and re.fullmatch(r'[a-z-]+', name):
-        accent = settings.value('appearance/accent', '#6879df', type=str)
+    if QtGui.QIcon.themeName() == 'OneIconsTinted' and re.fullmatch(r'[a-z-]+', name):
+        accent = appearance().value('appearance/accent', '#6879df', type=str)
         if QtGui.QColor(accent).isValid():
             path = Path(os.environ.get('ONEOS_ICON_DIR', '/usr/share/icons')) / 'OneIconsTinted/scalable/apps' / f'oneos-{name}.svg'
             if path.is_file():
                 return tinted_icon(path, accent)
-    return QtGui.QIcon.fromTheme('oneos-' + name, legacy)
+    icon = QtGui.QIcon.fromTheme('oneos-' + name)
+    if not icon.isNull():
+        return icon
+    filename = asset('icons/' + name + '.png')
+    return QtGui.QIcon(str(filename)) if filename.is_file() else QtGui.QIcon.fromTheme(fallback or name)
 
 
 @lru_cache(maxsize=128)

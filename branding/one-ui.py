@@ -16,7 +16,7 @@ from one_text import TextEditor
 from one_system import KeyboardPanel, installer_command, launch_installer
 from silver_glass import (GlassArtwork, appearance, appearance_mode, apply_palette,
                           asset, build_label, dark_appearance, graphics_profile, icon_variant, label, one_icon, read_command,
-                          run_command, settings_text, tile_icon, watch_palette)
+                          run_command, settings_text, tile_icon, wallpaper_path, watch_palette)
 P=pathlib.Path
 home=P.home()
 def run(*args):
@@ -1156,7 +1156,7 @@ class Settings(Window):
  accents = ('#6879df', '#647e69', '#a66365', '#9d694a', '#9b853e', '#3c8586', '#5680a3', '#8767a5')
 
  def __init__(self, initial='Home'):
-  super().__init__(settings_text('One Settings', 'Ajustes'), (956, 648), glass=True, heading=False)
+  super().__init__(settings_text('One Settings', 'Ajustes'), (1020, 675), glass=True, heading=False)
   self.settings = appearance()
   self.preference_widgets = {}
   self.display_panel = None
@@ -1168,13 +1168,27 @@ class Settings(Window):
   body.setSpacing(13)
   self.outer.addLayout(body, 1)
   sidebar = W.QFrame(objectName='sidebar')
-  sidebar.setFixedWidth(213)
+  sidebar.setFixedWidth(232)
   rail = W.QVBoxLayout(sidebar)
-  rail.setContentsMargins(9, 11, 9, 10)
+  rail.setContentsMargins(10, 12, 10, 12)
+  rail.setSpacing(9)
+  profile = W.QFrame(objectName='settingsProfile')
+  profile_row = W.QHBoxLayout(profile)
+  profile_row.setContentsMargins(9, 7, 9, 7)
+  avatar = W.QLabel()
+  avatar.setPixmap(one_icon('settings').pixmap(35, 35))
+  profile_row.addWidget(avatar)
+  profile_text = W.QVBoxLayout()
+  profile_text.setSpacing(1)
+  profile_text.addWidget(label(settings_text('Settings', 'Ajustes'), 'widgetTitle'))
+  profile_text.addWidget(label(build_label(), 'status'))
+  profile_row.addLayout(profile_text, 1)
+  rail.addWidget(profile)
   self.query = W.QLineEdit(placeholderText=settings_text('Search settings', 'Buscar en Ajustes'))
   self.query.setClearButtonEnabled(True)
   rail.addWidget(self.query)
   self.navigation = W.QListWidget(objectName='sections')
+  self.navigation.setIconSize(C.QSize(23, 23))
   self.navigation.setHorizontalScrollBarPolicy(C.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
   self.navigation.setTextElideMode(C.Qt.TextElideMode.ElideRight)
   for name, spanish, icon, _keywords in SECTIONS:
@@ -1182,7 +1196,6 @@ class Settings(Window):
    item = W.QListWidgetItem(one_icon(icon), title, self.navigation)
    item.setToolTip(title)
   rail.addWidget(self.navigation, 1)
-  rail.addWidget(label(build_label(), 'status'))
   body.addWidget(sidebar)
   self.stack = W.QStackedWidget()
   self.stack.setMinimumSize(0, 0)
@@ -1250,9 +1263,12 @@ class Settings(Window):
   layout = W.QVBoxLayout(page)
   layout.setContentsMargins(5, 1, 5, 5)
   header = W.QFrame(objectName='settingsHeader')
-  header_layout = W.QVBoxLayout(header)
-  header_layout.setContentsMargins(15, 11, 15, 11)
-  header_layout.addWidget(label(self.section_title(title), 'heading'))
+  header_layout = W.QHBoxLayout(header)
+  header_layout.setContentsMargins(17, 13, 17, 13)
+  icon = W.QLabel()
+  icon.setPixmap(one_icon(SECTIONS[self.sections.index(title)][2]).pixmap(40, 40))
+  header_layout.addWidget(icon)
+  header_layout.addWidget(label(self.section_title(title), 'heading'), 1)
   layout.addWidget(header)
   scroll.setWidget(page)
   self.stack.addWidget(scroll)
@@ -1269,10 +1285,8 @@ class Settings(Window):
   choices = W.QHBoxLayout()
   modes.addLayout(choices)
   self.mode_buttons = W.QButtonGroup(self)
-  original = str(asset('oneos.svg'))
-  if not P(original).is_file():
-   original = '/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'
-  dark_path = str(asset('oneos-dark.svg'))
+  original = wallpaper_path(self.settings, False, custom=False)
+  dark_path = wallpaper_path(self.settings, True, custom=False)
   previews = (('light', settings_text('Light', 'Claro'), original),
               ('dark', settings_text('Dark', 'Oscuro'), dark_path),
               ('auto', settings_text('Auto', 'Automático'), original))
@@ -1283,7 +1297,7 @@ class Settings(Window):
    preview = G.QPixmap(path).scaled(166, 88, C.Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                                    C.Qt.TransformationMode.SmoothTransformation)
    if mode == 'auto' and not preview.isNull():
-    alternate = G.QPixmap(str(asset('oneos-dark.svg'))).scaled(preview.size())
+    alternate = G.QPixmap(dark_path).scaled(preview.size())
     painter = G.QPainter(preview)
     half = preview.width() // 2
     painter.drawPixmap(half, 0, alternate.copy(half, 0, preview.width() - half, preview.height()))
@@ -1331,7 +1345,7 @@ class Settings(Window):
 
   device = self.card(side, settings_text('This device', 'Este equipo'))
   device.addWidget(label(platform.node(), 'widgetTitle'))
-  artwork = GlassArtwork(asset('silver-orbit.svg'))
+  artwork = GlassArtwork(asset('oneos-icon.svg'))
   artwork.setMinimumHeight(98)
   device.addWidget(artwork)
   device.addWidget(label(f'{platform.machine()} · Linux {platform.release().split("-")[0]}', 'sub'))
@@ -1488,7 +1502,7 @@ class Settings(Window):
 
  def build_updates(self, page):
   self.card(page, settings_text('One OS update channel', 'Canal de actualizaciones de One OS')).addWidget(UpdatePanel())
-  packages = self.card(page, settings_text('Debian packages', 'Paquetes de Debian'))
+  packages = self.card(page, settings_text('System packages', 'Paquetes del sistema'))
   pending_button(packages, settings_text('List available updates', 'Consultar actualizaciones disponibles'),
                  ('pkcon', '--plain', 'get-updates'), settings_text('PackageKit unavailable', 'PackageKit no disponible'))
   command_button(self, packages, settings_text('Manage system updates', 'Gestionar actualizaciones del sistema'),
@@ -1583,7 +1597,7 @@ class About(Window):
  def __init__(self):
   super().__init__('One OS by iOne', (365, 470), glass=True, heading=False)
   v = self.card(self.outer, 'One OS by iOne')
-  orbit = GlassArtwork(asset('silver-orbit.svg'))
+  orbit = GlassArtwork(asset('oneos-icon.svg'))
   orbit.setMinimumHeight(135)
   v.addWidget(orbit)
   title = label('One OS', 'heroTitle')
@@ -1622,7 +1636,7 @@ class Welcome(Window):
   message.addStretch()
   hero.addLayout(message, 1)
 
-  hero.addWidget(GlassArtwork(asset('silver-orbit.svg')), 1)
+  hero.addWidget(GlassArtwork(asset('oneos-icon.svg')), 1)
   content.addLayout(hero, 1)
   shortcuts = W.QHBoxLayout()
   for name, icon_name, target in (
