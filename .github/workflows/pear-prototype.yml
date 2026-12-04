@@ -1,15 +1,15 @@
-name: One OS 2.2 Plasma preview
+name: One OS 2.2 stock Pear remix
 
 on:
   push:
-    branches: [prototype-pear]
+    branches: [pear-stock-remix]
     paths:
       - .github/workflows/pear-prototype.yml
       - scripts/build-pear-prototype.sh
       - scripts/fetch-pear-base.sh
       - scripts/pear-base.conf
       - scripts/rebrand-pear.py
-      - tests/pear-prototype-live.py
+      - tests/pear-stock-install.py
       - branding/**
   workflow_dispatch:
 
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   live:
-    if: github.ref == 'refs/heads/prototype-pear'
+    if: github.ref == 'refs/heads/pear-stock-remix'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -34,7 +34,7 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends age xorriso squashfs-tools isolinux mtools initramfs-tools-core librsvg2-bin qemu-system-x86 qemu-utils ovmf python3-pil tesseract-ocr
+          sudo apt-get install -y --no-install-recommends age xorriso squashfs-tools isolinux mtools initramfs-tools-core cpio zstd librsvg2-bin qemu-system-x86 qemu-utils ovmf python3-pil tesseract-ocr
           if [[ -e /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
 
       - name: Verify the user-supplied assets
@@ -69,8 +69,8 @@ jobs:
           ONEOS_PEAR_BASE: ${{ runner.temp }}/oneos-pear-cache/base.iso
         run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_PEAR_BASE,RUNNER_TEMP bash scripts/build-pear-prototype.sh
 
-      - name: Boot the ISO and photograph the native desktop
-        run: /usr/bin/python3 tests/pear-prototype-live.py dist/OneOS-2.2-Preview-x86_64.iso
+      - name: Install the ISO and boot the installed disk without media
+        run: /usr/bin/python3 tests/pear-stock-install.py dist/OneOS-2.2-Preview-R2-x86_64.iso
 
       - name: Upload virtual machine screenshots
         if: always()
@@ -82,13 +82,13 @@ jobs:
           retention-days: 7
 
       - name: Stage the single ISO for private delivery
-        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        if: ${{ success() && steps.assemble.outcome == 'success' }}
         id: transfer
         run: |
           set -o pipefail
           ( cd dist; sha256sum --check SHA256SUMS.txt )
           mkdir relay
-          age --encrypt --recipient "$ONEOS_ISO_RECIPIENT" dist/OneOS-2.2-Preview-x86_64.iso |
+          age --encrypt --recipient "$ONEOS_ISO_RECIPIENT" dist/OneOS-2.2-Preview-R2-x86_64.iso |
             split -b 384M -d -a 2 - relay/part-
           parts=$(find relay -maxdepth 1 -name 'part-[0-9][0-9]' | wc -l)
           (( parts >= 1 && parts <= 10 ))

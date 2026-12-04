@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Exercise the stock setup wizard and boot the installed UEFI disk without an ISO."""
+
+import importlib.util
+from pathlib import Path
+import re
+import sys
+import tempfile
+import time
+
+from PIL import Image
+
+
+STOCK_DESKTOP = r'Install One OS|Instalar One OS'
+
+
+def boot_to_desktop(vm):
+    first = vm.wait_text([STOCK_DESKTOP, r'One OS Live \((?:RAM|Normal)\)'],
+                         timeout=210, stage='boot-menu-or-desktop', raw=True)
+    title = ' '.join(word['text'] for word in first)
+    if re.search(r'One OS Live \(RAM\)', title, re.I):
+        vm.key('right')
+        vm.wait_text([r'One OS Live \(Normal\)'], timeout=20, stage='boot-normal', raw=True)
+        vm.key('ret')
+    elif re.search(r'One OS Live \(Normal\)', title, re.I):
+        vm.key('ret')
+    vm.wait_text([STOCK_DESKTOP], timeout=270, stage='escritorio-live', raw=True)
+
+
+def open_installer(vm):
+    vm.key('alt', 'space')
+    vm.text('bin_install')
+    vm.key('ret')
+    vm.click_text(r'Install\s+One OS|Instalar\s+One OS|^Install$', 'installer-front-end',
+                  timeout=110, region=(.20, .18, .80, .79))
+    for number in range(1, 4):
+        vm.click_text(r'^Continue$|^Continuar$', f'installer-continue-{number}', timeout=55,
+                      region=(.12, .23, .91, .94))
+        time.sleep(2)
+    vm.wait_text([r'Welcome to the .*installer', r'One OS Installer', r'Bienvenido.*instalad'],
+                 timeout=140, stage='calamares-open')
+
+
+def install(vm):
+    for _ in range(3):
+        vm.key('alt', 'n')
+        time.sleep(2)
+    vm.click_text(r'Erase disk', 'installer-disposable-disk', timeout=60)
+    vm.key('alt', 'n')
+    vm.wait_text([r'Erase disk.*vda', r'Installation Summary'], timeout=70, stage='installer-summary')
+    vm.key('alt', 'i')
+    confirmation = vm.wait_text([r'^Install Now$', r'Toggle log', r'Filling up filesystems',
+                                 r'The rest of the installation is automated', r'All done'],
+                                timeout=120, stage='installer-confirm')
+    if ' '.join(row['text'] for row in confirmation).lower() == 'install now':
+        vm.click_text(r'^Install Now$', 'installer-confirm-erase')
+    vm.wait_text([r'All done', r'Installation is complete', r'Installation complete', r'Restart now'],
+                 timeout=1180, stage='07-installation-completed')
+    vm.command('quit')
+
+
+def verify_first_disk_boot(vm, evidence):
+    vm.wait_text([r'Welcome to One OS', r'Select Your Country', r'Choose Your Language', r'Written and Spoken',
+                  r'Choose a language', r'Press .* to hear how to set up', r'Get Started', r'\bContinue\b'],
+                 timeout=250, stage='installed-first-setup', raw=True)
+    vm.command('screendump', filename=str(vm.image))
+    with Image.open(vm.image) as screen:
+        screen.save(evidence / 'arranque-desde-disco.png')
+    vm.command('quit')
+
+
+def main():
+    iso = Path(sys.argv[1]).resolve(strict=True)
+    spec = importlib.util.spec_from_file_location('vm_tools', Path(__file__).with_name('install-in-qemu.py'))
+    tools = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tools)
+    tools.EVIDENCE.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory() as work:
+        directory = Path(work)
+        disk = directory / 'blank.qcow2'
+        tools.run('qemu-img', 'create', '-f', 'qcow2', str(disk), '40G')
+        firmware = tools.uefi_options(directory)
+        with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware) as vm:
+            boot_to_desktop(vm)
+            open_installer(vm)
+            install(vm)
+        with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:
+            verify_first_disk_boot(vm, tools.EVIDENCE)
+    print('PASS: The stock installer finished and the installed disk booted UEFI with no ISO attached.', flush=True)
+
+
+if __name__ == '__main__':
+    main()
