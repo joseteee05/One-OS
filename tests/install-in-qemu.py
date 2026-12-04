@@ -22,6 +22,7 @@ EVIDENCE = Path('evidence').resolve()
 ACCOUNT = 'oneosqa'
 PASSWORD = 'OneosLab4738'
 MAINTENANCE_PORT = 'org.ione.maintenance'
+LIVE_DESKTOP = r'Welcome to One OS|Explore (?:the )?desktop|Try the system from the Live session|One OS Installer'
 
 
 def run(*command):
@@ -103,35 +104,44 @@ class Qemu:
         self.command('input-send-event', events=[release])
         time.sleep(0.15)
 
-    def screen_text(self, *, raw=False):
+    def screen_text(self, *, raw=False, region=None):
         self.command('screendump', filename=str(self.image))
         with Image.open(self.image) as screen:
             self.size = screen.size
+            offset_x = offset_y = 0
+            if region:
+                left, top, right, bottom = region
+                offset_x, offset_y = int(left * screen.width), int(top * screen.height)
+                screen = screen.crop((offset_x, offset_y, int(right * screen.width), int(bottom * screen.height)))
             bitmap = screen if raw else ImageOps.autocontrast(screen.convert('L').resize((screen.width * 2, screen.height * 2)))
             bitmap.save(self.image.with_suffix('.png'))
-        table = run('tesseract', str(self.image.with_suffix('.png')), 'stdout', '--psm', '11', 'tsv').decode()
+        table = run('tesseract', str(self.image.with_suffix('.png')), 'stdout', '--psm', '6' if region else '11', 'tsv').decode()
         lines = {}
         for row in csv.DictReader(io.StringIO(table), delimiter='\t'):
             if not row['text'].strip() or row['level'] != '5':
                 continue
+            scale = 1 if raw else 2
+            row['left'] = int(row['left']) + offset_x * scale
+            row['top'] = int(row['top']) + offset_y * scale
             key = row['block_num'], row['par_num'], row['line_num']
             lines.setdefault(key, []).append(row)
         return list(lines.values())
 
-    def wait_text(self, patterns, timeout=100, *, stage, raw=False):
+    def wait_text(self, patterns, timeout=100, *, stage, raw=False, region=None, alternate=None):
         deadline = time.monotonic() + timeout
         patterns = [re.compile(pattern, re.I) for pattern in patterns]
         matches = []
         while time.monotonic() < deadline:
-            lines = self.screen_text(raw=raw)
-            matches = [' '.join(row['text'] for row in line) for line in lines]
-            for pattern in patterns:
-                for line, text in reversed(list(zip(lines, matches))):
-                    if pattern.search(text):
-                        with Image.open(self.image) as screen:
-                            screen.save(EVIDENCE / f'{stage}.png')
-                        print(f'{stage}: {text}', flush=True)
-                        return line
+            for crop in (region,) if alternate is None else (region, alternate):
+                lines = self.screen_text(raw=raw, region=crop)
+                matches = [' '.join(row['text'] for row in line) for line in lines]
+                for pattern in patterns:
+                    for line, text in reversed(list(zip(lines, matches))):
+                        if pattern.search(text):
+                            with Image.open(self.image) as screen:
+                                screen.save(EVIDENCE / f'{stage}.png')
+                            print(f'{stage}: {text}', flush=True)
+                            return line
             if stage == '07-installation-completed' and any(re.search(r'installation failed|error occurred', text, re.I) for text in matches):
                 break
             time.sleep(1)
@@ -202,14 +212,15 @@ def install(iso, directory, disk, firmware=()):
                                  timeout=180, stage='installed-uefi-live-entry')
             if re.search(r'Live Boot Menu|Live system', ' '.join(word['text'] for word in first), re.I):
                 vm.key('ret')
-            # The purple install button sits directly above the secondary action.
-            # Tesseract can skip light text on the primary button at this resolution.
-            explore = vm.wait_text([r'^Explore the desktop$'], timeout=180, stage='installed-uefi-welcome')
-            left = min(int(row['left']) for row in explore)
-            right = max(int(row['left']) + int(row['width']) for row in explore)
-            top = min(int(row['top']) for row in explore)
-            bottom = max(int(row['top']) + int(row['height']) for row in explore)
-            vm.click((left + right) / 4, (top + bottom) / 4 - 36)
+            # Restrict the second OCR pass to the two actions if the wallpaper obscures them.
+            action = vm.wait_text([r'Install One OS', r'Explore (?:the )?desktop'], timeout=180,
+                                  stage='installed-uefi-welcome', alternate=(.22, .45, .51, .57))
+            left = min(int(row['left']) for row in action)
+            right = max(int(row['left']) + int(row['width']) for row in action)
+            top = min(int(row['top']) for row in action)
+            bottom = max(int(row['top']) + int(row['height']) for row in action)
+            offset = 36 if re.search(r'Explore', ' '.join(row['text'] for row in action), re.I) else 0
+            vm.click((left + right) / 4, (top + bottom) / 4 - offset)
         vm.wait_text([r'Welcome to the .* installer', r'One OS Installer'], timeout=420, stage='01-installer')
         for _ in range(3):
             vm.key('alt', 'n')
@@ -357,16 +368,15 @@ def restore_after_reinstall(iso, directory, backup, media):
     print('PASS: Reinstalled Beta 8 and verified both independent backups from the read-only disk.', flush=True)
 def firmware_boot(iso, directory, disk):
     optical_media = ('-cdrom', str(iso), '-boot', 'order=d,menu=off')
-    desktop = r'Welcome to One OS|Explore One OS|One OS Installer'
     for name in ('BIOS', 'UEFI'):
         firmware = uefi_options(directory) if name == 'UEFI' else ()
         with Qemu(directory, disk, *optical_media, *firmware) as vm:
             stage = f'live-firmware-{name.lower()}'
-            first = vm.wait_text([desktop, r'Boot menu|GNU GRUB|Press ENTER to boot|Live system'],
+            first = vm.wait_text([LIVE_DESKTOP, r'Boot menu|GNU GRUB|Press ENTER to boot|Live system'],
                                  timeout=120, stage=stage + '-menu-or-desktop')
-            if not re.search(desktop, ' '.join(word['text'] for word in first), re.I):
+            if not re.search(LIVE_DESKTOP, ' '.join(word['text'] for word in first), re.I):
                 vm.key('ret')
-                vm.wait_text([desktop], timeout=180, stage=stage)
+                vm.wait_text([LIVE_DESKTOP], timeout=180, stage=stage, alternate=(.22, .30, .51, .57))
             vm.command('quit')
         print(f'PASS: {name} booted the Live desktop through the ISO bootloader.', flush=True)
 
