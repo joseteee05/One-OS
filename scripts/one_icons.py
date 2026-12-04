@@ -296,6 +296,12 @@ def install_themes(output):
     originals = {**artwork, **{alias: artwork[name] for alias, name in VIVID_ALIASES.items() if name in artwork}}
     devices = {name: originals.get(name) or originals.get(art) for name, art in DEVICE_ART.items()}
     devices = {**originals, **{name: image for name, image in devices.items() if image}}
+    references = {
+        'apps': {f'oneos-{name}': originals[name] for name in APPS.keys() & originals.keys() if name != 'welcome'},
+        'places': {name: originals[name] for name in PLACES.keys() & originals.keys()},
+        'mimetypes': {name: artwork[FILE_ART[extension]] for name, extension in MIME.items() if FILE_ART[extension] in artwork},
+        'devices': {name: devices[name] for name in DEVICES.keys() & devices.keys()},
+    }
     for variant in VARIANTS:
         contexts = {'apps': 'Applications', 'places': 'Places', 'mimetypes': 'MimeTypes',
                     'devices': 'Devices', 'status': 'Status'}
@@ -327,7 +333,18 @@ def install_themes(output):
             collections['vivid'] = ((f'oneos-vivid-{name}', png_art(path)) for name, path in artwork.items())
         for directory, entries in collections.items():
             for name, svg in entries:
-                (theme / 'scalable' / directory / f'{name}.svg').write_text(svg, encoding='utf-8')
+                target = theme / 'scalable' / directory / f'{name}.svg'
+                reference = references.get(directory, {}).get(name) if has_vivid else None
+                if target.is_symlink():
+                    target.unlink()
+                if reference:
+                    target.unlink(missing_ok=True)
+                    target.symlink_to(f'../vivid/oneos-vivid-{reference.stem}.svg')
+                elif directory == 'vivid' and variant == 'Dark':
+                    target.unlink(missing_ok=True)
+                    target.symlink_to(f'../../../OneIconsStandard/scalable/vivid/{name}.svg')
+                else:
+                    target.write_text(svg, encoding='utf-8')
 
 
 if __name__ == '__main__':
