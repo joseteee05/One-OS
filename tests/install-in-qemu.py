@@ -150,8 +150,8 @@ class Qemu:
             screen.save(EVIDENCE / f'{stage}-timeout.png')
         raise RuntimeError(f'{stage}: screen did not show an expected control. Text: {matches}')
 
-    def click_text(self, pattern, stage, timeout=100):
-        line = self.wait_text([pattern], timeout, stage=stage)
+    def click_text(self, pattern, stage, timeout=100, *, region=None):
+        line = self.wait_text([pattern], timeout, stage=stage, region=region)
         left = min(int(row['left']) for row in line)
         right = max(int(row['left']) + int(row['width']) for row in line)
         top = min(int(row['top']) for row in line)
@@ -251,7 +251,9 @@ def install(iso, directory, disk, firmware=()):
 def sign_in(vm, prefix=""):
     vm.wait_text([r'Sign in to your local account'], timeout=420, stage=f'{prefix}08-login-from-disk')
     vm.wait_text([r'One OS.*Silver Glass'], timeout=30, stage=f'{prefix}09-one-os-default-session')
-    vm.click_text(r'\b(?:Username|oneosqa)\b', f'{prefix}09-username')
+    # Read the small username field on its own so the lock-screen clock and
+    # background do not interfere with text recognition.
+    vm.click_text(r'\b(?:Username|oneosqa)\b', f'{prefix}09-username', region=(.575, .493, .91, .571))
     vm.key('ctrl', 'a')
     vm.text(ACCOUNT)
     vm.key('tab')
