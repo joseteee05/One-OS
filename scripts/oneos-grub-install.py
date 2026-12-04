@@ -77,7 +77,8 @@ def main(arguments):
 
     esp = Path(options['efi-directory'])
     subprocess.run(['mountpoint', '-q', str(esp)], check=True)
-    result = subprocess.run(command, stderr=subprocess.PIPE, text=True, errors='replace')
+    environment = {**os.environ, 'LC_ALL': 'C'}
+    result = subprocess.run(command, stderr=subprocess.PIPE, text=True, errors='replace', env=environment)
     sys.stderr.write(result.stderr)
     if result.returncode:
         if not FIRMWARE_ERROR.search(result.stderr):
