@@ -79,6 +79,15 @@ def desktop_identity(root, art, logo):
     for destination in ('etc/xdg/mimeapps.list', 'etc/skel/.config/mimeapps.list', 'home/liveuser/.config/mimeapps.list'):
         set_values(root / destination, 'Default Applications', {mime: BROWSER + ';' for mime in WEB_MIME})
 
+    # The Live session starts offline. Leave its optional weather widget available in Plasma.
+    for path in (root / 'home/liveuser/.config').glob('*appletsrc'):
+        sections = re.split(r'(?m)(?=^\[)', path.read_text())
+        weather = [entry.partition('\n')[0] for entry in sections
+                   if re.search(r'(?m)^plugin=PearWeather$', entry)]
+        if weather:
+            path.write_text(''.join(entry for entry in sections if not any(
+                entry.startswith(group + '\n') or entry.startswith(group + '[') for group in weather)))
+
     copy(BRAND / 'oneos-icon.svg', root / 'usr/share/extras/drawing.svg')
     copy(BRAND / 'oneos-icon.svg', root / 'usr/share/extras/drawing-black.svg')
     copy(BRAND / 'oneos-icon.svg', root / 'usr/share/extras/pearlogo.svg')

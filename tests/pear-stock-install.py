@@ -11,7 +11,8 @@ import time
 from PIL import Image
 
 
-STOCK_DESKTOP = r'Install One OS|Instalar One OS'
+STOCK_DESKTOP = r'(?:Install|Instalar)\W+One\W+OS'
+FIRST_SETUP = r'Select Your Country|Choose Your Language|Written and Spoken|Choose a language'
 
 
 def boot_to_desktop(vm):
@@ -29,12 +30,12 @@ def boot_to_desktop(vm):
 
 def open_installer(vm):
     vm.key('alt', 'space')
-    vm.text('bin_install')
+    vm.text('bash /usr/local/bin/bin_install')
     vm.key('ret')
-    vm.click_text(r'Install\s+One OS|Instalar\s+One OS|^Install$', 'installer-front-end',
+    vm.click_text(STOCK_DESKTOP + r'|^Install$', 'installer-front-end',
                   timeout=110, region=(.20, .18, .80, .79))
     for number in range(1, 4):
-        vm.click_text(r'^Continue$|^Continuar$', f'installer-continue-{number}', timeout=55,
+        vm.click_text(r'^(?:Continue|Continuar)\W*$', f'installer-continue-{number}', timeout=55,
                       region=(.12, .23, .91, .94))
         time.sleep(2)
     vm.wait_text([r'Welcome to the .*installer', r'One OS Installer', r'Bienvenido.*instalad'],
@@ -60,9 +61,11 @@ def install(vm):
 
 
 def verify_first_disk_boot(vm, evidence):
-    vm.wait_text([r'Welcome to One OS', r'Select Your Country', r'Choose Your Language', r'Written and Spoken',
-                  r'Choose a language', r'Press .* to hear how to set up', r'Get Started', r'\bContinue\b'],
-                 timeout=250, stage='installed-first-setup', raw=True)
+    first = vm.wait_text([FIRST_SETUP, r'^Continue$'], timeout=250,
+                         stage='installed-first-setup')
+    if not re.search(FIRST_SETUP, ' '.join(word['text'] for word in first), re.I):
+        vm.click_text(r'^Continue$', 'installed-start-setup', timeout=35, region=(.20, .60, .94, .96))
+        vm.wait_text([FIRST_SETUP], timeout=70, stage='installed-country-or-language')
     vm.command('screendump', filename=str(vm.image))
     with Image.open(vm.image) as screen:
         screen.save(evidence / 'arranque-desde-disco.png')
