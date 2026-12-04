@@ -14,6 +14,7 @@ done < "/proc/$session/environ"
 
 fixture=$(mktemp -d)
 chmod 755 "$fixture"
+install -d -m 700 -o "$account" -g "$(id -gn "$account")" "$fixture/browser-profile"
 printf '<!doctype html><title>One Browser verification page</title><h1>One Browser verification page</h1>\n' > "$fixture/oneos-browser-ci.html"
 runuser -u "$account" -- /usr/bin/python3 -u -m http.server 18743 --bind 127.0.0.1 --directory "$fixture" > "$fixture/http.log" 2>&1 &
 http_pid=$!
@@ -30,19 +31,21 @@ for attempt in $(seq 1 20); do
   sleep .2
 done
 
-runuser -u "$account" -- env "${settings[@]}" /usr/bin/one-browser http://127.0.0.1:18743/oneos-browser-ci.html > "$fixture/browser.log" 2>&1 &
+runuser -u "$account" -- env "${settings[@]}" /usr/bin/one-browser \
+  --disable-gpu --user-data-dir="$fixture/browser-profile" \
+  http://127.0.0.1:18743/oneos-browser-ci.html > "$fixture/browser.log" 2>&1 &
 browser_pid=$!
-for attempt in $(seq 1 45); do
+for attempt in $(seq 1 90); do
   if grep -Fq 'GET /oneos-browser-ci.html HTTP/1.1" 200' "$fixture/http.log" &&
-     runuser -u "$account" -- env "${settings[@]}" wmctrl -lx | grep -iE 'One Browser|one-browser|onebrowser' >/dev/null; then
+     runuser -u "$account" -- env "${settings[@]}" wmctrl -lx | grep -Fi 'One Browser verification page' >/dev/null; then
     cat "$fixture/http.log"
     echo 'ONEOS_BROWSER_READY'
     # Keep the window on screen until the QEMU host takes its capture.
     sleep 10
     exit 0
   fi
-  if ! kill -0 "$browser_pid" 2>/dev/null; then break; fi
   sleep 1
 done
 cat "$fixture/http.log" "$fixture/browser.log"
+runuser -u "$account" -- env "${settings[@]}" wmctrl -lx || true
 exit 1

@@ -130,6 +130,7 @@ jobs:
         run: sudo env ONEOS_JOBS=4 ONEOS_BROWSER_DEB="${ONEOS_BROWSER_DEB:-}" ONEOS_ICON_ART="${ONEOS_ICON_ART:-}" bash build.sh
 
       - name: Verify generated ISO hash
+        id: iso_verified
         run: cd dist && sha256sum --check SHA256SUMS.txt
 
       - name: Encrypt the ISO for its recipient
@@ -254,11 +255,11 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Boot the ISO with BIOS and UEFI
-        if: ${{ !cancelled() && steps.live.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.iso_verified.outcome == 'success' }}
         run: sudo /usr/bin/python3 tests/install-in-qemu.py "dist/${{ steps.release.outputs.artifact }}.iso" --firmware
 
       - name: Install in UEFI and validate disk boot with and without saved firmware entries
-        if: ${{ !cancelled() && steps.live.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.iso_verified.outcome == 'success' }}
         env:
           ONEOS_ARTIFACT: ${{ steps.release.outputs.artifact }}
         run: |
