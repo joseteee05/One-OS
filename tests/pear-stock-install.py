@@ -12,7 +12,8 @@ from PIL import Image
 
 
 STOCK_DESKTOP = r'(?:Install|Instalar)\W+One\W+OS'
-FIRST_SETUP = r'Select Your Country|Choose Your Language|Written and Spoken|Choose a language'
+FIRST_SETUP = r'(?:Select|Choose) Your (?:Country|Language)|Written and Spoken|Choose a language'
+SETUP_BUTTON = (.40, .86, .61, .97)
 
 
 def boot_to_desktop(vm):
@@ -66,9 +67,9 @@ def install(vm):
 
 def verify_first_disk_boot(vm, evidence):
     first = vm.wait_text([FIRST_SETUP, r'^Continue$'], timeout=250,
-                         stage='installed-first-setup')
+                         stage='installed-first-setup', alternate=SETUP_BUTTON)
     if not re.search(FIRST_SETUP, ' '.join(word['text'] for word in first), re.I):
-        vm.click_text(r'^Continue$', 'installed-start-setup', timeout=35, region=(.20, .60, .94, .96))
+        vm.click_text(r'^Continue$', 'installed-start-setup', timeout=35, region=SETUP_BUTTON)
         vm.wait_text([FIRST_SETUP], timeout=70, stage='installed-country-or-language')
     vm.command('screendump', filename=str(vm.image))
     with Image.open(vm.image) as screen:

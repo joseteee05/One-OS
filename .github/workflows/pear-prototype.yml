@@ -83,7 +83,7 @@ jobs:
           retention-days: 7
 
       - name: Stage the single ISO for private delivery
-        if: ${{ success() && steps.assemble.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
         id: transfer
         run: |
           set -o pipefail
