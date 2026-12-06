@@ -209,6 +209,11 @@ def desktop_apps(root):
     for name in ('Main.qml', 'sections.json'):
         copy(BRAND / 'settings' / name, share / name)
     applications = root / 'usr/share/applications'
+    browser = applications / BROWSER
+    browser.write_text(assign(browser.read_text(), {'Exec': '/usr/lib/oneos/launch-browser %U'}))
+    launcher = root / 'usr/lib/oneos/launch-browser'
+    copy(BRAND / 'oneos-browser-launch.sh', launcher)
+    launcher.chmod(0o755)
     put(applications / 'oneos-settings.desktop',
         '[Desktop Entry]\nType=Application\nName=One OS Settings\nName[es]=Ajustes de One OS\n'
         'Exec=/usr/bin/oneos-settings\nIcon=oneos-vivid-settings\nCategories=System;Settings;\nTerminal=false\n')

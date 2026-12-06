@@ -169,7 +169,11 @@ def check_browser(vm, stage):
             '&& python3 -m http.server 18743 --bind 127.0.0.1 --directory /tmp/oneos-browser-qa '
             '& sleep 1 && xdg-open http://127.0.0.1:18743')
     vm.key('ret')
-    vm.wait_text([r'One Browser verification page'], timeout=100, stage=stage)
+    ready = vm.wait_text([r'One Browser verification page', r'GET\s+/\s+HTTP\S+\s+200'],
+                         timeout=90, stage=stage + '-respuesta')
+    if not re.search(r'One Browser verification page', screen_text(ready), re.I):
+        vm.key('alt', 'tab')
+    vm.wait_text([r'One Browser verification page'], timeout=60, stage=stage)
     vm.key('alt', 'f4')
     vm.key('alt', 'f4')
     time.sleep(1.0)
