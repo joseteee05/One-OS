@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 umask 022
+trap 'printf "Goldwing image assembly failed at line %s\n" "$LINENO" >&2' ERR
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source "$repo/scripts/pear-base.conf"
@@ -27,21 +28,67 @@ rm "$media/live/filesystem.squashfs"
 
 # Install only the pinned browser. Its dependencies must already be in the base.
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' | sort > "$work/packages-before.txt"
+# Resolve the missing services against a signed snapshot matching Goldwing's Qt
+# and CUPS ABI. The installed system continues to use its normal repositories.
+(
+  resolver="$root/etc/resolv.conf"
+  mv "$resolver" "$work/resolv.conf"
+  policy="$root/usr/sbin/policy-rc.d"
+  if [[ -e "$policy" || -L "$policy" ]]; then mv "$policy" "$work/policy-rc.d"; fi
+  trap 'rm -rf -- "$root/tmp/oneos-apt"; rm -f -- "$policy" "$resolver"; mv "$work/resolv.conf" "$resolver"; if [[ -e "$work/policy-rc.d" || -L "$work/policy-rc.d" ]]; then mv "$work/policy-rc.d" "$policy"; fi' EXIT
+  cp -L /etc/resolv.conf "$resolver"
+  printf '#!/bin/sh\nexit 101\n' > "$policy"
+  chmod 755 "$policy"
+  mkdir -p "$root/tmp/oneos-apt/lists"
+  cat > "$root/tmp/oneos-apt/forky.sources" <<'EOF'
+Types: deb
+URIs: https://snapshot.debian.org/archive/debian/20261101T000000Z/
+Suites: forky
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+Check-Valid-Until: no
+EOF
+  apt=(chroot "$root" env DEBIAN_FRONTEND=noninteractive apt-get
+    -o Dir::Etc::sourcelist=/tmp/oneos-apt/forky.sources -o Dir::Etc::sourceparts=-
+    -o Dir::State::lists=/tmp/oneos-apt/lists -o Acquire::Languages=none -o Acquire::Retries=3)
+  "${apt[@]}" update
+  "${apt[@]}" install --yes --no-install-recommends --no-upgrade --no-remove \
+    wpasupplicant wireless-regdb iw libkf6kcmutils-bin systemsettings cups avahi-daemon kclock plasma-discover
+  "${apt[@]}" clean
+)
+chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' | sort > "$work/packages-with-services.txt"
+comm -23 "$work/packages-before.txt" "$work/packages-with-services.txt" > "$work/changed-upstream-packages.txt"
+if [[ -s "$work/changed-upstream-packages.txt" ]]; then
+  cat "$work/changed-upstream-packages.txt" >&2
+  exit 1
+fi
+comm -13 "$work/packages-before.txt" "$work/packages-with-services.txt" > "$out/ADDED-PACKAGES.txt"
+for executable in /usr/sbin/wpa_supplicant /usr/sbin/cupsd /usr/bin/kclock /usr/bin/plasma-discover; do
+  chroot "$root" test -x "$executable"
+done
+
 install -Dm644 "$browser" "$root/tmp/one-browser.deb"
 chroot "$root" dpkg --install /tmp/one-browser.deb
 rm "$root/tmp/one-browser.deb"
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' |
   sed '/^ii  one-browser:amd64 /d' | sort > "$work/packages-after.txt"
-cmp "$work/packages-before.txt" "$work/packages-after.txt"
+cmp "$work/packages-with-services.txt" "$work/packages-after.txt"
 chroot "$root" test -s /usr/share/pixmaps/com.ione.onebrowser.png
 install -Dm755 "$settings" "$root/usr/bin/oneos-settings"
 for executable in /usr/bin/one-browser /usr/bin/oneos-settings; do
-  chroot "$root" ldd "$executable" > "$work/$(basename "$executable").ldd"
-  ! grep -Fq 'not found' "$work/$(basename "$executable").ldd"
+  links="$work/$(basename "$executable").ldd"
+  if ! chroot "$root" ldd "$executable" > "$links" 2>&1 || grep -Fq 'not found' "$links"; then
+    printf 'Unable to load %s in the Goldwing userspace\n' "$executable" >&2
+    cat "$links" >&2
+    exit 1
+  fi
 done
-chroot "$root" test -x /usr/bin/nmcli
-chroot "$root" test -x /usr/bin/kcmshell6
-chroot "$root" test -x /usr/bin/plasma-apply-colorscheme
+for executable in /usr/bin/nmcli /usr/bin/kcmshell6 /usr/bin/plasma-apply-colorscheme; do
+  if ! chroot "$root" test -x "$executable"; then
+    printf 'Goldwing is missing the required executable %s\n' "$executable" >&2
+    exit 1
+  fi
+done
 
 rsvg-convert --width=144 --height=144 --output "$work/oneos-logo.png" "$repo/branding/oneos-icon.svg"
 python3 "$repo/scripts/rebrand-pear.py" "$root" "$media" "$vivid" "$work/oneos-logo.png"
@@ -52,8 +99,8 @@ rm "$root/tmp/oneos-desktop-plasma.deb"
 /usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$out/oneos-plasma-qa-update.deb" --version 12.0.1
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' |
   sed -E '/^ii  (one-browser|oneos-desktop-plasma):amd64 /d' | sort > "$work/packages-final.txt"
-cmp "$work/packages-before.txt" "$work/packages-final.txt"
-awk '$2 ~ /^(linux-image|firmware-|network-manager|iwd|wpasupplicant|bluez|bluedevil|plasma-nm|libinput|cups|print-manager|pipewire|wireplumber)/ { print }' \
+cmp "$work/packages-with-services.txt" "$work/packages-final.txt"
+awk '$2 ~ /^(linux-image|firmware-|network-manager|iwd|wpasupplicant|wireless-regdb|bluez|bluedevil|plasma-nm|libinput|cups|print-manager|pipewire|wireplumber)/ { print }' \
   "$work/packages-final.txt" > "$out/HARDWARE-PACKAGES.txt"
 chroot "$root" gtk-update-icon-cache -f /usr/share/icons/hicolor
 if [[ -d "$root/home/liveuser/.config" ]]; then chroot "$root" chown -hR liveuser:liveuser /home/liveuser/.config; fi

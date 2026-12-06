@@ -23,6 +23,7 @@ APPLICATION_ICONS = {
     'pearos-todo.desktop': 'tasks', 'pearos-notes.desktop': 'notes',
     'org.kde.elisa.desktop': 'music', 'org.gnome.Software.desktop': 'store',
     'org.kde.kdeconnect.app.desktop': 'link', 'calculator.desktop': 'calculator',
+    'org.kde.discover.desktop': 'store', 'org.kde.kclock.desktop': 'clock',
     'pearos-systemsettings.desktop': 'settings', 'systemsettings.desktop': 'settings',
 }
 
@@ -73,6 +74,8 @@ def desktop_identity(root, art, logo):
                                                     for line in text.splitlines(keepends=True)))
             if path.name in APPLICATION_ICONS:
                 set_values(path, 'Desktop Entry', {'Icon': 'oneos-vivid-' + APPLICATION_ICONS[path.name]})
+            if path.name == 'org.kde.discover.desktop':
+                set_values(path, 'Desktop Entry', {'Name': 'One Store', 'Name[es]': 'Tienda de One OS'})
             if path.name in ('system_install.desktop', 'calamares-install-debian.desktop'):
                 set_values(path, 'Desktop Entry', {'Name': 'Install One OS', 'Name[es]': 'Instalar One OS',
                                                    'Exec': INSTALL_COMMAND,
@@ -231,7 +234,9 @@ def install_identity(root, logo):
     replace_text(root / 'etc/issue.net', visible)
     (root / 'etc/hostname').write_text('oneos\n')
     replace_text(root / 'etc/hosts', lambda text: text.rstrip() + '\n127.0.1.1\toneos\n')
-    replace_text(root / 'etc/default/grub', lambda text: re.sub(r'(?m)^GRUB_DISTRIBUTOR=.*$', 'GRUB_DISTRIBUTOR="One OS"', text))
+    replace_text(root / 'etc/default/grub', lambda text: re.sub(
+        r'(?m)^GRUB_TIMEOUT=\d+$', 'GRUB_TIMEOUT_STYLE=hidden\nGRUB_TIMEOUT=2',
+        re.sub(r'(?m)^GRUB_DISTRIBUTOR=.*$', 'GRUB_DISTRIBUTOR="One OS"', text)))
     grub_theme = root / 'usr/share/grub/themes/pearOS'
     replace_text(grub_theme / 'theme.txt', visible)
     copy(BRAND / 'installer/boot-menu.png', grub_theme / 'background.png')

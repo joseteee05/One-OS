@@ -14,6 +14,7 @@ on:
       - tests/pear-stock-install.py
       - tests/installed-maintenance.sh
       - tests/installed-recovery.sh
+      - tests/installed-wireless.sh
       - branding/**
   workflow_dispatch:
 
@@ -111,7 +112,7 @@ jobs:
           cosign verify-blob --bundle "$fixture/update.deb.sigstore.json" \
             --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com "$fixture/update.deb"
-          cp tests/installed-maintenance.sh tests/installed-recovery.sh "$fixture/"
+          cp tests/installed-maintenance.sh tests/installed-recovery.sh tests/installed-wireless.sh "$fixture/"
           xorriso -as mkisofs -r -J -V ONEOS_TEST_UPDATE -o "$RUNNER_TEMP/oneos-update.iso" "$fixture"
 
       - name: Install, boot from disk, and verify updates and recovery
@@ -138,6 +139,7 @@ jobs:
           path: |
             evidence/
             dist/BUILD-REPORT.txt
+            dist/ADDED-PACKAGES.txt
             dist/boot-layout.txt
             dist/HARDWARE-PACKAGES.txt
           if-no-files-found: ignore

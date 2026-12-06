@@ -212,6 +212,10 @@ def verify_maintenance(tools, directory, disk, iso, firmware, update):
                     *tools.backup_options(backup), *tools.report_port(report), network=True) as vm:
         sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
         authenticate_in_terminal(vm, tools.PASSWORD, 'actualizacion')
+        tools.run_guest_fixture(vm, 'installed-wireless.sh')
+        vm.wait_text([r'ONE OS WPA2 TRANSFER PASSED'], timeout=100, stage='wifi-wpa2')
+        vm.text('sudo umount /mnt/oneos-qa')
+        vm.key('ret')
         tools.run_guest_fixture(vm, 'installed-maintenance.sh')
         vm.wait_report(report, 'one os update verified', timeout=490, stage='actualizacion-firmada')
         vm.text('sudo reboot')
