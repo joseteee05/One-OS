@@ -129,7 +129,10 @@ def install(vm):
     advance(vm, [r'Erase disk', r'Select storage device'], 'installer-partition')
     click_control(vm, r'Erase disk', 'installer-disposable-disk', timeout=65)
     advance(vm, [r'What is your name', r'Your Full Name'], 'installer-users')
-    click_control(vm, r'Your Full Name', 'installer-create-user', timeout=100)
+    # The first input sits immediately below the visible name prompt. Its
+    # placeholder is faint in the light palette and may be missed by OCR.
+    width, height = vm.size
+    vm.click(width * .23, height * .064)
     vm.text(ACCOUNT)
     for _ in range(3):
         vm.key('tab')
