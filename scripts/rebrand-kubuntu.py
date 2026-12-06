@@ -115,9 +115,16 @@ def applications(root, vivid):
             if artwork and (vivid / (artwork + '.png')).is_file():
                 entry, _, actions = renamed.partition('\n[Desktop Action ')
                 renamed = assign(entry, {'Icon': f'oneos-vivid-{artwork}'}) + ('\n[Desktop Action ' + actions if actions else '')
-            if path.name == 'calamares.desktop':
-                renamed = assign(renamed, {'Name': 'Install ONE OS', 'Name[es]': 'Instalar ONE OS',
-                                           'Icon': 'oneos-logo'})
+            if path.name in ('calamares.desktop', 'kubuntu-calamares.desktop'):
+                renamed = assign(renamed, {'Name': f'Install {NAME} {VERSION}', 'Name[es]': f'Instalar {NAME} {VERSION}',
+                                           'Icon': 'oneos-vivid-package-installer'})
+                renamed = ''.join(line.replace('26.04', VERSION) if VISIBLE_FIELD.match(line) else line
+                                  for line in renamed.splitlines(keepends=True))
+            if path.name.startswith('org.kubuntu.web.') and 'Type=Link' in renamed:
+                renamed = assign(renamed, {'URL': PROJECT, 'Icon': 'oneos-logo'})
+            if path.name == 'org.kfocus.web.howtos.desktop' and 'Type=Link' in renamed:
+                renamed = assign(renamed, {'Name': 'One OS documentation', 'Name[es]': 'Guía de One OS',
+                                           'URL': PROJECT + '#readme', 'Icon': 'oneos-vivid-help'})
             if renamed != original:
                 path.write_text(renamed)
     defaults = ('[Default Applications]\n' + ''.join(f'{mime}={BROWSER};\n' for mime in (
@@ -148,7 +155,7 @@ def plasma(root):
         'Authors': [{'Name': 'iOne'}], 'License': 'MIT'}}) + '\n')
     defaults = (root / 'usr/share/plasma/look-and-feel/org.kubuntu.desktop/contents/defaults').read_text()
     defaults = (defaults.replace('ColorScheme=BreezeLight', 'ColorScheme=OneSilver')
-                .replace('Theme=breeze\n', 'Theme=OneVivid\n').replace('name=kubuntu', 'name=default')
+                .replace('Theme=breeze\n', 'Theme=OneVivid\n').replace('name=kubuntu', 'name=breeze-dark')
                 .replace('Image=Kubuntu', 'Image=OneOS'))
     put(theme / 'contents/defaults', defaults)
     copy(BRAND / 'plasma-lts-layout.js', theme / 'contents/layouts/org.kde.plasma.desktop-layout.js')
@@ -157,6 +164,8 @@ def plasma(root):
         config(root, path, 'KDE', 'AnimationDurationFactor', '.75')
         config(root, path, 'General', 'ColorScheme', 'OneSilver')
         config(root, path, 'Icons', 'Theme', 'OneVivid')
+    for path in ('/etc/xdg/plasma-welcomerc', '/etc/skel/.config/plasma-welcomerc'):
+        config(root, path, 'General', 'LastSeenVersion', '6.6.6')
     for path in ('/etc/xdg/kscreenlockerrc', '/etc/skel/.config/kscreenlockerrc'):
         config(root, path, 'Greeter', 'WallpaperPlugin', 'org.kde.image')
         config(root, path, ('Greeter', 'Wallpaper', 'org.kde.image', 'General'), 'Image', WALLPAPER)

@@ -43,10 +43,16 @@ def click_control(vm, pattern, stage, *, timeout=60, region=None):
 
 
 def run_command(vm, command):
+    program = command.split()[0]
     vm.key('alt', 'f2')
     time.sleep(2)
-    vm.text(command)
+    vm.key('ctrl', 'a')
+    vm.text('/usr/bin/' + command, interval=.065)
+    vm.wait_text([rf'\b{re.escape(program)}\b'], timeout=15, stage='lanzar-' + program,
+                 region=(.20, .0, .86, .105))
+    time.sleep(.65)
     vm.key('ret')
+    time.sleep(1.0)
 
 
 def capture(vm, evidence, name):
@@ -146,18 +152,22 @@ def install(vm):
 
 def check_app(vm, command, expected, stage):
     run_command(vm, command)
-    vm.wait_text(expected, timeout=100, stage=stage)
+    vm.wait_text(expected, timeout=100, stage=stage, alternate=(.07, .17, .94, .94))
     vm.key('alt', 'f4')
+    time.sleep(1.0)
 
 
 def apps(vm, evidence, branded, mode):
     wait_desktop(vm, 'panel-' + mode)
-    check_app(vm, 'dolphin', [r'Places|Devices|Downloads|Home.*Dolphin'],
+    if any(re.search(r'Welcome Center|KDE mascot', screen_text(line), re.I) for line in vm.screen_text()):
+        vm.key('alt', 'f4')
+        time.sleep(1.0)
+    check_app(vm, 'dolphin', [r'Home\W+Dolphin'],
               'archivos-' + mode)
     if branded:
-        check_app(vm, 'systemsettings', [r'System Settings|Quick Settings|Appearance.*Style'],
+        check_app(vm, 'systemsettings', [r'Quick Settings|Common appearance|Frequently used'],
                   'ajustes-' + mode)
-        check_app(vm, 'plasma-discover', [r'Discover|Featured|Applications|Installed'],
+        check_app(vm, 'plasma-discover', [r'^Discover$|Featured apps|About Discover'],
                   'tienda-' + mode)
         check_app(vm, 'kclock', [r'Alarms|Timers|Stopwatch'], 'reloj-' + mode)
         check_app(vm, 'xdg-open https://example.com', [r'One Browser|example.com|Example Domain'],

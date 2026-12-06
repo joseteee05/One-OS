@@ -82,7 +82,7 @@ class Qemu:
         self.command('send-key', keys=[{'type': 'qcode', 'data': key} for key in keys], **{'hold-time': 50})
         time.sleep(0.06)
 
-    def text(self, value):
+    def text(self, value, *, interval=0):
         punctuation = {' ': ('spc',), '-': ('minus',), '/': ('slash',), '.': ('dot',),
                        '&': ('shift', '7'), '_': ('shift', 'minus'), '=': ('equal',),
                        '|': ('shift', 'backslash'), '>': ('shift', 'dot'), ':': ('shift', 'semicolon')}
@@ -92,6 +92,8 @@ class Qemu:
             else:
                 keys = ('shift', character.lower()) if character.isupper() else (character,)
             self.key(*keys)
+            if interval:
+                time.sleep(interval)
 
     def click(self, x, y):
         width, height = self.size
