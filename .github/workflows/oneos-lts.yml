@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: one-os-12.0-verified-${{ github.ref }}-${{ inputs.base_only || false }}
+  group: one-os-12.0-verified-${{ github.sha }}-${{ inputs.base_only || false }}
   cancel-in-progress: false
 
 jobs:
