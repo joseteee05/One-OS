@@ -139,9 +139,11 @@ def applications(root, vivid):
             put(path, defaults)
 
 
-def plasma(root):
+def plasma(root, logo):
     copy(BRAND / 'oneos-icon.svg', root / ICON.lstrip('/'))
     copy(WALLPAPER_SOURCE, root / WALLPAPER.lstrip('/'))
+    for filename in ('.face', '.face.icon'):
+        copy(logo, root / 'etc/skel' / filename)
     put(root / 'usr/share/wallpapers/OneOS/metadata.json', json.dumps({'KPlugin': {
         'Id': 'OneOS', 'Name': 'One OS', 'Authors': [{'Name': 'iOne'}]}}) + '\n')
     copy(BRAND / 'OneSilver.colors', root / 'usr/share/color-schemes/OneSilver.colors')
@@ -299,7 +301,7 @@ def main():
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     applications(args.root, args.vivid)
-    plasma(args.root)
+    plasma(args.root, args.logo)
     desktop_apps(args.root)
     sounds(args.root)
     recovery(args.root)

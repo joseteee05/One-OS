@@ -157,9 +157,13 @@ def check_app(vm, command, expected, stage):
 def check_browser(vm, stage):
     run_command(vm, 'konsole')
     vm.wait_text([r'\bKonsole\b'], timeout=45, stage=stage + '-terminal')
-    vm.text('xdg-mime query default x-scheme-handler/https')
+    associations = ' && '.join(
+        f'xdg-mime query default {kind} | grep -Fxq com.ione.onebrowser.desktop'
+        for kind in ('x-scheme-handler/http', 'x-scheme-handler/https', 'text/html')
+    )
+    vm.text(associations + ' && echo YDAER RESWORB TLUAFED | rev')
     vm.key('ret')
-    vm.wait_text([r'com\.ione\.onebrowser\.desktop'], timeout=20, stage=stage + '-predeterminado')
+    vm.wait_text([r'DEFAULT BROWSER READY'], timeout=20, stage=stage + '-predeterminado')
     # Serve a page inside the guest, independently of the runner's Internet access.
     vm.text('mkdir -p /tmp/oneos-browser-qa && echo egap noitacifirev resworB enO | rev > /tmp/oneos-browser-qa/index.html '
             '&& python3 -m http.server 18743 --bind 127.0.0.1 --directory /tmp/oneos-browser-qa '
@@ -181,7 +185,7 @@ def apps(vm, evidence, branded, mode):
     if branded:
         checks.extend([
             ('oneos-settings', [r'Advanced appearance settings|Choose the colors and backdrop'], 'ajustes'),
-            ('plasma-discover', [r'Home\W+Discover|Most Popular|Featured apps|About Discover'], 'tienda'),
+            ('plasma-discover', [r'Most Popular|Featured apps|Editor.s Choice|Highest\W+Rated Games'], 'tienda'),
             ('kclock', [r'Alarms|Timers|Stopwatch'], 'reloj'),
         ])
     failures = []
@@ -231,11 +235,11 @@ def boot_from_disk(vm, evidence, branded):
         vm.key('meta_l', 'l')
         time.sleep(2)
         vm.key('shift')
-        vm.wait_text([r'Password|Unlock|oneosqa'], timeout=45, stage='pantalla-bloqueada', keep_awake=True)
+        vm.wait_text([r'Password|Unlock|Switch User|Virtual Keyboard'], timeout=45, stage='pantalla-bloqueada', keep_awake=True)
         vm.text(PASSWORD)
         vm.key('ret')
-        time.sleep(3)
-        check_app(vm, 'dolphin', [r'Places|Devices|Downloads|Home.*Dolphin'], 'sesion-desbloqueada')
+        wait_desktop(vm, 'panel-desbloqueado')
+        check_app(vm, 'dolphin', [r'Home\W+Dolphin'], 'sesion-desbloqueada')
     vm.command('quit')
     if failures:
         raise RuntimeError('\n'.join(failures))
