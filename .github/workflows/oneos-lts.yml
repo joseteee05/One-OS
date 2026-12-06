@@ -1,0 +1,54 @@
+name: One OS Plasma LTS
+
+on:
+  push:
+    branches: [oneos-plasma-lts]
+    paths:
+      - .github/workflows/oneos-lts.yml
+      - scripts/kubuntu-base.conf
+      - scripts/fetch-kubuntu-base.sh
+      - tests/install-in-qemu.py
+      - tests/kubuntu-vm.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oneos-plasma-lts-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  baseline:
+    if: github.ref == 'refs/heads/oneos-plasma-lts'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install virtual machine tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf python3-pil tesseract-ocr
+          if [[ -e /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: actions/cache/restore@v4
+        id: base-cache
+        with:
+          path: ${{ runner.temp }}/oneos-lts/base.iso
+          key: oneos-kubuntu-${{ hashFiles('scripts/kubuntu-base.conf') }}
+      - name: Verify the official Kubuntu LTS image
+        run: bash scripts/fetch-kubuntu-base.sh "$RUNNER_TEMP/oneos-lts/base.iso"
+      - uses: actions/cache/save@v4
+        if: steps.base-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/oneos-lts/base.iso
+          key: oneos-kubuntu-${{ hashFiles('scripts/kubuntu-base.conf') }}
+      - name: Install the official baseline and boot it without the ISO
+        run: /usr/bin/python3 tests/kubuntu-vm.py "$RUNNER_TEMP/oneos-lts/base.iso" --evidence evidence/base
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OneOS-LTS-linea-base
+          path: evidence/base/
+          if-no-files-found: ignore
+          retention-days: 7
