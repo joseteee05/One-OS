@@ -129,6 +129,8 @@ def applications(root, vivid):
                                            'URL': PROJECT + '#readme', 'Icon': 'oneos-vivid-help'})
             if renamed != original:
                 path.write_text(renamed)
+    for filename in ('org.kfocus.web.howtos.desktop', 'org.kubuntu.web.home.desktop'):
+        (root / 'etc/skel/Desktop' / filename).unlink(missing_ok=True)
     defaults = ('[Default Applications]\n' + ''.join(f'{mime}={BROWSER};\n' for mime in (
         'text/html', 'application/xhtml+xml', 'x-scheme-handler/http', 'x-scheme-handler/https')))
     for destination in ('etc/xdg/kde-mimeapps.list', 'etc/skel/.config/mimeapps.list'):

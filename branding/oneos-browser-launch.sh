@@ -7,4 +7,9 @@ for render_node in /dev/dri/renderD*; do
     fi
 done
 
+export LIBGL_ALWAYS_SOFTWARE=1
+if [[ -n ${DISPLAY:-} ]]; then
+    exec /usr/bin/one-browser --ozone-platform=x11 --disable-gpu "$@"
+fi
+
 exec /usr/bin/one-browser --disable-gpu "$@"
