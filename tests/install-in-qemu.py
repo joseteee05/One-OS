@@ -108,7 +108,7 @@ class Qemu:
         self.command('input-send-event', events=[release])
         time.sleep(0.15)
 
-    def screen_text(self, *, raw=False, region=None):
+    def screen_text(self, *, raw=False, region=None, magnification=2, psm=None):
         self.command('screendump', filename=str(self.image))
         with Image.open(self.image) as screen:
             self.size = screen.size
@@ -117,15 +117,16 @@ class Qemu:
                 left, top, right, bottom = region
                 offset_x, offset_y = int(left * screen.width), int(top * screen.height)
                 screen = screen.crop((offset_x, offset_y, int(right * screen.width), int(bottom * screen.height)))
-            bitmap = screen if raw else ImageOps.autocontrast(screen.convert('L').resize((screen.width * 2, screen.height * 2)))
+            scale = 1 if raw else magnification
+            bitmap = screen if raw else ImageOps.autocontrast(screen.convert('L').resize((screen.width * scale, screen.height * scale)))
             bitmap.save(self.image.with_suffix('.png'))
-        table = run('tesseract', str(self.image.with_suffix('.png')), 'stdout', '--psm', '6' if region else '11', 'tsv').decode()
+        mode = psm if psm is not None else (6 if region else 11)
+        table = run('tesseract', str(self.image.with_suffix('.png')), 'stdout', '--psm', str(mode), 'tsv').decode()
         lines = {}
         # Tesseract writes literal quotes and tab-separated fields without CSV quoting.
         for row in csv.DictReader(io.StringIO(table), delimiter='\t', quoting=csv.QUOTE_NONE):
             if not row['text'].strip() or row['level'] != '5':
                 continue
-            scale = 1 if raw else 2
             row['left'] = int(row['left']) + offset_x * scale
             row['top'] = int(row['top']) + offset_y * scale
             key = row['block_num'], row['par_num'], row['line_num']
@@ -133,7 +134,7 @@ class Qemu:
         return list(lines.values())
 
     def wait_text(self, patterns, timeout=100, *, stage, raw=False, region=None, alternate=None,
-                  keep_awake=False):
+                  keep_awake=False, magnification=2, psm=None):
         deadline = time.monotonic() + timeout
         patterns = [re.compile(pattern, re.I) for pattern in patterns]
         matches = []
@@ -143,7 +144,7 @@ class Qemu:
                 self.key('shift')
                 next_wake = time.monotonic() + 20
             for crop in (region,) if alternate is None else (region, alternate):
-                lines = self.screen_text(raw=raw, region=crop)
+                lines = self.screen_text(raw=raw, region=crop, magnification=magnification, psm=psm)
                 matches = [' '.join(row['text'] for row in line) for line in lines]
                 for pattern in patterns:
                     for line, text in reversed(list(zip(lines, matches))):

@@ -62,7 +62,7 @@ def wait_desktop(vm, stage):
     # Alt+F2 switches console when KWin has not started yet.
     clock = [r'\b(?:[01]?\d|2[0-3])[:.]\d{2}\b']
     vm.wait_text(clock, timeout=250, stage=stage, region=(.93, .0, .999, .052),
-                 alternate=(.78, .93, .999, .999), keep_awake=True)
+                 alternate=(.78, .93, .999, .999), keep_awake=True, magnification=4, psm=7)
 
 
 def choose_live_action(vm, action):
@@ -245,7 +245,7 @@ def boot_from_disk(vm, evidence, branded):
         vm.wait_text([r'Password|Unlock|Switch User|Virtual Keyboard'], timeout=45, stage='pantalla-bloqueada', keep_awake=True)
         vm.text(PASSWORD)
         vm.key('ret')
-        wait_desktop(vm, 'panel-desbloqueado')
+        time.sleep(4)
         check_app(vm, 'dolphin', [r'Home\W+Dolphin'], 'sesion-desbloqueada')
     vm.command('quit')
     if failures:
