@@ -7,6 +7,9 @@ on:
       - .github/workflows/oneos-lts.yml
       - scripts/kubuntu-base.conf
       - scripts/fetch-kubuntu-base.sh
+      - scripts/build-kubuntu-oneos.sh
+      - scripts/rebrand-kubuntu.py
+      - branding/**
       - tests/install-in-qemu.py
       - tests/kubuntu-vm.py
   workflow_dispatch:
@@ -19,17 +22,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  baseline:
+  image:
     if: github.ref == 'refs/heads/oneos-plasma-lts'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
+    env:
+      ONEOS_ISO_RECIPIENT: age1zf08r59mgt0llh8vxx3gtdtevwh3uytqll0ted56k2avepl04qtq8lhr7n
     steps:
       - uses: actions/checkout@v4
-      - name: Install virtual machine tools
+      - name: Install compiler and virtual machine tools
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf python3-pil tesseract-ocr
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf python3-pil tesseract-ocr age xorriso squashfs-tools initramfs-tools-core cpio zstd librsvg2-bin
           if [[ -e /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
       - uses: actions/cache/restore@v4
         id: base-cache
@@ -43,12 +48,194 @@ jobs:
         with:
           path: ${{ runner.temp }}/oneos-lts/base.iso
           key: oneos-kubuntu-${{ hashFiles('scripts/kubuntu-base.conf') }}
-      - name: Install the official baseline and boot it without the ISO
-        run: /usr/bin/python3 tests/kubuntu-vm.py "$RUNNER_TEMP/oneos-lts/base.iso" --evidence evidence/base
-      - uses: actions/upload-artifact@v4
+      - name: Verify the original browser and Vivid artwork
+        run: |
+          cat > "$RUNNER_TEMP/oneos-assets.json" <<'JSON'
+          {"inputs":{"browser_url":"https://www.mediafire.com/file/urzj0u9fleqfq29/One-Browser-2026.0.29-linux-amd64.deb/file","icon_url":"https://www.mediafire.com/file/ods1ssyu5f735aq/One_OS_2.0_Vivid_200_Icons.zip/file"}}
+          JSON
+          /usr/bin/python3 scripts/fetch-one-browser.py "$RUNNER_TEMP/oneos-assets.json" "$RUNNER_TEMP/one-browser.deb"
+          /usr/bin/python3 scripts/prepare-vivid-icons.py --event "$RUNNER_TEMP/oneos-assets.json" "$RUNNER_TEMP/vivid"
+          printf 'ONEOS_BROWSER_DEB=%s\nONEOS_ICON_ART=%s\n' "$RUNNER_TEMP/one-browser.deb" "$RUNNER_TEMP/vivid" >> "$GITHUB_ENV"
+      - name: Assemble One OS on the verified Plasma LTS base
+        id: assemble
+        env:
+          ONEOS_KUBUNTU_BASE: ${{ runner.temp }}/oneos-lts/base.iso
+        run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_KUBUNTU_BASE,RUNNER_TEMP bash scripts/build-kubuntu-oneos.sh
+      - name: Install One OS, boot from disk, and open the desktop apps
+        run: /usr/bin/python3 tests/kubuntu-vm.py dist/OneOS-2.3-Preview-x86_64.iso --branded --evidence evidence/oneos
+      - name: Retain the virtual machine evidence
+        uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: OneOS-LTS-linea-base
-          path: evidence/base/
+          name: OneOS-2.3-Preview-capturas
+          path: evidence/oneos/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Stage the single ISO for private delivery
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        id: transfer
+        run: |
+          set -o pipefail
+          ( cd dist; sha256sum --check SHA256SUMS.txt )
+          mkdir relay
+          age --encrypt --recipient "$ONEOS_ISO_RECIPIENT" dist/OneOS-2.3-Preview-x86_64.iso |
+            split -b 384M -d -a 2 - relay/part-
+          parts=$(find relay -maxdepth 1 -name 'part-[0-9][0-9]' | wc -l)
+          (( parts >= 1 && parts <= 16 ))
+          read -r sha _ < dist/SHA256SUMS.txt
+          printf 'sha256=%s\nparts=%s\n' "$sha" "$parts" | tee relay/transfer.txt
+          printf 'parts=%s\n' "$parts" >> "$GITHUB_OUTPUT"
+      - name: Retain the verified transfer manifest
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-envio
+          path: |
+            relay/transfer.txt
+            dist/BUILD-REPORT.txt
+          if-no-files-found: error
+          retention-days: 2
+      - name: Stage encrypted transfer part 1
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 0 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-00
+          path: relay/part-00
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 2
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 1 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-01
+          path: relay/part-01
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 3
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 2 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-02
+          path: relay/part-02
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 4
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 3 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-03
+          path: relay/part-03
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 5
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 4 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-04
+          path: relay/part-04
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 6
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 5 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-05
+          path: relay/part-05
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 7
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 6 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-06
+          path: relay/part-06
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 8
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 7 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-07
+          path: relay/part-07
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 9
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 8 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-08
+          path: relay/part-08
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 10
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 9 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-09
+          path: relay/part-09
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 11
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 10 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-10
+          path: relay/part-10
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 12
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 11 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-11
+          path: relay/part-11
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 13
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 12 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-12
+          path: relay/part-12
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 14
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 13 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-13
+          path: relay/part-13
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 15
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 14 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-14
+          path: relay/part-14
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 16
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 15 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-2.3-Preview-part-15
+          path: relay/part-15
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2

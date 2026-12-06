@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 022
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+source "$repo/scripts/kubuntu-base.conf"
+base=${ONEOS_KUBUNTU_BASE:?The verified Kubuntu ISO is required}
+browser=${ONEOS_BROWSER_DEB:?The pinned One Browser package is required}
+vivid=${ONEOS_ICON_ART:?The supplied Vivid artwork is required}
+image=OneOS-2.3-Preview-x86_64.iso
+out="$repo/dist"
+work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/oneos-lts.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$out"
+read -r browser_hash < "$repo/branding/one-browser.sha256"
+printf '%s  %s\n' "$browser_hash" "$browser" | sha256sum --check --status
+[[ $(find "$vivid" -maxdepth 1 -name '*.png' | wc -l) == 200 ]]
+bash "$repo/scripts/fetch-kubuntu-base.sh" "$base"
+
+xorriso -abort_on FAILURE -indev "$base" -osirrox on \
+    -extract /casper/filesystem.squashfs "$work/source.squashfs" \
+    -extract /casper/initrd "$work/initrd" \
+    -extract /boot/grub/grub.cfg "$work/grub.cfg" \
+    -extract /boot/grub/loopback.cfg "$work/loopback.cfg" \
+    -extract /md5sum.txt "$work/md5sum.txt"
+unsquashfs -s "$work/source.squashfs" > "$work/compression.txt"
+compression=$(sed -nE 's/^Compression[[:space:]]+(\w+)$/\1/p' "$work/compression.txt")
+blocksize=$(sed -nE 's/^Block size[[:space:]]+([0-9]+)$/\1/p' "$work/compression.txt")
+[[ -n $compression && -n $blocksize ]]
+root="$work/root"
+unsquashfs -processors 4 -d "$root" "$work/source.squashfs"
+rm "$work/source.squashfs"
+
+# Install the pinned browser. Preserve the package selection and versions from the verified base.
+chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' | sort > "$work/packages-before.txt"
+install -Dm644 "$browser" "$root/tmp/one-browser.deb"
+chroot "$root" dpkg --install /tmp/one-browser.deb
+rm "$root/tmp/one-browser.deb"
+chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' |
+  sed '/^ii  one-browser:amd64 /d' | sort > "$work/packages-after.txt"
+cmp "$work/packages-before.txt" "$work/packages-after.txt"
+chroot "$root" test -s /usr/share/pixmaps/com.ione.onebrowser.png
+
+rsvg-convert --width=144 --height=144 --output "$work/oneos-logo.png" "$repo/branding/oneos-icon.svg"
+/usr/bin/python3 "$repo/scripts/rebrand-kubuntu.py" "$root" "$vivid" "$work/oneos-logo.png"
+chroot "$root" gtk-update-icon-cache -f /usr/share/icons/hicolor
+# The KDE catalogs are already in the base. Include the Spanish locale for offline selection.
+sed -i -E 's/^#[[:space:]]*(es_ES\.UTF-8 UTF-8)$/\1/' "$root/etc/locale.gen"
+if ! grep -Fxq 'es_ES.UTF-8 UTF-8' "$root/etc/locale.gen"; then
+  printf 'es_ES.UTF-8 UTF-8\n' >> "$root/etc/locale.gen"
+fi
+chroot "$root" env LC_ALL=C locale-gen
+
+# Preserve the stock kernel and initramfs. Append only the new Plymouth artwork.
+plymouth=usr/share/plymouth/themes/kubuntu-logo
+lsinitramfs "$work/initrd" > "$work/initrd.list"
+if grep -Fxq "$plymouth/watermark.png" "$work/initrd.list"; then
+  ( cd "$root"; printf '%s\0' "$plymouth/watermark.png" "$plymouth"/throbber-*.png |
+    cpio --null -o -H newc --owner 0:0 --quiet | gzip -n ) > "$work/plymouth-logo.cpio.gz"
+  cat "$work/plymouth-logo.cpio.gz" >> "$work/initrd"
+fi
+sed -i -e 's/Try or Install Kubuntu/Try or Install ONE OS/g' -e 's/Kubuntu (safe graphics)/ONE OS (safe graphics)/g' \
+  "$work/grub.cfg" "$work/loopback.cfg"
+mksquashfs "$root" "$work/filesystem.squashfs" -comp "$compression" -b "$blocksize" -noappend -one-file-system \
+  -processors "${ONEOS_JOBS:-4}"
+python3 - "$work" <<'PY'
+from pathlib import Path
+import hashlib
+import sys
+
+work=Path(sys.argv[1])
+paths=('casper/filesystem.squashfs','casper/initrd','boot/grub/grub.cfg','boot/grub/loopback.cfg')
+sums={}
+for path in paths:
+    with (work / Path(path).name).open('rb') as file:
+        sums[path]=hashlib.file_digest(file,'md5').hexdigest()
+manifest=work/'md5sum.txt'
+rows=[]
+for row in manifest.read_text().splitlines():
+    checksum, filename=row.split(maxsplit=1)
+    normalized=filename.lstrip('*').removeprefix('./')
+    rows.append(f'{sums.get(normalized, checksum)}  {filename}')
+manifest.write_text('\n'.join(rows)+'\n')
+PY
+
+# Replay the official ISO's hybrid boot catalog and signed EFI image.
+xorriso -abort_on FAILURE -indev "$base" -outdev "$work/oneos.iso" -volid ONE_OS \
+  -map "$work/filesystem.squashfs" /casper/filesystem.squashfs \
+  -map "$work/initrd" /casper/initrd \
+  -map "$work/grub.cfg" /boot/grub/grub.cfg \
+  -map "$work/loopback.cfg" /boot/grub/loopback.cfg \
+  -map "$work/md5sum.txt" /md5sum.txt -boot_image any replay -commit -end
+xorriso -indev "$work/oneos.iso" -report_el_torito plain -report_system_area plain > "$out/boot-layout.txt" 2>&1
+grep -Eq 'El Torito boot img.*BIOS' "$out/boot-layout.txt"
+grep -Eq 'El Torito boot img.*UEFI' "$out/boot-layout.txt"
+mv "$work/oneos.iso" "$out/$image"
+(cd "$out"; sha256sum "$image" > SHA256SUMS.txt)
+printf 'ONE OS 2.3 Preview\nBase: %s\nBase checksum: %s\nUpstream: %s\n' \
+  "$base_name" "$base_sha" "$base_origin/$base_name" > "$out/BUILD-REPORT.txt"
