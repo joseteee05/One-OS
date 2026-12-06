@@ -24,6 +24,46 @@ Item {
         sddm.login(username.text.trim(), password.text, sessions.currentIndex)
     }
 
+    component LoginField: TextField {
+        id: field
+        leftPadding: 13
+        rightPadding: 13
+        color: "#f5f7ff"
+        placeholderTextColor: "#aeb9d9"
+        selectionColor: "#6174ce"
+        selectedTextColor: "#ffffff"
+        font.pixelSize: 15
+        background: Rectangle {
+            radius: 10
+            color: "#252f51"
+            border.color: field.activeFocus ? "#a4b7ff" : "#59688e"
+            border.width: field.activeFocus ? 2 : 1
+        }
+    }
+
+    component LoginAction: Button {
+        id: action
+        property bool primary: false
+        leftPadding: 16
+        rightPadding: 16
+        contentItem: Label {
+            text: action.text
+            color: action.enabled ? "#f5f7ff" : "#9ba6c8"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 14
+            font.bold: action.primary
+        }
+        background: Rectangle {
+            radius: 11
+            color: !action.enabled ? "#303853"
+                : action.primary ? (action.down ? "#465bc0" : "#5269d1")
+                : (action.down ? "#323f67" : "#242e4f")
+            border.color: action.activeFocus ? "#b6c4ff" : "#67759f"
+            border.width: action.activeFocus ? 2 : 1
+        }
+    }
+
     Timer {
         interval: 1000
         running: true
@@ -105,7 +145,7 @@ Item {
                 font.bold: true
                 text: screen.label("Sign in to ONE OS", "Inicia sesión en ONE OS")
             }
-            TextField {
+            LoginField {
                 id: username
                 objectName: "oneosUsername"
                 Layout.fillWidth: true
@@ -117,7 +157,7 @@ Item {
                 text: userModel.lastUser || ""
                 onAccepted: password.forceActiveFocus()
             }
-            TextField {
+            LoginField {
                 id: password
                 objectName: "oneosPassword"
                 Layout.fillWidth: true
@@ -128,11 +168,12 @@ Item {
                 echoMode: TextInput.Password
                 onAccepted: screen.authenticate()
             }
-            Button {
+            LoginAction {
                 id: loginButton
                 objectName: "oneosSignIn"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 40
+                primary: true
                 enabled: !screen.authenticating && username.text.trim().length > 0
                 text: screen.label("Sign in", "Iniciar sesión")
                 onClicked: screen.authenticate()
@@ -162,12 +203,12 @@ Item {
         anchors.margins: 22
         spacing: 10
 
-        Button {
+        LoginAction {
             text: screen.label("Restart", "Reiniciar")
             enabled: sddm.canReboot
             onClicked: sddm.reboot()
         }
-        Button {
+        LoginAction {
             text: screen.label("Shut down", "Apagar")
             enabled: sddm.canPowerOff
             onClicked: sddm.powerOff()
