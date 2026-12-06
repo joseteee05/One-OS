@@ -140,6 +140,8 @@ def installer_and_system(root, logo):
     for key, value in fields.items():
         text = re.sub(rf'(?m)^(\s*{key}:)[^\n]*$', lambda match: f'{match[1]} "{value}"', text)
     descriptor.write_text(text)
+    welcome = root / 'etc/calamares/modules/welcome.conf'
+    welcome.write_text(re.sub(r'(?m)^showDonateUrl:[^\n]*$', 'showDonateUrl: false', welcome.read_text()))
     for name in ('logo.png', 'icon.png'):
         copy(logo, brand / name)
     for name in ('welcome.png', 'welcome-oem.png', 'oneos-welcome.png'):

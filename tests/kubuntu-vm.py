@@ -13,7 +13,6 @@ from PIL import Image
 
 ACCOUNT = 'oneosqa'
 PASSWORD = 'OneosLab4738'
-NEXT = r'\bNext\b'
 WIZARD_BUTTONS = (.76, .936, .999, .999)
 INSTALLER = r'Welcome to the .* installer|Select your language|^Next$|^Release Notes$'
 
@@ -62,24 +61,36 @@ def reach_installer(vm):
                  alternate=(.48, .65, .99, .98))
 
 
+def advance(vm, expected, stage):
+    # Calamares holds the control in the same position throughout its fullscreen wizard.
+    width, height = vm.size
+    vm.click(width * .883, height * .971)
+    try:
+        vm.wait_text(expected, timeout=7, stage=stage, alternate=(.17, .01, .98, .93))
+    except RuntimeError as error:
+        if 'screen did not show an expected control' not in str(error):
+            raise
+        # On Wayland, a first click on an unfocused installer can only focus its button.
+        vm.key('spc')
+        vm.wait_text(expected, timeout=45, stage=stage, alternate=(.17, .01, .98, .93))
+
+
 def install(vm):
-    for stage in ('welcome', 'location', 'keyboard', 'customize'):
-        click_control(vm, NEXT, 'installer-next-' + stage, region=WIZARD_BUTTONS)
-        time.sleep(2)
+    advance(vm, [r'\bRegion\s*:', r'\bZone\s*:'], 'installer-location')
+    advance(vm, [r'Keyboard model', r'Type here to test your keyboard'], 'installer-keyboard')
+    advance(vm, [r'Normal Installation', r'Minimal Installation', r'Full Installation',
+                 r'What apps would you like', r'Additional software'], 'installer-customize')
+    advance(vm, [r'Erase disk', r'Select storage device'], 'installer-partition')
     click_control(vm, r'Erase disk', 'installer-disposable-disk', timeout=65)
-    click_control(vm, NEXT, 'installer-partition-next', region=WIZARD_BUTTONS)
-    name = vm.wait_text([r'What is your name|Full name'], timeout=100, stage='installer-create-user')
-    top = max(int(row['top']) + int(row['height']) for row in name) / 2
-    right = max(int(row['left']) + int(row['width']) for row in name) / 2
-    vm.click(right + 95, top - 4)
+    advance(vm, [r'What is your name', r'Your Full Name'], 'installer-users')
+    click_control(vm, r'Your Full Name', 'installer-create-user', timeout=100)
     vm.text(ACCOUNT)
     for _ in range(3):
         vm.key('tab')
     vm.text(PASSWORD)
     vm.key('tab')
     vm.text(PASSWORD)
-    click_control(vm, NEXT, 'installer-user-next', region=WIZARD_BUTTONS)
-    vm.wait_text([r'Erase disk.*vda', r'Installation Summary'], timeout=70, stage='installer-summary')
+    advance(vm, [r'This is an overview of what will happen', r'Installation Summary'], 'installer-summary')
     click_control(vm, r'\bInstall\b', 'installer-confirm', timeout=50, region=WIZARD_BUTTONS)
     prompt = vm.wait_text([r'Install Now', r'Filling up filesystems', r'Toggle log', r'All done'],
                           timeout=140, stage='installer-start')
