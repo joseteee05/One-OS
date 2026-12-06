@@ -32,21 +32,25 @@ def boot_to_desktop(vm):
 
 
 def open_installer(vm, shortcut, stock):
+    installer = [r'Welcome to the .*installer', r'One OS Installer', r'Bienvenido.*instalad']
     left = min(int(word['left']) for word in shortcut)
     right = max(int(word['left']) + int(word['width']) for word in shortcut)
     top = min(int(word['top']) for word in shortcut)
+    if stock:
+        bottom = max(int(word['top']) + int(word['height']) for word in shortcut)
+        vm.click((left + right) / 2, (top + bottom) / 2)
+        vm.wait_text(installer, timeout=100, stage='stock-calamares-open')
+        return
+
     for _ in range(2):
         vm.click((left + right) / 2, top - 26)
-    installer = [r'Welcome to the .*installer', r'One OS Installer', r'Bienvenido.*instalad']
     try:
         vm.wait_text(installer, timeout=55, stage='calamares-open')
     except RuntimeError:
         # Goldwing assigns Alt+Space to its application launcher and Alt+F2 to KRunner.
         vm.key('alt', 'f2')
         time.sleep(2)
-        launch = ('sudo -n /usr/bin/calamares-install-debian' if stock
-                  else '/usr/bin/pkexec /usr/local/sbin/oneos-live-installer')
-        vm.text('konsole --hold -e ' + launch)
+        vm.text('konsole --hold -e /usr/bin/pkexec /usr/local/sbin/oneos-live-installer')
         vm.key('ret')
         vm.wait_text(installer, timeout=70, stage='calamares-with-console')
 
