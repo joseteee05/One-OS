@@ -13,12 +13,30 @@ from PIL import Image
 
 ACCOUNT = 'oneosqa'
 PASSWORD = 'OneosLab4738'
-NEXT = r'^Next$'
+NEXT = r'\bNext\b'
+WIZARD_BUTTONS = (.76, .936, .999, .999)
 INSTALLER = r'Welcome to the .* installer|Select your language|^Next$|^Release Notes$'
 
 
 def screen_text(words):
     return ' '.join(word['text'] for word in words)
+
+
+def click_control(vm, pattern, stage, *, timeout=60, region=None):
+    line = vm.wait_text([pattern], timeout=timeout, stage=stage, region=region)
+    match = re.search(pattern, screen_text(line), re.I)
+    words = []
+    start = 0
+    for word in line:
+        end = start + len(word['text'])
+        if start < match.end() and end > match.start():
+            words.append(word)
+        start = end + 1
+    left = min(int(word['left']) for word in words)
+    right = max(int(word['left']) + int(word['width']) for word in words)
+    top = min(int(word['top']) for word in words)
+    bottom = max(int(word['top']) + int(word['height']) for word in words)
+    vm.click((left + right) / 4, (top + bottom) / 4)
 
 
 def run_command(vm, command):
@@ -45,11 +63,11 @@ def reach_installer(vm):
 
 
 def install(vm):
-    for _ in range(4):
-        vm.click_text(NEXT, 'installer-next', timeout=60, region=(.48, .65, .99, .98))
+    for stage in ('welcome', 'location', 'keyboard', 'customize'):
+        click_control(vm, NEXT, 'installer-next-' + stage, region=WIZARD_BUTTONS)
         time.sleep(2)
-    vm.click_text(r'Erase disk', 'installer-disposable-disk', timeout=65)
-    vm.click_text(NEXT, 'installer-partition-next', region=(.48, .65, .99, .98))
+    click_control(vm, r'Erase disk', 'installer-disposable-disk', timeout=65)
+    click_control(vm, NEXT, 'installer-partition-next', region=WIZARD_BUTTONS)
     name = vm.wait_text([r'What is your name|Full name'], timeout=100, stage='installer-create-user')
     top = max(int(row['top']) + int(row['height']) for row in name) / 2
     right = max(int(row['left']) + int(row['width']) for row in name) / 2
@@ -60,13 +78,13 @@ def install(vm):
     vm.text(PASSWORD)
     vm.key('tab')
     vm.text(PASSWORD)
-    vm.click_text(NEXT, 'installer-user-next', region=(.48, .65, .99, .98))
+    click_control(vm, NEXT, 'installer-user-next', region=WIZARD_BUTTONS)
     vm.wait_text([r'Erase disk.*vda', r'Installation Summary'], timeout=70, stage='installer-summary')
-    vm.click_text(r'^Install$', 'installer-confirm', timeout=50, region=(.48, .65, .99, .98))
+    click_control(vm, r'\bInstall\b', 'installer-confirm', timeout=50, region=WIZARD_BUTTONS)
     prompt = vm.wait_text([r'Install Now', r'Filling up filesystems', r'Toggle log', r'All done'],
                           timeout=140, stage='installer-start')
     if re.search(r'Install Now', screen_text(prompt), re.I):
-        vm.click_text(r'Install Now', 'installer-install-now')
+        click_control(vm, r'Install Now', 'installer-install-now')
     vm.wait_text([r'All done', r'Installation complete', r'Restart now'], timeout=1670,
                  stage='07-installation-completed', keep_awake=True)
     vm.command('quit')
