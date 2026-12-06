@@ -181,11 +181,12 @@ def sign_in(vm, branded=False):
                            keep_awake=True)
     if re.search(r'Password|Log In|oneosqa', screen_text(arrived), re.I):
         if branded:
-            click_control(vm, r'Username|oneosqa', 'usuario-de-inicio-de-sesion', timeout=35,
-                          region=(.30, .39, .70, .69))
+            # The branded greeter always places the editable username above the password.
+            width, height = vm.size
+            vm.click(width * .45, height * .526)
             vm.key('ctrl', 'a')
             vm.text(ACCOUNT)
-            vm.key('tab')
+            vm.key('ret')
         else:
             vm.key('spc')
             vm.key('backspace')
