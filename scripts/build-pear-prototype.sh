@@ -78,9 +78,11 @@ chroot "$root" test -s /usr/share/pixmaps/com.ione.onebrowser.png
 install -Dm755 "$settings" "$root/usr/bin/oneos-settings"
 for executable in /usr/bin/one-browser /usr/bin/oneos-settings; do
   links="$work/$(basename "$executable").ldd"
-  if ! chroot "$root" ldd "$executable" > "$links" 2>&1 || grep -Fq 'not found' "$links"; then
+  # Chromium resolves bundled libraries relative to the real ELF in /opt.
+  binary=$(chroot "$root" readlink -f "$executable")
+  if ! chroot "$root" ldd "$binary" > "$links" 2>&1 || grep -Fq 'not found' "$links"; then
     printf 'Unable to load %s in the Goldwing userspace\n' "$executable" >&2
-    cat "$links" >&2
+    grep -F 'not found' "$links" >&2 || head -n 8 "$links" >&2
     exit 1
   fi
 done
