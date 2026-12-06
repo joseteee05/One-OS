@@ -1,0 +1,53 @@
+name: ONE OS 12.0 PearOS baseline
+
+on:
+  push:
+    branches: [one-os-12.0-pear]
+    paths:
+      - .github/workflows/pear-12.0-baseline.yml
+      - scripts/pear-base.conf
+      - scripts/fetch-pear-base.sh
+      - tests/pear-stock-install.py
+      - tests/install-in-qemu.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-os-12.0-pear-baseline
+  cancel-in-progress: false
+
+jobs:
+  stock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install virtual machine tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf python3-pil tesseract-ocr
+          if [[ -e /dev/kvm ]]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: actions/cache/restore@v4
+        id: base-cache
+        with:
+          path: ${{ runner.temp }}/oneos-pear-cache/base.iso
+          key: pear-project-debian-${{ hashFiles('scripts/pear-base.conf') }}
+      - name: Authenticate the pinned upstream ISO by SHA-256
+        run: bash scripts/fetch-pear-base.sh "$RUNNER_TEMP/oneos-pear-cache/base.iso"
+      - uses: actions/cache/save@v4
+        if: steps.base-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/oneos-pear-cache/base.iso
+          key: pear-project-debian-${{ hashFiles('scripts/pear-base.conf') }}
+      - name: Install and boot the untouched Goldwing base
+        run: /usr/bin/python3 tests/pear-stock-install.py "$RUNNER_TEMP/oneos-pear-cache/base.iso" --stock
+      - name: Retain the baseline verification
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PearOS-Goldwing-pruebas
+          path: evidence/
+          if-no-files-found: ignore
+          retention-days: 7

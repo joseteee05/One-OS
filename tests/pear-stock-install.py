@@ -1,35 +1,36 @@
 #!/usr/bin/env python3
 """Exercise the stock setup wizard and boot the installed UEFI disk without an ISO."""
 
+import argparse
 import importlib.util
 from pathlib import Path
 import re
-import sys
 import tempfile
 import time
 
 from PIL import Image
 
 
-STOCK_DESKTOP = r'(?:Install|Instalar)\W+One\W+OS'
+DESKTOP_SHORTCUT = r'(?:Install|Instalar)\W+(?:One\W+OS|pear\W*OS)'
+LIVE_ENTRY = r'(?:One OS|pear\s*OS) Live'
 FIRST_SETUP = r'(?:Select|Choose) Your (?:Country|Language)|Written and Spoken|Choose a language'
 SETUP_BUTTON = (.40, .86, .61, .97)
 
 
 def boot_to_desktop(vm):
-    first = vm.wait_text([STOCK_DESKTOP, r'One OS Live \((?:RAM|Normal)\)'],
+    first = vm.wait_text([DESKTOP_SHORTCUT, LIVE_ENTRY + r' \((?:RAM|Normal)\)'],
                          timeout=210, stage='boot-menu-or-desktop', raw=True)
     title = ' '.join(word['text'] for word in first)
-    if re.search(r'One OS Live \(RAM\)', title, re.I):
+    if re.search(LIVE_ENTRY + r' \(RAM\)', title, re.I):
         vm.key('right')
-        vm.wait_text([r'One OS Live \(Normal\)'], timeout=20, stage='boot-normal', raw=True)
+        vm.wait_text([LIVE_ENTRY + r' \(Normal\)'], timeout=20, stage='boot-normal', raw=True)
         vm.key('ret')
-    elif re.search(r'One OS Live \(Normal\)', title, re.I):
+    elif re.search(LIVE_ENTRY + r' \(Normal\)', title, re.I):
         vm.key('ret')
-    return vm.wait_text([STOCK_DESKTOP], timeout=270, stage='escritorio-live', raw=True)
+    return vm.wait_text([DESKTOP_SHORTCUT], timeout=270, stage='escritorio-live', raw=True)
 
 
-def open_installer(vm, shortcut):
+def open_installer(vm, shortcut, stock):
     left = min(int(word['left']) for word in shortcut)
     right = max(int(word['left']) + int(word['width']) for word in shortcut)
     top = min(int(word['top']) for word in shortcut)
@@ -42,7 +43,9 @@ def open_installer(vm, shortcut):
         # Goldwing assigns Alt+Space to its application launcher and Alt+F2 to KRunner.
         vm.key('alt', 'f2')
         time.sleep(2)
-        vm.text('konsole --hold -e /usr/bin/pkexec /usr/local/sbin/oneos-live-installer')
+        launch = ('sudo -n /usr/bin/calamares-install-debian' if stock
+                  else '/usr/bin/pkexec /usr/local/sbin/oneos-live-installer')
+        vm.text('konsole --hold -e ' + launch)
         vm.key('ret')
         vm.wait_text(installer, timeout=70, stage='calamares-with-console')
 
@@ -78,7 +81,11 @@ def verify_first_disk_boot(vm, evidence):
 
 
 def main():
-    iso = Path(sys.argv[1]).resolve(strict=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('iso', type=Path)
+    parser.add_argument('--stock', action='store_true', help='exercise the untouched upstream image')
+    args = parser.parse_args()
+    iso = args.iso.resolve(strict=True)
     spec = importlib.util.spec_from_file_location('vm_tools', Path(__file__).with_name('install-in-qemu.py'))
     tools = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tools)
@@ -90,7 +97,7 @@ def main():
         firmware = tools.uefi_options(directory)
         with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware, network=True) as vm:
             shortcut = boot_to_desktop(vm)
-            open_installer(vm, shortcut)
+            open_installer(vm, shortcut, args.stock)
             install(vm)
         with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:
             verify_first_disk_boot(vm, tools.EVIDENCE)
