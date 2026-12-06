@@ -10,6 +10,7 @@ clock=${ONEOS_CLOCK_DEB:?The pinned KDE Clock package is required}
 cosign=${ONEOS_COSIGN_DEB:?The pinned Cosign package is required}
 vivid=${ONEOS_ICON_ART:?The supplied Vivid artwork is required}
 prompt=${ONEOS_INSTALLER_PROMPT:?The branded upstream chooser is required}
+settings=${ONEOS_SETTINGS_BINARY:?The native One OS Settings executable is required}
 image=ONE-OS-12.0-x86_64.iso
 out="$repo/dist"
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/oneos-lts.XXXXXXXX")
@@ -27,9 +28,8 @@ xorriso -abort_on FAILURE -indev "$base" -osirrox on \
     -extract /boot/grub/loopback.cfg "$work/loopback.cfg" \
     -extract /md5sum.txt "$work/md5sum.txt"
 unsquashfs -s "$work/source.squashfs" > "$work/compression.txt"
-compression=$(sed -nE 's/^Compression[[:space:]]+(\w+)$/\1/p' "$work/compression.txt")
 blocksize=$(sed -nE 's/^Block size[[:space:]]+([0-9]+)$/\1/p' "$work/compression.txt")
-[[ -n $compression && -n $blocksize ]]
+[[ -n $blocksize ]]
 root="$work/root"
 unsquashfs -processors 4 -d "$root" "$work/source.squashfs"
 rm "$work/source.squashfs"
@@ -46,9 +46,13 @@ chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} 
 cmp "$work/packages-before.txt" "$work/packages-after.txt"
 chroot "$root" test -s /usr/share/pixmaps/com.ione.onebrowser.png
 chroot "$root" test -x /usr/bin/kclock
+grep -q -x 'CONFIG_SQUASHFS_ZSTD=y' "$root"/boot/config-*
 install -m 755 "$prompt" "$root/usr/bin/kubuntu-installer-prompt"
+install -Dm755 "$settings" "$root/usr/bin/oneos-settings"
 chroot "$root" ldd /usr/bin/kubuntu-installer-prompt > "$work/prompt-libs.txt"
 ! grep -Fq 'not found' "$work/prompt-libs.txt"
+chroot "$root" ldd /usr/bin/oneos-settings > "$work/settings-libs.txt"
+! grep -Fq 'not found' "$work/settings-libs.txt"
 
 rsvg-convert --width=144 --height=144 --output "$work/oneos-logo.png" "$repo/branding/oneos-icon.svg"
 /usr/bin/python3 "$repo/scripts/rebrand-kubuntu.py" "$root" "$vivid" "$work/oneos-logo.png"
@@ -78,7 +82,7 @@ sed -i -E '/^[[:space:]]*linux(efi)?[[:space:]]+.*\/casper\/vmlinuz/ {
   s/[[:space:]]+---([[:space:]]|$)/ hostname=oneos ---\1/
   /hostname=oneos/! s/$/ hostname=oneos/
 }' "$work/grub.cfg" "$work/loopback.cfg"
-mksquashfs "$root" "$work/filesystem.squashfs" -comp "$compression" -b "$blocksize" -noappend -one-file-system \
+mksquashfs "$root" "$work/filesystem.squashfs" -comp zstd -Xcompression-level 12 -b "$blocksize" -noappend -one-file-system \
   -processors "${ONEOS_JOBS:-4}"
 python3 - "$work" <<'PY'
 from pathlib import Path

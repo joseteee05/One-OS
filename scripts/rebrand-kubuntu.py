@@ -9,15 +9,16 @@ import re
 import shutil
 import subprocess
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 
 BRAND = Path(__file__).resolve().parents[1] / 'branding'
 NAME = 'ONE OS'
 VERSION = '12.0'
 PROJECT = 'https://github.com/joseteee05/One-OS'
-WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'
-LOCK_WALLPAPER = '/usr/share/oneos/lock-wallpaper.png'
+WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg'
+WALLPAPER_SOURCE = BRAND / 'oneos-12-wallpaper.jpg'
+LOCK_WALLPAPER = WALLPAPER
 ICON = '/usr/share/icons/hicolor/scalable/apps/oneos-logo.svg'
 BROWSER = 'com.ione.onebrowser.desktop'
 APP_ICONS = {
@@ -140,13 +141,9 @@ def applications(root, vivid):
 
 def plasma(root):
     copy(BRAND / 'oneos-icon.svg', root / ICON.lstrip('/'))
-    copy(BRAND / 'oneos-12-wallpaper.svg', root / WALLPAPER.lstrip('/'))
+    copy(WALLPAPER_SOURCE, root / WALLPAPER.lstrip('/'))
     put(root / 'usr/share/wallpapers/OneOS/metadata.json', json.dumps({'KPlugin': {
         'Id': 'OneOS', 'Name': 'One OS', 'Authors': [{'Name': 'iOne'}]}}) + '\n')
-    lock = root / LOCK_WALLPAPER.lstrip('/')
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(['rsvg-convert', '--width', '1920', '--height', '1080',
-                    '--output', str(lock), str(BRAND / 'oneos-12-wallpaper.svg')], check=True)
     copy(BRAND / 'OneSilver.colors', root / 'usr/share/color-schemes/OneSilver.colors')
     copy(BRAND / 'OneMidnight.colors', root / 'usr/share/color-schemes/OneMidnight.colors')
     theme = root / 'usr/share/plasma/look-and-feel/org.oneos.desktop'
@@ -154,7 +151,7 @@ def plasma(root):
         'Id': 'org.oneos.desktop', 'Name': NAME, 'Description': 'One OS Plasma desktop',
         'Authors': [{'Name': 'iOne'}], 'License': 'MIT'}}) + '\n')
     defaults = (root / 'usr/share/plasma/look-and-feel/org.kubuntu.desktop/contents/defaults').read_text()
-    defaults = (defaults.replace('ColorScheme=BreezeLight', 'ColorScheme=OneSilver')
+    defaults = (defaults.replace('ColorScheme=BreezeLight', 'ColorScheme=OneMidnight')
                 .replace('Theme=breeze\n', 'Theme=OneVivid\n').replace('name=kubuntu', 'name=breeze-dark')
                 .replace('Image=Kubuntu', 'Image=OneOS'))
     put(theme / 'contents/defaults', defaults)
@@ -162,7 +159,7 @@ def plasma(root):
     for path in ('/etc/xdg/kdeglobals', '/etc/skel/.config/kdeglobals'):
         config(root, path, 'KDE', 'LookAndFeelPackage', 'org.oneos.desktop')
         config(root, path, 'KDE', 'AnimationDurationFactor', '.75')
-        config(root, path, 'General', 'ColorScheme', 'OneSilver')
+        config(root, path, 'General', 'ColorScheme', 'OneMidnight')
         config(root, path, 'Icons', 'Theme', 'OneVivid')
     for path in ('/etc/xdg/plasma-welcomerc', '/etc/skel/.config/plasma-welcomerc'):
         config(root, path, 'General', 'LastSeenVersion', '6.6.6')
@@ -181,6 +178,19 @@ def plasma(root):
     config(root, '/etc/xdg/kcm-about-distrorc', 'General', 'Version', VERSION)
     config(root, '/etc/xdg/kcm-about-distrorc', 'General', 'LogoPath', ICON)
     config(root, '/etc/xdg/kcm-about-distrorc', 'General', 'Website', PROJECT)
+
+
+def desktop_apps(root):
+    share = root / 'usr/share/oneos/settings'
+    for name in ('Main.qml', 'sections.json'):
+        copy(BRAND / 'settings' / name, share / name)
+    applications = root / 'usr/share/applications'
+    put(applications / 'oneos-settings.desktop',
+        '[Desktop Entry]\nType=Application\nName=One OS Settings\nName[es]=Ajustes de One OS\n'
+        'Exec=/usr/bin/oneos-settings\nIcon=oneos-vivid-settings\nCategories=System;Settings;\nTerminal=false\n')
+    put(applications / 'oneos-trash.desktop',
+        '[Desktop Entry]\nType=Application\nName=Trash\nName[es]=Papelera\n'
+        'Exec=/usr/bin/dolphin trash:/\nIcon=oneos-vivid-trash\nCategories=System;FileManager;\nTerminal=false\n')
 
 
 def sounds(root):
@@ -235,16 +245,17 @@ def installer_and_system(root, logo):
     text = descriptor.read_text()
     for key, value in fields.items():
         text = re.sub(rf'(?m)^(\s*{key}:)[^\n]*$', lambda match: f'{match[1]} "{value}"', text)
+    for key, color in {'SidebarBackground': '#1b2032', 'SidebarText': '#e0e7f7',
+                       'SidebarTextCurrent': '#a7b9ff'}.items():
+        text = re.sub(rf'(?m)^(\s*{key}:)[^\n]*$', lambda match: f'{match[1]} "{color}"', text)
     descriptor.write_text(text)
     welcome = root / 'etc/calamares/modules/welcome.conf'
     welcome.write_text(re.sub(r'(?m)^showDonateUrl:[^\n]*$', 'showDonateUrl: false', welcome.read_text()))
     for name in ('logo.png', 'icon.png'):
         copy(logo, brand / name)
     banner = brand / 'oneos-welcome.png'
-    subprocess.run(['rsvg-convert', '--width', '960', '--height', '540',
-                    '--output', str(banner), str(BRAND / 'oneos-12-wallpaper.svg')], check=True)
-    with Image.open(logo) as mark, Image.open(banner) as background:
-        artwork = background.convert('RGBA')
+    with Image.open(logo) as mark, Image.open(WALLPAPER_SOURCE) as background:
+        artwork = ImageOps.fit(background, (960, 540), Image.Resampling.LANCZOS).convert('RGBA')
         artwork.alpha_composite(mark.convert('RGBA'), (112, 198))
         artwork.save(banner)
     for name in ('welcome.png', 'welcome-oem.png'):
@@ -289,6 +300,7 @@ def main():
     args = parser.parse_args()
     applications(args.root, args.vivid)
     plasma(args.root)
+    desktop_apps(args.root)
     sounds(args.root)
     recovery(args.root)
     maintenance(args.root)

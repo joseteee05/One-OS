@@ -1,5 +1,5 @@
 // Use Plasma's native app launcher, task manager, and hardware controls.
-const wallpaper = 'file:///usr/share/wallpapers/OneOS/contents/images/3840x2160.svg';
+const wallpaper = 'file:///usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg';
 for (const desktop of desktops()) {
     desktop.wallpaperPlugin = 'org.kde.image';
     desktop.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General'];
@@ -8,13 +8,18 @@ for (const desktop of desktops()) {
 
 const statusBar = new Panel();
 statusBar.location = 'top';
-statusBar.height = 34;
+statusBar.height = 30;
 statusBar.lengthMode = 'fill';
 statusBar.floating = false;
 statusBar.opacity = 'translucent';
 const launcher = statusBar.addWidget('org.kde.plasma.kickoff');
 launcher.currentConfigGroup = ['General'];
 launcher.writeConfig('icon', 'oneos-logo');
+try {
+    statusBar.addWidget('org.kde.plasma.appmenu');
+} catch (error) {
+    print(error);
+}
 statusBar.addWidget('org.kde.plasma.panelspacer');
 statusBar.addWidget('org.kde.plasma.systemtray');
 const clock = statusBar.addWidget('org.kde.plasma.digitalclock');
@@ -24,7 +29,7 @@ clock.writeConfig('showDate', false);
 const dock = new Panel();
 dock.location = 'bottom';
 dock.alignment = 'center';
-dock.height = 58;
+dock.height = 64;
 dock.lengthMode = 'fit';
 dock.floating = true;
 dock.opacity = 'translucent';
@@ -35,10 +40,10 @@ tasks.writeConfig('fill', false);
 tasks.writeConfig('launchers', [
     'applications:org.kde.dolphin.desktop',
     'applications:com.ione.onebrowser.desktop',
-    'applications:systemsettings.desktop',
+    'applications:oneos-settings.desktop',
     'applications:org.kde.discover.desktop',
     'applications:org.kde.kate.desktop',
     'applications:org.kde.konsole.desktop',
-    'applications:org.kde.kdeconnect.app.desktop'
+    'applications:org.kde.kdeconnect.app.desktop',
+    'applications:oneos-trash.desktop'
 ]);
-dock.addWidget('org.kde.plasma.trash');

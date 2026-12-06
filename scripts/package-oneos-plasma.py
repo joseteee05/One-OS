@@ -14,8 +14,11 @@ OWNED = (
     'etc/default/grub.d/60-oneos.cfg',
     'etc/oneos-plasma-release',
     'etc/sddm.conf.d/90-oneos-theme.conf',
+    'usr/bin/oneos-settings',
     'usr/lib/oneos',
     'usr/share/applications/oneos-recovery.desktop',
+    'usr/share/applications/oneos-settings.desktop',
+    'usr/share/applications/oneos-trash.desktop',
     'usr/share/applications/oneos-updates.desktop',
     'usr/share/color-schemes/OneMidnight.colors',
     'usr/share/color-schemes/OneSilver.colors',
@@ -49,7 +52,7 @@ def build(root, output, version):
         control.mkdir()
         (control / 'control').write_text(f'''Package: oneos-desktop-plasma
 Version: {version}
-Architecture: all
+Architecture: amd64
 Section: kde
 Priority: optional
 Maintainer: One OS <joseteee05@users.noreply.github.com>

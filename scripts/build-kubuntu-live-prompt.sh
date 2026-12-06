@@ -16,7 +16,13 @@ cd kubuntu-installer-prompt
 find src -type f \( -name '*.ui' -o -name '*.ts' \) -exec sed -i 's/\bKubuntu\b/ONE OS/g' {} +
 
 assets=/oneos/branding
-rsvg-convert --width=1560 --height=960 --output img/background.png "$assets/oneos-12-wallpaper.svg"
+/usr/bin/python3 - "$assets/oneos-12-wallpaper.jpg" <<'PY'
+import sys
+from PIL import Image, ImageOps
+
+with Image.open(sys.argv[1]) as source:
+    ImageOps.fit(source, (1560, 960), Image.Resampling.LANCZOS).save('img/background.png')
+PY
 rsvg-convert --width=92 --height=92 --output "$work/mark.png" "$assets/oneos-icon.svg"
 rsvg-convert --width=340 --height=94 --output "$work/wordmark.png" "$assets/oneos-wordmark.svg"
 python3 - "$work" <<'PY'

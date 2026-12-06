@@ -1,0 +1,20 @@
+[
+  ["general", "about", "General", "General", "System details, updates and recovery.", "Información, actualizaciones y recuperación del equipo.", "kcm_about-distro"],
+  ["appearance", "appearance", "Appearance", "Apariencia", "Choose the colors and backdrop for your workspace.", "Elige los colores y el fondo de tu escritorio.", "kcm_lookandfeel"],
+  ["desktop", "dock", "Desktop and Dock", "Escritorio y Dock", "Adjust window behavior, effects and workspaces.", "Configura las ventanas, los efectos y las áreas de trabajo.", "kcm_workspace"],
+  ["wifi", "wifi", "Wi-Fi and Networks", "Wi-Fi y redes", "Connect to networks and manage saved connections.", "Conéctate y administra tus redes guardadas.", "kcm_networkmanagement"],
+  ["bluetooth", "bluetooth", "Bluetooth", "Bluetooth", "Pair headsets, input devices and other accessories.", "Vincula auriculares, periféricos y otros accesorios.", "kcm_bluetooth"],
+  ["displays", "display", "Displays", "Pantallas", "Arrange displays and change resolution and scaling.", "Organiza las pantallas y ajusta resolución y escala.", "kcm_kscreen"],
+  ["sound", "sound", "Sound", "Sonido", "Manage speakers, microphones and volume levels.", "Administra altavoces, micrófonos y volumen.", "kcm_pulseaudio"],
+  ["notifications", "notifications", "Notifications", "Notificaciones", "Choose when apps can alert you and how they sound.", "Elige los avisos de tus apps y sus sonidos.", "kcm_notifications"],
+  ["energy", "power", "Power and Battery", "Energía y batería", "Set display sleep, suspend and battery profiles.", "Ajusta el apagado de pantalla, la suspensión y los perfiles.", "kcm_powerdevilprofilesconfig"],
+  ["keyboard", "keyboard", "Keyboard", "Teclado", "Choose layouts, shortcuts and key behavior.", "Elige distribuciones, atajos y comportamiento de las teclas.", "kcm_keyboard"],
+  ["mouse", "mouse", "Mouse", "Ratón", "Set pointer speed, button order and scrolling.", "Ajusta la velocidad, los botones y el desplazamiento.", "kcm_mouse"],
+  ["touchpad", "touchpad", "Touchpad", "Panel táctil", "Set tapping, scrolling and click behavior.", "Ajusta los toques, el desplazamiento y los clics.", "kcm_touchpad"],
+  ["printers", "printer", "Printers", "Impresoras", "Add printers and manage print jobs.", "Añade impresoras y gestiona las colas de impresión.", "kcm_printer_manager"],
+  ["language", "language", "Language and Region", "Idioma y región", "Set your languages and regional formats.", "Configura los idiomas y formatos regionales.", "kcm_regionandlang"],
+  ["accessibility", "hearing", "Accessibility", "Accesibilidad", "Find keyboard, visual and assistive settings.", "Accede a las ayudas visuales, de teclado y de asistencia.", "kcm_access"],
+  ["users", "users", "Users", "Usuarios", "Manage accounts and profile information.", "Administra las cuentas y la información de perfil.", "kcm_users"],
+  ["privacy", "privacy", "Privacy", "Privacidad", "Choose how recent files and activities are recorded.", "Elige cómo se guardan los archivos y actividades recientes.", "kcm_recentFiles"],
+  ["defaults", "app-library", "Default Applications", "Apps predeterminadas", "Choose the browser, file manager and other default apps.", "Elige el navegador, el gestor de archivos y las aplicaciones predeterminadas.", "kcm_componentchooser"]
+]

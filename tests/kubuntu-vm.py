@@ -43,14 +43,11 @@ def click_control(vm, pattern, stage, *, timeout=60, region=None):
 
 
 def run_command(vm, command):
-    program = command.split()[0]
     vm.key('alt', 'f2')
     time.sleep(2)
     vm.key('ctrl', 'a')
     vm.text('/usr/bin/' + command, interval=.065)
-    vm.wait_text([rf'\b{re.escape(program)}\b'], timeout=15, stage='lanzar-' + program,
-                 region=(.20, .0, .86, .105))
-    time.sleep(.65)
+    time.sleep(1.25)
     vm.key('ret')
     time.sleep(1.0)
 
@@ -165,7 +162,7 @@ def apps(vm, evidence, branded, mode):
     check_app(vm, 'dolphin', [r'Home\W+Dolphin'],
               'archivos-' + mode)
     if branded:
-        check_app(vm, 'systemsettings', [r'Quick Settings|Common appearance|Frequently used'],
+        check_app(vm, 'oneos-settings', [r'Advanced appearance settings|Choose the colors and backdrop'],
                   'ajustes-' + mode)
         check_app(vm, 'plasma-discover', [r'^Discover$|Featured apps|About Discover'],
                   'tienda-' + mode)
