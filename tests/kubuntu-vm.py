@@ -8,7 +8,7 @@ import re
 import tempfile
 import time
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 
 ACCOUNT = 'oneosqa'
@@ -20,7 +20,7 @@ def screen_text(words):
     return ' '.join(word['text'] for word in words)
 
 
-def click_control(vm, pattern, stage, *, timeout=60, region=None):
+def control_position(vm, pattern, stage, *, timeout=60, region=None):
     line = vm.wait_text([pattern], timeout=timeout, stage=stage, region=region)
     match = re.search(pattern, screen_text(line), re.I)
     words = []
@@ -34,7 +34,11 @@ def click_control(vm, pattern, stage, *, timeout=60, region=None):
     right = max(int(word['left']) + int(word['width']) for word in words)
     top = min(int(word['top']) for word in words)
     bottom = max(int(word['top']) + int(word['height']) for word in words)
-    vm.click((left + right) / 4, (top + bottom) / 4)
+    return (left + right) / 4, (top + bottom) / 4
+
+
+def click_control(vm, pattern, stage, *, timeout=60, region=None):
+    vm.click(*control_position(vm, pattern, stage, timeout=timeout, region=region))
 
 
 def run_command(vm, command):
@@ -61,9 +65,40 @@ def reach_installer(vm):
 
 
 def advance(vm, expected, stage):
-    # Calamares labels the navigation button "&Next" in the English test session.
-    vm.key('alt', 'n')
-    vm.wait_text(expected, timeout=55, stage=stage, alternate=(.17, .01, .98, .93))
+    width, height = vm.size
+    bounds = (int(.852 * width), int(.949 * height), int(.914 * width), int(.993 * height))
+
+    def button():
+        vm.command('screendump', filename=str(vm.image))
+        with Image.open(vm.image) as image:
+            return image.crop(bounds).convert('RGB')
+
+    vm.click(.882 * width, .971 * height)
+    try:
+        vm.wait_text(expected, timeout=5, stage=stage, alternate=(.17, .01, .98, .93))
+        return
+    except RuntimeError as error:
+        if 'screen did not show an expected control' not in str(error):
+            raise
+
+    # Move off the button before following the Qt focus outline with Tab.
+    vm.command('input-send-event', events=[
+        {'type': 'abs', 'data': {'axis': 'x', 'value': 16383}},
+        {'type': 'abs', 'data': {'axis': 'y', 'value': 28000}},
+    ])
+    time.sleep(.25)
+    previous = button()
+    for index in range(24):
+        vm.key('tab')
+        time.sleep(.12)
+        current = button()
+        difference = ImageChops.difference(previous, current).convert('L')
+        if sum(difference.histogram()[12:]) > 50:
+            print(f'{stage}: wizard control changed after {index + 1} Tab presses', flush=True)
+            vm.key('spc')
+            break
+        previous = current
+    vm.wait_text(expected, timeout=45, stage=stage, alternate=(.17, .01, .98, .93))
 
 
 def install(vm):
@@ -82,11 +117,11 @@ def install(vm):
     vm.key('tab')
     vm.text(PASSWORD)
     advance(vm, [r'This is an overview of what will happen', r'Installation Summary'], 'installer-summary')
-    vm.key('alt', 'i')
+    click_control(vm, r'\bInstall\b', 'installer-confirm', timeout=50, region=(.76, .936, .999, .999))
     prompt = vm.wait_text([r'Install Now', r'Filling up filesystems', r'Toggle log', r'All done'],
                           timeout=140, stage='installer-start')
     if re.search(r'Install Now', screen_text(prompt), re.I):
-        vm.key('alt', 'i')
+        click_control(vm, r'Install Now', 'installer-install-now')
     vm.wait_text([r'All done', r'Installation complete', r'Restart now'], timeout=1670,
                  stage='07-installation-completed', keep_awake=True)
     vm.command('quit')
