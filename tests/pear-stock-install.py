@@ -44,8 +44,8 @@ def open_installer(vm, shortcut, stock):
         vm.click(width * .778, height * .728)
         vm.click_text(r'Install\s+pear\s*OS', 'stock-recovery-install', timeout=60)
         vm.click_text(r'^Continue$', 'stock-recovery-continue', timeout=35)
-        vm.click_text(r'^Continue\b', 'stock-welcome-continue', timeout=35,
-                      region=(.20, .32, .80, .76))
+        vm.wait_text([r'To setup the installation'], timeout=35, stage='stock-installer-welcome')
+        vm.click(width * .50, height * .681)
         vm.wait_text([r'Terms and Conditions'], timeout=40, stage='stock-installer-terms')
         vm.click_text(r'^Continue$', 'stock-terms-continue', timeout=35)
         vm.wait_text(installer, timeout=100, stage='stock-calamares-open')
