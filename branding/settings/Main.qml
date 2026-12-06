@@ -28,6 +28,10 @@ ApplicationWindow {
         return spanish ? translated : english
     }
 
+    function searchKey(text) {
+        return text.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "")
+    }
+
     function openModule(module) {
         if (!desktopSettings.openModule(module))
             notice = words("This setting could not be opened.", "No se pudo abrir este ajuste.")
@@ -199,7 +203,10 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     clip: true
                     spacing: 3
-                    model: sections.filter(section => section[screen.spanish ? 3 : 2].toLocaleLowerCase().includes(search.text.toLocaleLowerCase()))
+                    model: {
+                        const query = screen.searchKey(search.text)
+                        return sections.filter(section => screen.searchKey(section[screen.spanish ? 3 : 2]).includes(query))
+                    }
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                     delegate: ItemDelegate {
                         id: entry

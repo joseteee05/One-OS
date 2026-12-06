@@ -87,7 +87,7 @@ def applications(root, vivid):
         copy(asset, icons / f'oneos-vivid-{asset.name}')
     icon_theme = root / 'usr/share/icons/OneVivid'
     contexts = {'apps': 'Applications', 'places': 'Places', 'categories': 'Categories', 'mimetypes': 'MimeTypes'}
-    description = '[Icon Theme]\nName=One Vivid\nInherits=breeze,hicolor\nDirectories=' + ','.join(
+    description = '[Icon Theme]\nName=One Vivid\nInherits=breeze,hicolor\nFollowsColorScheme=true\nDirectories=' + ','.join(
         '256x256/' + directory for directory in contexts) + '\n'
     for directory, context in contexts.items():
         description += f'\n[256x256/{directory}]\nSize=256\nType=Scalable\nMinSize=16\nMaxSize=512\nContext={context}\n'
