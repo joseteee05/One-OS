@@ -13,6 +13,7 @@ import tempfile
 OWNED = (
     'etc/default/grub.d/60-oneos.cfg',
     'etc/oneos-plasma-release',
+    'etc/sddm.conf.d/90-oneos-theme.conf',
     'usr/lib/oneos',
     'usr/share/applications/oneos-recovery.desktop',
     'usr/share/applications/oneos-updates.desktop',
@@ -22,6 +23,7 @@ OWNED = (
     'usr/share/oneos',
     'usr/share/plasma/look-and-feel/org.oneos.desktop',
     'usr/share/polkit-1/actions/org.oneos.maintain.policy',
+    'usr/share/sddm/themes/oneos',
     'usr/share/sounds/one-os',
     'usr/share/wallpapers/OneOS',
 )
@@ -55,7 +57,7 @@ Depends: python3, plasma-workspace, pkexec, cosign
 Description: ONE OS Plasma desktop identity and maintenance
  Native desktop layout, artwork, sounds, recovery and signed update tools.
 ''')
-        (control / 'conffiles').write_text('/etc/default/grub.d/60-oneos.cfg\n')
+        (control / 'conffiles').write_text('/etc/default/grub.d/60-oneos.cfg\n/etc/sddm.conf.d/90-oneos-theme.conf\n')
         subprocess.run(['dpkg-deb', '--root-owner-group', '--build', str(stage), str(output)], check=True)
 
 

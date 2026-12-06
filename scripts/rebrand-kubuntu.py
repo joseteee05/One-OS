@@ -163,8 +163,11 @@ def plasma(root):
     for path in ('/etc/xdg/kwinrc', '/etc/skel/.config/kwinrc'):
         config(root, path, 'org.kde.kdecoration2', 'ButtonsOnLeft', 'M')
         config(root, path, 'org.kde.kdecoration2', 'ButtonsOnRight', 'IAX')
-    sddm = root / 'usr/share/sddm/themes/kubuntu/theme.conf'
-    put(sddm.with_suffix('.conf.user'), f'[General]\nbackground={LOCK_WALLPAPER}\nlogo={ICON}\nshowlogo=visible\n')
+    sddm = root / 'usr/share/sddm/themes/oneos'
+    for name in ('Main.qml', 'metadata.desktop'):
+        copy(BRAND / 'sddm/oneos' / name, sddm / name)
+    put(sddm / 'theme.conf', f'[General]\nbackground={LOCK_WALLPAPER}\nlogo={ICON}\n')
+    put(root / 'etc/sddm.conf.d/90-oneos-theme.conf', '[Theme]\nCurrent=oneos\n')
     config(root, '/etc/xdg/kcm-about-distrorc', 'General', 'Name', NAME)
     config(root, '/etc/xdg/kcm-about-distrorc', 'General', 'Version', VERSION)
     config(root, '/etc/xdg/kcm-about-distrorc', 'General', 'LogoPath', ICON)

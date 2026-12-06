@@ -163,20 +163,27 @@ def apps(vm, evidence, branded, mode):
     capture(vm, evidence, 'escritorio-' + mode)
 
 
-def sign_in(vm):
+def sign_in(vm, branded=False):
     arrived = vm.wait_text([r'Password|Log In|oneosqa', r'Welcome to (?:KDE|Plasma|Kubuntu|One OS)'],
                            timeout=270, stage='arranque-sin-iso', alternate=(.23, .36, .76, .86),
                            keep_awake=True)
     if re.search(r'Password|Log In|oneosqa', screen_text(arrived), re.I):
-        vm.key('spc')
-        vm.key('backspace')
+        if branded:
+            click_control(vm, r'Username|oneosqa', 'usuario-de-inicio-de-sesion', timeout=35,
+                          region=(.30, .39, .70, .69))
+            vm.key('ctrl', 'a')
+            vm.text(ACCOUNT)
+            vm.key('tab')
+        else:
+            vm.key('spc')
+            vm.key('backspace')
         vm.text(PASSWORD)
         vm.key('ret')
         time.sleep(12)
 
 
 def boot_from_disk(vm, evidence, branded):
-    sign_in(vm)
+    sign_in(vm, branded)
     apps(vm, evidence, branded, 'desde-disco')
     if branded:
         vm.key('meta_l', 'l')
@@ -196,7 +203,7 @@ def maintenance(tools, folder, disk, firmware, update):
     tools.run('qemu-img', 'create', '-f', 'qcow2', str(backup), '1G')
     options = ('-cdrom', str(update), *tools.backup_options(backup), *tools.report_port(report))
     with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware, *options, network=True) as vm:
-        sign_in(vm)
+        sign_in(vm, branded=True)
         run_command(vm, 'konsole')
         vm.wait_text([r'oneosqa.*Konsole|\bKonsole\b'], timeout=45, stage='terminal-actualizacion')
         vm.text('sudo -p ENTER-PASSWORD-NOW -v')
@@ -212,7 +219,7 @@ def maintenance(tools, folder, disk, firmware, update):
         vm.process.wait(timeout=110)
     persisted = tools.EVIDENCE / 'datos-despues-de-reiniciar.log'
     with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware, *tools.report_port(persisted)) as vm:
-        sign_in(vm)
+        sign_in(vm, branded=True)
         run_command(vm, 'konsole')
         vm.wait_text([r'oneosqa.*Konsole|\bKonsole\b'], timeout=45, stage='terminal-despues-de-actualizar')
         vm.text(f'cat Documents/keep-me.txt | sudo tee /dev/virtio-ports/{tools.MAINTENANCE_PORT}')
@@ -232,7 +239,7 @@ def reinstall(tools, folder, disk, iso, firmware, backup, update):
         install(vm)
     options = ('-cdrom', str(update), *tools.backup_options(backup, read_only=True), *tools.report_port(report))
     with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware, *options) as vm:
-        sign_in(vm)
+        sign_in(vm, branded=True)
         run_command(vm, 'konsole')
         vm.wait_text([r'oneosqa.*Konsole|\bKonsole\b'], timeout=45, stage='terminal-para-restaurar')
         vm.text('sudo -p ENTER-PASSWORD-NOW -v')

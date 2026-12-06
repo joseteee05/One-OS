@@ -1,0 +1,13 @@
+[SddmGreeterTheme]
+Name=ONE OS
+Description=ONE OS sign-in
+Author=One OS
+Copyright=One OS contributors
+License=MIT
+Type=sddm-theme
+Version=12.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=oneos
+Theme-API=2.0
+QtVersion=6
