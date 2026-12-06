@@ -39,6 +39,15 @@ def open_installer(vm, shortcut, stock):
     if stock:
         bottom = max(int(word['top']) + int(word['height']) for word in shortcut)
         vm.click((left + right) / 2, (top + bottom) / 2)
+        vm.wait_text([r'^Romanian$'], timeout=60, stage='stock-installer-language')
+        width, height = vm.size
+        vm.click(width * .778, height * .728)
+        vm.click_text(r'Install\s+pear\s*OS', 'stock-recovery-install', timeout=60)
+        vm.click_text(r'^Continue$', 'stock-recovery-continue', timeout=35)
+        vm.click_text(r'^Continue$', 'stock-welcome-continue', timeout=35,
+                      region=(.20, .32, .80, .76))
+        vm.wait_text([r'Terms and Conditions'], timeout=40, stage='stock-installer-terms')
+        vm.click_text(r'^Continue$', 'stock-terms-continue', timeout=35)
         vm.wait_text(installer, timeout=100, stage='stock-calamares-open')
         return
 
