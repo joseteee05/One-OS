@@ -59,8 +59,13 @@ def choose_live_action(vm, action):
     launcher = r'Try (?:Kubuntu|ONE OS)|Install (?:Kubuntu|ONE OS)'
     vm.wait_text([launcher], timeout=380, stage='selector-live', raw=True,
                  region=(.10, .70, .91, .90))
-    region = (.10, .70, .45, .90) if action == 'Try' else (.55, .70, .91, .90)
-    vm.click_text(rf'{action} (?:Kubuntu|ONE OS)', 'opcion-live', timeout=45, region=region)
+    if action == 'Try':
+        # Both selectors place Try on the left. Its icon can obscure the label in OCR.
+        width, height = vm.size
+        vm.click(width * .278, height * .800)
+    else:
+        vm.click_text(r'Install (?:Kubuntu|ONE OS)', 'opcion-live', timeout=45,
+                      region=(.55, .70, .91, .90))
 
 
 def reach_installer(vm):
