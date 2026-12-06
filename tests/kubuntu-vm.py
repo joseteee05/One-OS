@@ -14,7 +14,7 @@ from PIL import Image
 ACCOUNT = 'oneosqa'
 PASSWORD = 'OneosLab4738'
 NEXT = r'^Next$'
-INSTALLER = r'Welcome to the .* installer|Welcome to (?:Kubuntu|One OS)|Select your language'
+INSTALLER = r'Welcome to the .* installer|Select your language|^Next$|^Release Notes$'
 
 
 def screen_text(words):
@@ -35,16 +35,13 @@ def capture(vm, evidence, name):
 
 
 def reach_installer(vm):
-    desktop = r'(?:Install|Instalar)\W+(?:Kubuntu|One\W+OS|System)|Kubuntu Live|Try Kubuntu'
-    boot = r'Try or Install (?:Kubuntu|One\W+OS)'
-    first = vm.wait_text([boot, INSTALLER, desktop], timeout=270, stage='boot-menu-or-desktop', raw=True)
-    if re.search(boot, screen_text(first), re.I):
-        vm.key('ret')
-        first = vm.wait_text([INSTALLER, desktop], timeout=280, stage='live-desktop')
-    if re.search(INSTALLER, screen_text(first), re.I):
-        return
-    run_command(vm, 'gio launch /usr/share/applications/calamares.desktop')
-    vm.wait_text([INSTALLER, r'Calamares|System Installer'], timeout=100, stage='installer-welcome')
+    launcher = r'Try (?:Kubuntu|ONE OS)|Install (?:Kubuntu|ONE OS)'
+    vm.wait_text([launcher], timeout=380, stage='selector-live', raw=True,
+                 region=(.10, .70, .91, .90))
+    vm.click_text(r'Install (?:Kubuntu|ONE OS)', 'abrir-instalador', timeout=45,
+                  region=(.55, .70, .91, .90))
+    vm.wait_text([INSTALLER], timeout=130, stage='instalador-bienvenida',
+                 alternate=(.48, .65, .99, .98))
 
 
 def install(vm):

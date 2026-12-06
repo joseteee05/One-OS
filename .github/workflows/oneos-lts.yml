@@ -13,12 +13,17 @@ on:
       - tests/install-in-qemu.py
       - tests/kubuntu-vm.py
   workflow_dispatch:
+    inputs:
+      base_only:
+        description: Test installation and boot of the verified upstream ISO
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: oneos-plasma-lts-${{ github.ref }}
+  group: oneos-plasma-lts-${{ github.ref }}-${{ inputs.base_only || false }}
   cancel-in-progress: false
 
 jobs:
@@ -49,6 +54,7 @@ jobs:
           path: ${{ runner.temp }}/oneos-lts/base.iso
           key: oneos-kubuntu-${{ hashFiles('scripts/kubuntu-base.conf') }}
       - name: Verify the original browser and Vivid artwork
+        if: ${{ !inputs.base_only }}
         run: |
           cat > "$RUNNER_TEMP/oneos-assets.json" <<'JSON'
           {"inputs":{"browser_url":"https://www.mediafire.com/file/urzj0u9fleqfq29/One-Browser-2026.0.29-linux-amd64.deb/file","icon_url":"https://www.mediafire.com/file/ods1ssyu5f735aq/One_OS_2.0_Vivid_200_Icons.zip/file"}}
@@ -58,17 +64,22 @@ jobs:
           printf 'ONEOS_BROWSER_DEB=%s\nONEOS_ICON_ART=%s\n' "$RUNNER_TEMP/one-browser.deb" "$RUNNER_TEMP/vivid" >> "$GITHUB_ENV"
       - name: Assemble One OS on the verified Plasma LTS base
         id: assemble
+        if: ${{ !inputs.base_only }}
         env:
           ONEOS_KUBUNTU_BASE: ${{ runner.temp }}/oneos-lts/base.iso
         run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_KUBUNTU_BASE,RUNNER_TEMP bash scripts/build-kubuntu-oneos.sh
       - name: Install One OS, boot from disk, and open the desktop apps
+        if: ${{ !inputs.base_only }}
         run: /usr/bin/python3 tests/kubuntu-vm.py dist/OneOS-2.3-Preview-x86_64.iso --branded --evidence evidence/oneos
+      - name: Install the official base and boot from disk
+        if: ${{ inputs.base_only }}
+        run: /usr/bin/python3 tests/kubuntu-vm.py "$RUNNER_TEMP/oneos-lts/base.iso" --evidence evidence/base
       - name: Retain the virtual machine evidence
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: OneOS-2.3-Preview-capturas
-          path: evidence/oneos/
+          name: ${{ inputs.base_only && 'Kubuntu-26.04.1-LTS-pruebas' || 'OneOS-2.3-Preview-capturas' }}
+          path: evidence/
           if-no-files-found: ignore
           retention-days: 7
       - name: Stage the single ISO for private delivery
