@@ -1,8 +1,8 @@
-name: One OS Plasma LTS
+name: ONE OS 12.0
 
 on:
   push:
-    branches: [oneos-plasma-lts]
+    branches: [one-os-12.0]
     paths:
       - .github/workflows/oneos-lts.yml
       - scripts/kubuntu-base.conf
@@ -24,12 +24,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: oneos-plasma-lts-${{ github.ref }}-${{ inputs.base_only || false }}
+  group: one-os-12.0-${{ github.ref }}-${{ inputs.base_only || false }}
   cancel-in-progress: false
 
 jobs:
   image:
-    if: github.ref == 'refs/heads/oneos-plasma-lts'
+    if: github.ref == 'refs/heads/one-os-12.0'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -62,7 +62,11 @@ jobs:
           JSON
           /usr/bin/python3 scripts/fetch-one-browser.py "$RUNNER_TEMP/oneos-assets.json" "$RUNNER_TEMP/one-browser.deb"
           /usr/bin/python3 scripts/prepare-vivid-icons.py --event "$RUNNER_TEMP/oneos-assets.json" "$RUNNER_TEMP/vivid"
-          printf 'ONEOS_BROWSER_DEB=%s\nONEOS_ICON_ART=%s\n' "$RUNNER_TEMP/one-browser.deb" "$RUNNER_TEMP/vivid" >> "$GITHUB_ENV"
+          curl --fail --location --retry 4 \
+            https://launchpadlibrarian.net/850570660/kclock_25.12.3-0ubuntu2_amd64.deb -o "$RUNNER_TEMP/kclock.deb"
+          printf '%s  %s\n' dc28bcca3ebb8b64c26a3eecca1cb9863c491f9929960445ca903e77e975bf98 "$RUNNER_TEMP/kclock.deb" |
+            sha256sum --check
+          printf 'ONEOS_BROWSER_DEB=%s\nONEOS_ICON_ART=%s\nONEOS_CLOCK_DEB=%s\n' "$RUNNER_TEMP/one-browser.deb" "$RUNNER_TEMP/vivid" "$RUNNER_TEMP/kclock.deb" >> "$GITHUB_ENV"
       - name: Brand the upstream live chooser
         if: ${{ !inputs.base_only }}
         run: |
@@ -81,10 +85,22 @@ jobs:
         if: ${{ !inputs.base_only }}
         env:
           ONEOS_KUBUNTU_BASE: ${{ runner.temp }}/oneos-lts/base.iso
-        run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_KUBUNTU_BASE,ONEOS_INSTALLER_PROMPT,RUNNER_TEMP bash scripts/build-kubuntu-oneos.sh
-      - name: Install One OS, boot from disk, and open the desktop apps
+        run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_CLOCK_DEB,ONEOS_KUBUNTU_BASE,ONEOS_INSTALLER_PROMPT,RUNNER_TEMP bash scripts/build-kubuntu-oneos.sh
+      - name: Open the desktop and applications in the live session
+        id: live
         if: ${{ !inputs.base_only }}
-        run: /usr/bin/python3 tests/kubuntu-vm.py dist/OneOS-2.3-Preview-x86_64.iso --branded --evidence evidence/oneos
+        run: /usr/bin/python3 tests/kubuntu-vm.py dist/ONE-OS-12.0-x86_64.iso --branded --live-only --evidence evidence/live
+      - name: Retain the live desktop captures
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        with:
+          name: ONE-OS-12.0-capturas-live
+          path: evidence/live/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Install One OS, boot from disk, and open the desktop apps
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        run: /usr/bin/python3 tests/kubuntu-vm.py dist/ONE-OS-12.0-x86_64.iso --branded --evidence evidence/oneos
       - name: Install the official base and boot from disk
         if: ${{ inputs.base_only }}
         run: /usr/bin/python3 tests/kubuntu-vm.py "$RUNNER_TEMP/oneos-lts/base.iso" --evidence evidence/base
@@ -92,18 +108,18 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ inputs.base_only && 'Kubuntu-26.04.1-LTS-pruebas' || 'OneOS-2.3-Preview-capturas' }}
+          name: ${{ inputs.base_only && 'Kubuntu-26.04.1-LTS-pruebas' || 'ONE-OS-12.0-capturas' }}
           path: evidence/
           if-no-files-found: ignore
           retention-days: 7
       - name: Stage the single ISO for private delivery
-        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        if: ${{ success() && steps.assemble.outcome == 'success' }}
         id: transfer
         run: |
           set -o pipefail
           ( cd dist; sha256sum --check SHA256SUMS.txt )
           mkdir relay
-          age --encrypt --recipient "$ONEOS_ISO_RECIPIENT" dist/OneOS-2.3-Preview-x86_64.iso |
+          age --encrypt --recipient "$ONEOS_ISO_RECIPIENT" dist/ONE-OS-12.0-x86_64.iso |
             split -b 384M -d -a 2 - relay/part-
           parts=$(find relay -maxdepth 1 -name 'part-[0-9][0-9]' | wc -l)
           (( parts >= 1 && parts <= 16 ))
@@ -114,7 +130,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-envio
+          name: ONE-OS-12.0-envio
           path: |
             relay/transfer.txt
             dist/BUILD-REPORT.txt
@@ -124,7 +140,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 0 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-00
+          name: ONE-OS-12.0-part-00
           path: relay/part-00
           if-no-files-found: error
           compression-level: 0
@@ -133,7 +149,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 1 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-01
+          name: ONE-OS-12.0-part-01
           path: relay/part-01
           if-no-files-found: error
           compression-level: 0
@@ -142,7 +158,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 2 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-02
+          name: ONE-OS-12.0-part-02
           path: relay/part-02
           if-no-files-found: error
           compression-level: 0
@@ -151,7 +167,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 3 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-03
+          name: ONE-OS-12.0-part-03
           path: relay/part-03
           if-no-files-found: error
           compression-level: 0
@@ -160,7 +176,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 4 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-04
+          name: ONE-OS-12.0-part-04
           path: relay/part-04
           if-no-files-found: error
           compression-level: 0
@@ -169,7 +185,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 5 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-05
+          name: ONE-OS-12.0-part-05
           path: relay/part-05
           if-no-files-found: error
           compression-level: 0
@@ -178,7 +194,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 6 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-06
+          name: ONE-OS-12.0-part-06
           path: relay/part-06
           if-no-files-found: error
           compression-level: 0
@@ -187,7 +203,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 7 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-07
+          name: ONE-OS-12.0-part-07
           path: relay/part-07
           if-no-files-found: error
           compression-level: 0
@@ -196,7 +212,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 8 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-08
+          name: ONE-OS-12.0-part-08
           path: relay/part-08
           if-no-files-found: error
           compression-level: 0
@@ -205,7 +221,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 9 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-09
+          name: ONE-OS-12.0-part-09
           path: relay/part-09
           if-no-files-found: error
           compression-level: 0
@@ -214,7 +230,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 10 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-10
+          name: ONE-OS-12.0-part-10
           path: relay/part-10
           if-no-files-found: error
           compression-level: 0
@@ -223,7 +239,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 11 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-11
+          name: ONE-OS-12.0-part-11
           path: relay/part-11
           if-no-files-found: error
           compression-level: 0
@@ -232,7 +248,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 12 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-12
+          name: ONE-OS-12.0-part-12
           path: relay/part-12
           if-no-files-found: error
           compression-level: 0
@@ -241,7 +257,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 13 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-13
+          name: ONE-OS-12.0-part-13
           path: relay/part-13
           if-no-files-found: error
           compression-level: 0
@@ -250,7 +266,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 14 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-14
+          name: ONE-OS-12.0-part-14
           path: relay/part-14
           if-no-files-found: error
           compression-level: 0
@@ -259,7 +275,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 15 }}
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.3-Preview-part-15
+          name: ONE-OS-12.0-part-15
           path: relay/part-15
           if-no-files-found: error
           compression-level: 0

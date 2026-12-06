@@ -14,9 +14,10 @@ from PIL import Image
 
 BRAND = Path(__file__).resolve().parents[1] / 'branding'
 NAME = 'ONE OS'
-VERSION = '2.3 Preview'
+VERSION = '12.0'
 PROJECT = 'https://github.com/joseteee05/One-OS'
 WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/3840x2160.svg'
+LOCK_WALLPAPER = '/usr/share/oneos/lock-wallpaper.png'
 ICON = '/usr/share/icons/hicolor/scalable/apps/oneos-logo.svg'
 BROWSER = 'com.ione.onebrowser.desktop'
 APP_ICONS = {
@@ -27,7 +28,7 @@ APP_ICONS = {
     'org.kde.haruna.desktop': 'video', 'org.kde.spectacle.desktop': 'screenshot',
     'org.kde.ark.desktop': 'archive-manager', 'org.kde.kdeconnect.app.desktop': 'link',
     'org.kde.plasma-systemmonitor.desktop': 'activity-monitor', 'org.kde.kinfocenter.desktop': 'hardware-info',
-    'org.kde.okular.desktop': 'file-pdf',
+    'org.kde.okular.desktop': 'file-pdf', 'org.kde.kclock.desktop': 'clock',
 }
 VISIBLE_FIELD = re.compile(r'^(Name|GenericName|Comment)(?:\[[^]]+\])?=')
 PRODUCT = re.compile(r'(?<![\w/.-])Kubuntu(?![\w/.-])', re.I)
@@ -65,8 +66,15 @@ def applications(root, vivid):
     for asset in sorted(vivid.glob('*.png')):
         copy(asset, icons / f'oneos-vivid-{asset.name}')
     icon_theme = root / 'usr/share/icons/OneVivid'
-    put(icon_theme / 'index.theme', '[Icon Theme]\nName=One Vivid\nInherits=breeze,hicolor\nDirectories=256x256/places\n\n'
+    put(icon_theme / 'index.theme', '[Icon Theme]\nName=One Vivid\nInherits=breeze,hicolor\n'
+        'Directories=256x256/apps,256x256/places\n\n'
+        '[256x256/apps]\nSize=256\nType=Scalable\nMinSize=16\nMaxSize=512\nContext=Applications\n\n'
         '[256x256/places]\nSize=256\nType=Scalable\nMinSize=16\nMaxSize=512\nContext=Places\n')
+    for asset in sorted(vivid.glob('*.png')):
+        relative = f'256x256/apps/oneos-vivid-{asset.name}'
+        entry = icon_theme / relative
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        entry.symlink_to(f'../../../hicolor/{relative}')
     for asset in sorted(vivid.glob('folder*.png')):
         copy(asset, icon_theme / '256x256/places' / asset.name)
     paths = ['usr/share/applications', 'usr/share/wayland-sessions', 'usr/share/xsessions', 'etc/skel/Desktop']
@@ -99,10 +107,13 @@ def applications(root, vivid):
 
 def plasma(root):
     copy(BRAND / 'oneos-icon.svg', root / ICON.lstrip('/'))
-    copy(BRAND / 'oneos.svg', root / WALLPAPER.lstrip('/'))
+    copy(BRAND / 'oneos-12-wallpaper.svg', root / WALLPAPER.lstrip('/'))
     put(root / 'usr/share/wallpapers/OneOS/metadata.json', json.dumps({'KPlugin': {
         'Id': 'OneOS', 'Name': 'One OS', 'Authors': [{'Name': 'iOne'}]}}) + '\n')
-    copy(BRAND / 'silver-dark.jpg', root / 'usr/share/oneos/lock-wallpaper.jpg')
+    lock = root / LOCK_WALLPAPER.lstrip('/')
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['rsvg-convert', '--width', '1920', '--height', '1080',
+                    '--output', str(lock), str(BRAND / 'oneos-12-wallpaper.svg')], check=True)
     copy(BRAND / 'OneSilver.colors', root / 'usr/share/color-schemes/OneSilver.colors')
     theme = root / 'usr/share/plasma/look-and-feel/org.oneos.desktop'
     put(theme / 'metadata.json', json.dumps({'KPackageStructure': 'Plasma/LookAndFeel', 'KPlugin': {
@@ -120,21 +131,50 @@ def plasma(root):
         config(root, path, 'Icons', 'Theme', 'OneVivid')
     for path in ('/etc/xdg/kscreenlockerrc', '/etc/skel/.config/kscreenlockerrc'):
         config(root, path, 'Greeter', 'WallpaperPlugin', 'org.kde.image')
-        config(root, path, ('Greeter', 'Wallpaper', 'org.kde.image', 'General'), 'Image', '/usr/share/oneos/lock-wallpaper.jpg')
+        config(root, path, ('Greeter', 'Wallpaper', 'org.kde.image', 'General'), 'Image', WALLPAPER)
+    for path in ('/etc/xdg/kwinrc', '/etc/skel/.config/kwinrc'):
+        config(root, path, 'org.kde.kdecoration2', 'ButtonsOnLeft', 'M')
+        config(root, path, 'org.kde.kdecoration2', 'ButtonsOnRight', 'IAX')
     sddm = root / 'usr/share/sddm/themes/kubuntu/theme.conf'
-    sddm.write_text(assign(sddm.read_text(), {'background': '/usr/share/oneos/lock-wallpaper.jpg',
-                                             'logo': ICON, 'showlogo': 'visible'}))
+    put(sddm.with_suffix('.conf.user'), f'[General]\nbackground={LOCK_WALLPAPER}\nlogo={ICON}\nshowlogo=visible\n')
     config(root, '/etc/xdg/kcm-about-distrorc', 'General', 'Name', NAME)
     config(root, '/etc/xdg/kcm-about-distrorc', 'General', 'Version', VERSION)
     config(root, '/etc/xdg/kcm-about-distrorc', 'General', 'LogoPath', ICON)
     config(root, '/etc/xdg/kcm-about-distrorc', 'General', 'Website', PROJECT)
 
 
+def sounds(root):
+    theme = root / 'usr/share/sounds/one-os'
+    put(theme / 'index.theme', '[Sound Theme]\nName=One OS\nName[es]=One OS\nInherits=ocean,freedesktop\n'
+        'Directories=stereo\n\n[stereo]\nOutputProfile=stereo\n')
+    for asset in sorted((BRAND / 'sounds').glob('*.wav')):
+        copy(asset, theme / 'stereo' / asset.name)
+    events = {'message-new-instant': 'crystal', 'dialog-information': 'breeze',
+              'complete': 'spark', 'dialog-warning': 'pulse', 'alarm-clock-elapsed': 'morning',
+              'timer-elapsed': 'timer'}
+    for event, asset in events.items():
+        (theme / 'stereo' / f'{event}.wav').symlink_to(f'{asset}.wav')
+    for path in ('/etc/xdg/kdeglobals', '/etc/skel/.config/kdeglobals'):
+        config(root, path, 'Sounds', 'Theme', 'one-os')
+
+
+def recovery(root):
+    library = root / 'usr/lib/oneos'
+    for filename in ('one_recovery.py', 'oneos-recovery-dialog.py'):
+        copy(BRAND / filename, library / filename)
+    put(root / 'usr/share/applications/oneos-recovery.desktop',
+        '[Desktop Entry]\nType=Application\nName=One OS Recovery\nName[es]=Recuperación de One OS\n'
+        'Comment=Back up and restore your personal files\nComment[es]=Guarda y restaura tus archivos personales\n'
+        'Exec=/usr/bin/python3 /usr/lib/oneos/oneos-recovery-dialog.py\n'
+        'Icon=oneos-vivid-backup\nCategories=System;Settings;\nTerminal=false\n')
+
+
 def installer_and_system(root, logo):
     brand = root / 'etc/calamares/branding/kubuntu'
     descriptor = brand / 'branding.desc'
-    fields = {'productName': NAME, 'shortProductName': NAME, 'version': '2.3', 'shortVersion': '2.3',
-              'versionedName': NAME, 'shortVersionedName': NAME + ' 2.3', 'bootloaderEntryName': 'OneOS',
+    fields = {'productName': NAME, 'shortProductName': NAME, 'version': VERSION, 'shortVersion': VERSION,
+              'versionedName': f'{NAME} {VERSION}', 'shortVersionedName': f'{NAME} {VERSION}',
+              'bootloaderEntryName': 'OneOS',
               'productUrl': PROJECT, 'supportUrl': PROJECT + '/issues'}
     text = descriptor.read_text()
     for key, value in fields.items():
@@ -149,6 +189,7 @@ def installer_and_system(root, logo):
     copy(BRAND / 'installer/show.qml', brand / 'show.qml')
     release = root / 'usr/lib/os-release'
     release.write_text(assign(release.read_text(), {'NAME': f'"{NAME}"', 'PRETTY_NAME': f'"{NAME} {VERSION}"',
+        'ONE_OS_VERSION': f'"{VERSION}"',
         'LOGO': 'oneos-logo', 'HOME_URL': f'"{PROJECT}"', 'SUPPORT_URL': f'"{PROJECT}/issues"',
         'BUG_REPORT_URL': f'"{PROJECT}/issues"'}))
     for path in ('etc/issue', 'etc/issue.net'):
@@ -185,6 +226,8 @@ def main():
     args = parser.parse_args()
     applications(args.root, args.vivid)
     plasma(args.root)
+    sounds(args.root)
+    recovery(args.root)
     installer_and_system(args.root, args.logo)
     boot_art(args.root, args.logo)
 

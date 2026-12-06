@@ -6,17 +6,30 @@ for (const desktop of desktops()) {
     desktop.writeConfig('Image', wallpaper);
 }
 
-const panel = new Panel;
-panel.location = 'bottom';
-panel.height = 56;
-panel.lengthMode = 'fill';
-panel.floating = true;
-const launcher = panel.addWidget('org.kde.plasma.kickoff');
+const statusBar = new Panel();
+statusBar.location = 'top';
+statusBar.height = 34;
+statusBar.lengthMode = 'fill';
+statusBar.opacity = 'adaptive';
+const launcher = statusBar.addWidget('org.kde.plasma.kickoff');
 launcher.currentConfigGroup = ['General'];
 launcher.writeConfig('icon', 'oneos-logo');
-panel.addWidget('org.kde.plasma.panelspacer');
+statusBar.addWidget('org.kde.plasma.appmenu');
+statusBar.addWidget('org.kde.plasma.panelspacer');
+statusBar.addWidget('org.kde.plasma.systemtray');
+const clock = statusBar.addWidget('org.kde.plasma.digitalclock');
+clock.currentConfigGroup = ['Appearance'];
+clock.writeConfig('showDate', false);
 
-const tasks = panel.addWidget('org.kde.plasma.icontasks');
+const dock = new Panel();
+dock.location = 'bottom';
+dock.alignment = 'center';
+dock.height = 58;
+dock.lengthMode = 'fit';
+dock.floating = true;
+dock.opacity = 'adaptive';
+dock.hiding = 'dodgewindows';
+const tasks = dock.addWidget('org.kde.plasma.icontasks');
 tasks.currentConfigGroup = ['General'];
 tasks.writeConfig('fill', false);
 tasks.writeConfig('launchers', [
@@ -25,9 +38,7 @@ tasks.writeConfig('launchers', [
     'applications:systemsettings.desktop',
     'applications:org.kde.discover.desktop',
     'applications:org.kde.kate.desktop',
-    'applications:org.kde.konsole.desktop'
+    'applications:org.kde.konsole.desktop',
+    'applications:org.kde.kdeconnect.app.desktop'
 ]);
-
-panel.addWidget('org.kde.plasma.panelspacer');
-panel.addWidget('org.kde.plasma.systemtray');
-panel.addWidget('org.kde.plasma.digitalclock');
+dock.addWidget('org.kde.plasma.trash');

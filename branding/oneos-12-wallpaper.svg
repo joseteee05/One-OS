@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="ground" x2="100%" y2="100%">
+      <stop stop-color="#17234a"/><stop offset=".56" stop-color="#101a37"/><stop offset="1" stop-color="#070d26"/>
+    </linearGradient>
+    <radialGradient id="ambient" cx="82%" cy="29%" r="68%">
+      <stop stop-color="#655dc6" stop-opacity=".87"/><stop offset=".56" stop-color="#232769" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#070d26" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="silver" x1="10%" y1="16%" x2="95%" y2="90%"><stop offset="0" stop-color="#3c4f83"/><stop offset="0.17" stop-color="#8296d0"/><stop offset="0.3" stop-color="#ced9ff"/><stop offset="0.38" stop-color="#f3f6ff"/><stop offset="0.47" stop-color="#617db6"/><stop offset="0.62" stop-color="#23346b"/><stop offset="0.8" stop-color="#8296d0"/><stop offset="0.91" stop-color="#0a1a46"/><stop offset="1" stop-color="#a9a2ff"/></linearGradient>
+    <linearGradient id="rim" x1="0%" y1="76%" x2="100%" y2="22%">
+      <stop stop-color="#303e75" stop-opacity=".10"/><stop offset=".27" stop-color="#ced9ff" stop-opacity=".80"/>
+      <stop offset=".58" stop-color="#f3f6ff"/><stop offset=".85" stop-color="#a9a2ff" stop-opacity=".80"/>
+      <stop offset="1" stop-color="#303e75" stop-opacity=".18"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#ground)"/>
+  <rect width="1600" height="900" fill="url(#ambient)"/>
+  <g transform="rotate(-29 1120 460)" fill="none">
+    <ellipse cx="1142" cy="481" rx="566" ry="312" stroke="#303e75" stroke-width="138" opacity=".15"/>
+    <ellipse cx="1120" cy="455" rx="562" ry="304" stroke="url(#silver)" stroke-width="126"/>
+    <ellipse cx="1120" cy="455" rx="623" ry="365" stroke="url(#rim)" stroke-width="3"/>
+    <ellipse cx="1120" cy="455" rx="502" ry="242" stroke="#303e75" stroke-width="3" opacity=".43"/>
+    <ellipse cx="1120" cy="455" rx="517" ry="257" stroke="url(#rim)" stroke-width="2" opacity=".68"/>
+    <ellipse cx="1242" cy="597" rx="584" ry="333" stroke="url(#silver)" stroke-width="27" opacity=".63"/>
+    <ellipse cx="1242" cy="597" rx="598" ry="347" stroke="url(#rim)" stroke-width="2" opacity=".85"/>
+  </g>
+</svg>

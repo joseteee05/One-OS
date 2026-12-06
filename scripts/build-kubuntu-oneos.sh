@@ -6,9 +6,10 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source "$repo/scripts/kubuntu-base.conf"
 base=${ONEOS_KUBUNTU_BASE:?The verified Kubuntu ISO is required}
 browser=${ONEOS_BROWSER_DEB:?The pinned One Browser package is required}
+clock=${ONEOS_CLOCK_DEB:?The pinned KDE Clock package is required}
 vivid=${ONEOS_ICON_ART:?The supplied Vivid artwork is required}
 prompt=${ONEOS_INSTALLER_PROMPT:?The branded upstream chooser is required}
-image=OneOS-2.3-Preview-x86_64.iso
+image=ONE-OS-12.0-x86_64.iso
 out="$repo/dist"
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/oneos-lts.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
@@ -35,12 +36,14 @@ rm "$work/source.squashfs"
 # Install the pinned browser. Preserve the package selection and versions from the verified base.
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' | sort > "$work/packages-before.txt"
 install -Dm644 "$browser" "$root/tmp/one-browser.deb"
-chroot "$root" dpkg --install /tmp/one-browser.deb
-rm "$root/tmp/one-browser.deb"
+install -Dm644 "$clock" "$root/tmp/kclock.deb"
+chroot "$root" dpkg --install /tmp/one-browser.deb /tmp/kclock.deb
+rm "$root/tmp/one-browser.deb" "$root/tmp/kclock.deb"
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' |
-  sed '/^ii  one-browser:amd64 /d' | sort > "$work/packages-after.txt"
+  sed -E '/^ii  (one-browser|kclock):amd64 /d' | sort > "$work/packages-after.txt"
 cmp "$work/packages-before.txt" "$work/packages-after.txt"
 chroot "$root" test -s /usr/share/pixmaps/com.ione.onebrowser.png
+chroot "$root" test -x /usr/bin/kclock
 install -m 755 "$prompt" "$root/usr/bin/kubuntu-installer-prompt"
 chroot "$root" ldd /usr/bin/kubuntu-installer-prompt > "$work/prompt-libs.txt"
 ! grep -Fq 'not found' "$work/prompt-libs.txt"
@@ -99,5 +102,5 @@ grep -Eq 'El Torito boot img.*BIOS' "$out/boot-layout.txt"
 grep -Eq 'El Torito boot img.*UEFI' "$out/boot-layout.txt"
 mv "$work/oneos.iso" "$out/$image"
 (cd "$out"; sha256sum "$image" > SHA256SUMS.txt)
-printf 'ONE OS 2.3 Preview\nBase: %s\nBase checksum: %s\nUpstream: %s\n' \
+printf 'ONE OS 12.0\nBase: %s\nBase checksum: %s\nUpstream: %s\n' \
   "$base_name" "$base_sha" "$base_origin/$base_name" > "$out/BUILD-REPORT.txt"

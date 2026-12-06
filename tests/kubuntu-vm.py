@@ -54,12 +54,16 @@ def capture(vm, evidence, name):
         image.save(evidence / (name + '.png'))
 
 
-def reach_installer(vm):
+def choose_live_action(vm, action):
     launcher = r'Try (?:Kubuntu|ONE OS)|Install (?:Kubuntu|ONE OS)'
     vm.wait_text([launcher], timeout=380, stage='selector-live', raw=True,
                  region=(.10, .70, .91, .90))
-    vm.click_text(r'Install (?:Kubuntu|ONE OS)', 'abrir-instalador', timeout=45,
-                  region=(.55, .70, .91, .90))
+    region = (.10, .70, .45, .90) if action == 'Try' else (.55, .70, .91, .90)
+    vm.click_text(rf'{action} (?:Kubuntu|ONE OS)', 'opcion-live', timeout=45, region=region)
+
+
+def reach_installer(vm):
+    choose_live_action(vm, 'Install')
     vm.wait_text([INSTALLER], timeout=130, stage='instalador-bienvenida',
                  alternate=(.48, .65, .99, .98))
 
@@ -127,21 +131,30 @@ def install(vm):
     vm.command('quit')
 
 
-def apps(vm, evidence, branded):
-    run_command(vm, 'dolphin')
-    vm.wait_text([r'Places', r'Documents', r'Downloads', r'Home.*Dolphin'], timeout=95,
-                 stage='archivos-desde-disco', alternate=(.08, .11, .75, .88))
-    vm.key('alt', 'f4')
+def check_app(vm, command, expected, stage, *, attempts=1):
+    for attempt in range(attempts):
+        run_command(vm, command)
+        try:
+            vm.wait_text(expected, timeout=100 if attempts == 1 else 18, stage=stage)
+            vm.key('alt', 'f4')
+            return
+        except RuntimeError as error:
+            if attempt == attempts - 1 or 'screen did not show an expected control' not in str(error):
+                raise
+
+
+def apps(vm, evidence, branded, mode):
+    check_app(vm, 'dolphin', [r'Places|Devices|Downloads|Home.*Dolphin'],
+              'archivos-' + mode, attempts=8 if mode == 'live' else 1)
     if branded:
-        run_command(vm, 'systemsettings')
-        vm.wait_text([r'System Settings|Quick Settings|Appearance.*Style|Ajustes'], timeout=100,
-                     stage='ajustes-desde-disco')
-        vm.key('alt', 'f4')
-        run_command(vm, 'one-browser')
-        vm.wait_text([r'One Browser|New Tab|Search the web|Search or enter'], timeout=120,
-                     stage='navegador-desde-disco')
-        vm.key('alt', 'f4')
-    capture(vm, evidence, 'escritorio-desde-disco')
+        check_app(vm, 'systemsettings', [r'System Settings|Quick Settings|Appearance.*Style'],
+                  'ajustes-' + mode)
+        check_app(vm, 'plasma-discover', [r'Discover|Featured|Applications|Installed'],
+                  'tienda-' + mode)
+        check_app(vm, 'kclock', [r'Alarms|Timers|Stopwatch'], 'reloj-' + mode)
+        check_app(vm, 'xdg-open https://example.com', [r'One Browser|example.com|Example Domain'],
+                  'navegador-' + mode)
+    capture(vm, evidence, 'escritorio-' + mode)
 
 
 def boot_from_disk(vm, evidence, branded):
@@ -153,7 +166,14 @@ def boot_from_disk(vm, evidence, branded):
         vm.text(PASSWORD)
         vm.key('ret')
         time.sleep(12)
-    apps(vm, evidence, branded)
+    apps(vm, evidence, branded, 'desde-disco')
+    if branded:
+        vm.key('meta_l', 'l')
+        vm.wait_text([r'Password|Unlock|oneosqa'], timeout=45, stage='pantalla-bloqueada')
+        vm.text(PASSWORD)
+        vm.key('ret')
+        time.sleep(3)
+        check_app(vm, 'dolphin', [r'Places|Devices|Downloads|Home.*Dolphin'], 'sesion-desbloqueada')
     vm.command('quit')
 
 
@@ -161,6 +181,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('iso', type=Path)
     parser.add_argument('--branded', action='store_true')
+    parser.add_argument('--live-only', action='store_true')
     parser.add_argument('--evidence', type=Path, default=Path('evidence'))
     args = parser.parse_args()
     args.evidence.mkdir(parents=True, exist_ok=True)
@@ -175,6 +196,12 @@ def main():
         firmware = tools.uefi_options(folder)
         with tools.Qemu(folder, disk, '-cdrom', str(args.iso.resolve(strict=True)), '-boot', 'order=d',
                         *firmware, network=True) as vm:
+            if args.live_only:
+                choose_live_action(vm, 'Try')
+                apps(vm, tools.EVIDENCE, args.branded, 'live')
+                vm.command('quit')
+                print('PASS: The live desktop and applications opened.', flush=True)
+                return
             reach_installer(vm)
             install(vm)
         with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware) as vm:
