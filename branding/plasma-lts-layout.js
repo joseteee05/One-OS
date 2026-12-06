@@ -8,7 +8,7 @@ for (const desktop of desktops()) {
 
 const statusBar = new Panel();
 statusBar.location = 'top';
-statusBar.height = 30;
+statusBar.height = 32;
 statusBar.lengthMode = 'fill';
 statusBar.floating = false;
 statusBar.opacity = 'translucent';
@@ -29,7 +29,7 @@ clock.writeConfig('showDate', false);
 const dock = new Panel();
 dock.location = 'bottom';
 dock.alignment = 'center';
-dock.height = 64;
+dock.height = 72;
 dock.lengthMode = 'fit';
 dock.floating = true;
 dock.opacity = 'translucent';
@@ -43,6 +43,7 @@ tasks.writeConfig('launchers', [
     'applications:oneos-settings.desktop',
     'applications:org.kde.discover.desktop',
     'applications:org.kde.kate.desktop',
+    'applications:org.kde.kclock.desktop',
     'applications:org.kde.konsole.desktop',
     'applications:org.kde.kdeconnect.app.desktop',
     'applications:oneos-trash.desktop'

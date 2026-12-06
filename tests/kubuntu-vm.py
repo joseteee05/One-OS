@@ -61,8 +61,8 @@ def capture(vm, evidence, name):
 def wait_desktop(vm, stage):
     # Alt+F2 switches console when KWin has not started yet.
     clock = [r'\b(?:[01]?\d|2[0-3])[:.]\d{2}\b']
-    vm.wait_text(clock, timeout=250, stage=stage, region=(.63, .0, .997, .14),
-                 alternate=(.63, .86, .997, .997), keep_awake=True)
+    vm.wait_text(clock, timeout=250, stage=stage, region=(.93, .0, .999, .052),
+                 alternate=(.78, .93, .999, .999), keep_awake=True)
 
 
 def choose_live_action(vm, action):
@@ -184,7 +184,7 @@ def apps(vm, evidence, branded, mode):
     checks = [('dolphin', [r'Home\W+Dolphin'], 'archivos')]
     if branded:
         checks.extend([
-            ('oneos-settings', [r'Advanced appearance settings|Choose the colors and backdrop'], 'ajustes'),
+            ('oneos-settings', [r'System information|System storage'], 'ajustes'),
             ('plasma-discover', [r'Most Popular|Featured apps|Editor.s Choice|Highest\W+Rated Games'], 'tienda'),
             ('kclock', [r'Alarms|Timers|Stopwatch'], 'reloj'),
         ])

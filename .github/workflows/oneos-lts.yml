@@ -86,7 +86,7 @@ jobs:
             set -e
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-              ca-certificates curl g++ cmake make extra-cmake-modules libkf6networkmanagerqt-dev \
+              ca-certificates curl g++ cmake make extra-cmake-modules libkf6networkmanagerqt-dev libkf6windowsystem-dev \
               qt6-base-dev qt6-tools-dev qt6-declarative-dev librsvg2-bin python3-pil xz-utils
             bash /oneos/scripts/build-kubuntu-live-prompt.sh
             cmake -S /oneos/branding/settings -B /tmp/oneos-settings -DCMAKE_BUILD_TYPE=Release

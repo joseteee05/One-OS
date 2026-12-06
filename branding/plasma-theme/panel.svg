@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56">
+ <defs>
+  <style id="current-color-scheme" type="text/css">
+   .ColorScheme-Background { color: #e6effc; }
+   .ColorScheme-Text { color: #263b58; }
+  </style>
+ </defs>
+ <g fill="currentColor" class="ColorScheme-Background" fill-opacity=".85">
+  <path id="topleft" d="M22 0C9 0 0 9 0 22H22Z"/>
+  <rect id="top" x="22" width="12" height="22"/>
+  <path id="topright" d="M34 0c13 0 22 9 22 22H34Z"/>
+  <rect id="left" y="22" width="22" height="12"/>
+  <rect id="center" x="22" y="22" width="12" height="12"/>
+  <rect id="right" x="34" y="22" width="22" height="12"/>
+  <path id="bottomleft" d="M22 56C9 56 0 47 0 34H22Z"/>
+  <rect id="bottom" x="22" y="34" width="12" height="22"/>
+  <path id="bottomright" d="M34 56c13 0 22-9 22-22H34Z"/>
+ </g>
+ <rect id="hint-tile-center" x="26" y="26" width="2" height="2" fill="#ff00ff"/>
+ <rect id="hint-top-margin" x="26" y="0" width="2" height="8" fill="#ff00ff"/>
+ <rect id="hint-bottom-margin" x="26" y="48" width="2" height="8" fill="#ff00ff"/>
+ <rect id="hint-left-margin" x="0" y="26" width="12" height="2" fill="#ff00ff"/>
+ <rect id="hint-right-margin" x="44" y="26" width="12" height="2" fill="#ff00ff"/>
+</svg>

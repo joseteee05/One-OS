@@ -4,6 +4,7 @@
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 import re
 import shutil
@@ -148,21 +149,42 @@ def plasma(root, logo):
         'Id': 'OneOS', 'Name': 'One OS', 'Authors': [{'Name': 'iOne'}]}}) + '\n')
     copy(BRAND / 'OneSilver.colors', root / 'usr/share/color-schemes/OneSilver.colors')
     copy(BRAND / 'OneMidnight.colors', root / 'usr/share/color-schemes/OneMidnight.colors')
+    themes = root / 'usr/share/plasma/desktoptheme'
+    stock = themes / 'default'
+    frost = themes / 'one-frost'
+    panel_dirs = {Path('widgets'), Path('translucent/widgets')}
+    for asset in stock.rglob('*'):
+        relative = asset.relative_to(stock)
+        if relative in (Path('metadata.json'), Path('metadata.desktop'), Path('colors')) or (
+            relative.parent in panel_dirs and asset.stem == 'panel-background'
+        ):
+            continue
+        destination = frost / relative
+        if asset.is_dir() and not asset.is_symlink():
+            destination.mkdir(parents=True, exist_ok=True)
+        else:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.symlink_to(os.path.relpath(asset, destination.parent))
+    copy(BRAND / 'plasma-theme/metadata.json', frost / 'metadata.json')
+    for directory in panel_dirs:
+        copy(BRAND / 'plasma-theme/panel.svg', frost / directory / 'panel-background.svg')
     theme = root / 'usr/share/plasma/look-and-feel/org.oneos.desktop'
     put(theme / 'metadata.json', json.dumps({'KPackageStructure': 'Plasma/LookAndFeel', 'KPlugin': {
         'Id': 'org.oneos.desktop', 'Name': NAME, 'Description': 'One OS Plasma desktop',
         'Authors': [{'Name': 'iOne'}], 'License': 'MIT'}}) + '\n')
     defaults = (root / 'usr/share/plasma/look-and-feel/org.kubuntu.desktop/contents/defaults').read_text()
-    defaults = (defaults.replace('ColorScheme=BreezeLight', 'ColorScheme=OneMidnight')
-                .replace('Theme=breeze\n', 'Theme=OneVivid\n').replace('name=kubuntu', 'name=breeze-dark')
+    defaults = (defaults.replace('ColorScheme=BreezeLight', 'ColorScheme=OneSilver')
+                .replace('Theme=breeze\n', 'Theme=OneVivid\n').replace('name=kubuntu', 'name=one-frost')
                 .replace('Image=Kubuntu', 'Image=OneOS'))
     put(theme / 'contents/defaults', defaults)
     copy(BRAND / 'plasma-lts-layout.js', theme / 'contents/layouts/org.kde.plasma.desktop-layout.js')
     for path in ('/etc/xdg/kdeglobals', '/etc/skel/.config/kdeglobals'):
         config(root, path, 'KDE', 'LookAndFeelPackage', 'org.oneos.desktop')
         config(root, path, 'KDE', 'AnimationDurationFactor', '.75')
-        config(root, path, 'General', 'ColorScheme', 'OneMidnight')
+        config(root, path, 'General', 'ColorScheme', 'OneSilver')
         config(root, path, 'Icons', 'Theme', 'OneVivid')
+    for path in ('/etc/xdg/plasmarc', '/etc/skel/.config/plasmarc'):
+        config(root, path, 'Theme', 'name', 'one-frost')
     for path in ('/etc/xdg/plasma-welcomerc', '/etc/skel/.config/plasma-welcomerc'):
         config(root, path, 'General', 'LastSeenVersion', '6.6.6')
     for path in ('/etc/xdg/kscreenlockerrc', '/etc/skel/.config/kscreenlockerrc'):

@@ -1,20 +1,43 @@
 #include <QFile>
+#include <QDBusPendingCallWatcher>
 #include <QGuiApplication>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QProcess>
+#include <QPainterPath>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickWindow>
+#include <QRegion>
 #include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStorageInfo>
+#include <QTimer>
+#include <QVariant>
+#include <KWindowEffects>
+#include <NetworkManagerQt/Manager>
+#include <NetworkManagerQt/WirelessDevice>
+#include <NetworkManagerQt/WirelessNetwork>
+#include <algorithm>
 
 class DesktopSettings : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool dark READ dark NOTIFY appearanceChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY appearanceChanged)
+    Q_PROPERTY(bool wifiAvailable READ wifiAvailable NOTIFY wifiChanged)
+    Q_PROPERTY(bool wifiHardwareEnabled READ wifiHardwareEnabled NOTIFY wifiChanged)
+    Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY wifiChanged)
+    Q_PROPERTY(bool wifiScanning READ wifiScanning NOTIFY wifiChanged)
+    Q_PROPERTY(QString wifiError MEMBER m_wifiError NOTIFY wifiChanged)
+    Q_PROPERTY(QVariantList networks MEMBER m_networks NOTIFY wifiChanged)
+    Q_PROPERTY(QVariantMap currentNetwork MEMBER m_currentNetwork NOTIFY wifiChanged)
+    Q_PROPERTY(QString storageSummary READ storageSummary CONSTANT)
+    Q_PROPERTY(double storageUsed READ storageUsed CONSTANT)
 
 public:
     explicit DesktopSettings(const QJsonArray &sections)
@@ -26,20 +49,24 @@ public:
         m_modules.insert(QStringLiteral("kcm_soundtheme"));
         m_modules.insert(QStringLiteral("kcm_clock"));
         m_modules.insert(QStringLiteral("kcm_updates"));
+        m_modules.insert(QStringLiteral("kcm_screenlocker"));
+        m_modules.insert(QStringLiteral("kcm_firewall"));
         const auto dir = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
         const QSettings config(dir + QStringLiteral("/kdeglobals"), QSettings::IniFormat);
-        m_dark = config.value(QStringLiteral("ColorScheme"), QStringLiteral("OneMidnight")).toString()
+        m_dark = config.value(QStringLiteral("ColorScheme"), QStringLiteral("OneSilver")).toString()
             != QStringLiteral("OneSilver");
         connect(&m_apply, &QProcess::finished, this, [this](int rc, QProcess::ExitStatus status) {
             const bool success = status == QProcess::NormalExit && rc == 0;
             if (success) {
                 m_dark = m_nextDark;
-                QProcess::startDetached(QStringLiteral("/usr/bin/plasma-apply-desktoptheme"),
-                    {m_dark ? QStringLiteral("breeze-dark") : QStringLiteral("breeze-light")});
             }
             emit appearanceChanged();
             emit appearanceApplied(success);
         });
+        auto *notifier = NetworkManager::notifier();
+        connect(notifier, &NetworkManager::Notifier::wirelessEnabledChanged, this, &DesktopSettings::refreshWifi);
+        connect(notifier, &NetworkManager::Notifier::wirelessHardwareEnabledChanged, this, &DesktopSettings::refreshWifi);
+        refreshWifi();
         connect(&m_apply, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
             if (error == QProcess::FailedToStart) {
                 emit appearanceChanged();
@@ -50,6 +77,100 @@ public:
 
     bool dark() const { return m_dark; }
     bool busy() const { return m_apply.state() != QProcess::NotRunning; }
+    bool wifiAvailable() const { return !m_radios.isEmpty(); }
+    bool wifiHardwareEnabled() const { return NetworkManager::isWirelessHardwareEnabled(); }
+    bool wifiEnabled() const { return NetworkManager::isWirelessEnabled(); }
+    bool wifiScanning() const { return m_scans > 0; }
+
+    QString storageSummary() const
+    {
+        const QLocale locale;
+        const auto capacity = m_storage.bytesTotal();
+        if (capacity <= 0 || m_storage.bytesAvailable() < 0) {
+            return {};
+        }
+        return locale.formattedDataSize(capacity - m_storage.bytesAvailable(), 1, QLocale::DataSizeSIFormat)
+            + QStringLiteral(" / ") + locale.formattedDataSize(capacity, 1, QLocale::DataSizeSIFormat);
+    }
+
+    double storageUsed() const
+    {
+        return m_storage.bytesTotal() > 0 && m_storage.bytesAvailable() >= 0
+            ? std::clamp(1.0 - double(m_storage.bytesAvailable()) / double(m_storage.bytesTotal()), 0.0, 1.0) : 0.0;
+    }
+
+    Q_INVOKABLE void refreshWifi()
+    {
+        m_radios.clear();
+        m_currentNetwork.clear();
+        QHash<QString, QVariantMap> visible;
+        for (const auto &device : NetworkManager::networkInterfaces()) {
+            const auto radio = device.dynamicCast<NetworkManager::WirelessDevice>();
+            if (!radio) {
+                continue;
+            }
+            m_radios.append(radio);
+            if (!wifiEnabled()) {
+                continue;
+            }
+            if (const auto access = radio->activeAccessPoint(); access && !access->ssid().isEmpty()) {
+                m_currentNetwork = {{QStringLiteral("name"), access->ssid()},
+                                    {QStringLiteral("strength"), access->signalStrength()},
+                                    {QStringLiteral("frequency"), access->frequency()}};
+            }
+            for (const auto &network : radio->networks()) {
+                const auto access = network->referenceAccessPoint();
+                const auto name = network->ssid();
+                const auto strength = network->signalStrength();
+                if (!access || name.isEmpty() || (visible.contains(name) && visible[name].value(QStringLiteral("strength")).toInt() >= strength)) {
+                    continue;
+                }
+                visible.insert(name, {{QStringLiteral("name"), name}, {QStringLiteral("strength"), strength},
+                    {QStringLiteral("secured"), access->capabilities().testFlag(NetworkManager::AccessPoint::Privacy)}});
+            }
+        }
+        auto sorted = visible.values();
+        std::sort(sorted.begin(), sorted.end(), [](const QVariantMap &a, const QVariantMap &b) {
+            return a.value(QStringLiteral("strength")).toInt() > b.value(QStringLiteral("strength")).toInt();
+        });
+        m_networks.clear();
+        for (const auto &network : sorted) {
+            if (network.value(QStringLiteral("name")) != m_currentNetwork.value(QStringLiteral("name"))) {
+                m_networks.append(network);
+            }
+        }
+        emit wifiChanged();
+    }
+
+    Q_INVOKABLE void setWifiEnabled(bool enabled)
+    {
+        if (wifiAvailable() && wifiHardwareEnabled() && enabled != wifiEnabled()) {
+            NetworkManager::setWirelessEnabled(enabled);
+            QTimer::singleShot(350, this, &DesktopSettings::refreshWifi);
+        }
+    }
+
+    Q_INVOKABLE void scanWifi()
+    {
+        if (wifiScanning() || !wifiAvailable() || !wifiHardwareEnabled() || !wifiEnabled()) {
+            return;
+        }
+        m_wifiError.clear();
+        m_scans = m_radios.size();
+        const auto radios = m_radios;
+        for (const auto &radio : radios) {
+            auto *watcher = new QDBusPendingCallWatcher(radio->requestScan(), this);
+            connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *request) {
+                if (request->isError()) {
+                    m_wifiError = request->error().message();
+                }
+                --m_scans;
+                request->deleteLater();
+                refreshWifi();
+            });
+        }
+        emit wifiChanged();
+    }
 
     Q_INVOKABLE bool openModule(const QString &module)
     {
@@ -81,10 +202,17 @@ public:
 Q_SIGNALS:
     void appearanceChanged();
     void appearanceApplied(bool success);
+    void wifiChanged();
 
 private:
     QSet<QString> m_modules;
     QProcess m_apply;
+    QList<NetworkManager::WirelessDevice::Ptr> m_radios;
+    QVariantList m_networks;
+    QVariantMap m_currentNetwork;
+    QString m_wifiError;
+    QStorageInfo m_storage = QStorageInfo::root();
+    int m_scans = 0;
     bool m_dark = true;
     bool m_nextDark = true;
 };
@@ -110,10 +238,30 @@ int main(int argc, char **argv)
     engine.rootContext()->setContextProperty(QStringLiteral("sections"), sections.toVariantList());
     engine.rootContext()->setContextProperty(QStringLiteral("iconsDir"),
         QStringLiteral("file:///usr/share/icons/hicolor/256x256/apps/"));
+    engine.rootContext()->setContextProperty(QStringLiteral("browserIconUrl"),
+        QStringLiteral("file:///usr/share/pixmaps/com.ione.onebrowser.png"));
     engine.rootContext()->setContextProperty(QStringLiteral("wallpaperUrl"),
         QStringLiteral("file:///usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg"));
     engine.load(QUrl::fromLocalFile(directory + QStringLiteral("Main.qml")));
-    return engine.rootObjects().isEmpty() ? 1 : app.exec();
+    if (engine.rootObjects().isEmpty()) {
+        return 1;
+    }
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window) {
+        const auto updateBlur = [window] {
+            if (KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind)) {
+                const int radius = window->visibility() == QWindow::Maximized ? 0 : 26;
+                QPainterPath backdrop;
+                backdrop.addRoundedRect(QRectF(QPointF(0, 0), window->size()), radius, radius);
+                KWindowEffects::enableBlurBehind(window, true, QRegion(backdrop.toFillPolygon().toPolygon()));
+            }
+        };
+        QObject::connect(window, &QWindow::widthChanged, window, updateBlur);
+        QObject::connect(window, &QWindow::heightChanged, window, updateBlur);
+        QObject::connect(window, &QWindow::visibilityChanged, window, updateBlur);
+        QTimer::singleShot(0, window, updateBlur);
+    }
+    return app.exec();
 }
 
 #include "main.moc"

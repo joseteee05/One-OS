@@ -24,6 +24,7 @@ OWNED = (
     'usr/share/color-schemes/OneSilver.colors',
     'usr/share/icons/OneVivid',
     'usr/share/oneos',
+    'usr/share/plasma/desktoptheme/one-frost',
     'usr/share/plasma/look-and-feel/org.oneos.desktop',
     'usr/share/polkit-1/actions/org.oneos.maintain.policy',
     'usr/share/sddm/themes/oneos',
