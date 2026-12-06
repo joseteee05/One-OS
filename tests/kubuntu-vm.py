@@ -158,18 +158,27 @@ def apps(vm, evidence, branded, mode):
     wait_desktop(vm, 'panel-' + mode)
     if any(re.search(r'Welcome Center|KDE mascot', screen_text(line), re.I) for line in vm.screen_text()):
         vm.key('alt', 'f4')
-        time.sleep(1.0)
-    check_app(vm, 'dolphin', [r'Home\W+Dolphin'],
-              'archivos-' + mode)
-    if branded:
-        check_app(vm, 'oneos-settings', [r'Advanced appearance settings|Choose the colors and backdrop'],
-                  'ajustes-' + mode)
-        check_app(vm, 'plasma-discover', [r'^Discover$|Featured apps|About Discover'],
-                  'tienda-' + mode)
-        check_app(vm, 'kclock', [r'Alarms|Timers|Stopwatch'], 'reloj-' + mode)
-        check_app(vm, 'xdg-open https://example.com', [r'One Browser|example.com|Example Domain'],
-                  'navegador-' + mode)
+    time.sleep(4)
     capture(vm, evidence, 'escritorio-' + mode)
+    checks = [('dolphin', [r'Home\W+Dolphin'], 'archivos')]
+    if branded:
+        checks.extend([
+            ('oneos-settings', [r'Advanced appearance settings|Choose the colors and backdrop'], 'ajustes'),
+            ('plasma-discover', [r'Home\W+Discover|Most Popular|Featured apps|About Discover'], 'tienda'),
+            ('kclock', [r'Alarms|Timers|Stopwatch'], 'reloj'),
+            ('xdg-open https://example.com', [r'One Browser|Example Domain'], 'navegador'),
+        ])
+    failures = []
+    for command, expected, stage in checks:
+        try:
+            check_app(vm, command, expected, stage + '-' + mode)
+        except RuntimeError as error:
+            if 'screen did not show an expected control' not in str(error):
+                raise
+            # Keep each application's evidence even when another check times out.
+            failures.append(str(error))
+            vm.key('esc')
+    return failures
 
 
 def sign_in(vm, branded=False):
@@ -194,7 +203,7 @@ def sign_in(vm, branded=False):
 
 def boot_from_disk(vm, evidence, branded):
     sign_in(vm, branded)
-    apps(vm, evidence, branded, 'desde-disco')
+    failures = apps(vm, evidence, branded, 'desde-disco')
     if branded:
         vm.key('meta_l', 'l')
         time.sleep(2)
@@ -205,6 +214,8 @@ def boot_from_disk(vm, evidence, branded):
         time.sleep(3)
         check_app(vm, 'dolphin', [r'Places|Devices|Downloads|Home.*Dolphin'], 'sesion-desbloqueada')
     vm.command('quit')
+    if failures:
+        raise RuntimeError('\n'.join(failures))
 
 
 def maintenance(tools, folder, disk, firmware, update):
@@ -320,13 +331,15 @@ def main():
                         *firmware, network=True) as vm:
             if args.live_only:
                 choose_live_action(vm, 'Try')
-                apps(vm, tools.EVIDENCE, args.branded, 'live')
+                failures = apps(vm, tools.EVIDENCE, args.branded, 'live')
                 vm.command('quit')
+                if failures:
+                    raise RuntimeError('\n'.join(failures))
                 print('PASS: The live desktop and applications opened.', flush=True)
                 return
             reach_installer(vm)
             install(vm)
-        with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware) as vm:
+        with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware, network=True) as vm:
             boot_from_disk(vm, tools.EVIDENCE, args.branded)
         if args.update:
             update = args.update.resolve(strict=True)
