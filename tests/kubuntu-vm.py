@@ -13,7 +13,6 @@ from PIL import Image
 
 ACCOUNT = 'oneosqa'
 PASSWORD = 'Qv7p4Jx6m2W9'
-WIZARD_BUTTONS = (.76, .936, .999, .999)
 INSTALLER = r'Welcome to the .* installer|Select your language|^Next$|^Release Notes$'
 
 
@@ -62,21 +61,13 @@ def reach_installer(vm):
 
 
 def advance(vm, expected, stage):
-    # Calamares holds the control in the same position throughout its fullscreen wizard.
-    width, height = vm.size
-    vm.click(width * .883, height * .971)
-    try:
-        vm.wait_text(expected, timeout=7, stage=stage, alternate=(.17, .01, .98, .93))
-    except RuntimeError as error:
-        if 'screen did not show an expected control' not in str(error):
-            raise
-        # On Wayland, a first click on an unfocused installer can only focus its button.
-        vm.key('spc')
-        vm.wait_text(expected, timeout=45, stage=stage, alternate=(.17, .01, .98, .93))
+    # Calamares labels the navigation button "&Next" in the English test session.
+    vm.key('alt', 'n')
+    vm.wait_text(expected, timeout=55, stage=stage, alternate=(.17, .01, .98, .93))
 
 
 def install(vm):
-    advance(vm, [r'\bRegion\s*:', r'\bZone\s*:'], 'installer-location')
+    advance(vm, [r'\bRegion\b', r'\bZone\b', r'System language'], 'installer-location')
     advance(vm, [r'Keyboard model', r'Type here to test your keyboard'], 'installer-keyboard')
     advance(vm, [r'Normal Installation', r'Minimal Installation', r'Full Installation',
                  r'What apps would you like', r'Additional software'], 'installer-customize')
@@ -91,11 +82,11 @@ def install(vm):
     vm.key('tab')
     vm.text(PASSWORD)
     advance(vm, [r'This is an overview of what will happen', r'Installation Summary'], 'installer-summary')
-    click_control(vm, r'\bInstall\b', 'installer-confirm', timeout=50, region=WIZARD_BUTTONS)
+    vm.key('alt', 'i')
     prompt = vm.wait_text([r'Install Now', r'Filling up filesystems', r'Toggle log', r'All done'],
                           timeout=140, stage='installer-start')
     if re.search(r'Install Now', screen_text(prompt), re.I):
-        click_control(vm, r'Install Now', 'installer-install-now')
+        vm.key('alt', 'i')
     vm.wait_text([r'All done', r'Installation complete', r'Restart now'], timeout=1670,
                  stage='07-installation-completed', keep_awake=True)
     vm.command('quit')

@@ -99,7 +99,9 @@ class Qemu:
                 for axis, position, dimension in (('x', x, width), ('y', y, height))]
         press = {'type': 'btn', 'data': {'down': True, 'button': 'left'}}
         release = {'type': 'btn', 'data': {'down': False, 'button': 'left'}}
-        self.command('input-send-event', events=move + [press])
+        self.command('input-send-event', events=move)
+        time.sleep(0.15)
+        self.command('input-send-event', events=[press])
         time.sleep(0.1)
         self.command('input-send-event', events=[release])
         time.sleep(0.15)
