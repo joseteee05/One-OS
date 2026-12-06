@@ -16,6 +16,7 @@ WEB_MIME = ('text/html', 'application/xhtml+xml', 'x-scheme-handler/http', 'x-sc
 BROWSER = 'com.ione.onebrowser.desktop'
 VERSION = '12.0'
 INSTALL_COMMAND = '/usr/bin/pkexec /usr/local/sbin/oneos-live-installer'
+WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg'
 APPLICATION_ICONS = {
     'org.gnome.Nautilus.desktop': 'files', 'org.kde.kmail2.desktop': 'mail',
     'org.gnome.Maps.desktop': 'maps', 'org.kde.gwenview.desktop': 'photos',
@@ -87,14 +88,29 @@ def desktop_identity(root, art, logo):
     for destination in ('etc/xdg/mimeapps.list', 'etc/skel/.config/mimeapps.list', 'home/liveuser/.config/mimeapps.list'):
         set_values(root / destination, 'Default Applications', {mime: BROWSER + ';' for mime in WEB_MIME})
 
-    # The Live session starts offline. Leave its optional weather widget available in Plasma.
-    for path in (root / 'home/liveuser/.config').glob('*appletsrc'):
-        sections = re.split(r'(?m)(?=^\[)', path.read_text())
-        weather = [entry.partition('\n')[0] for entry in sections
-                   if re.search(r'(?m)^plugin=PearWeather$', entry)]
-        if weather:
-            path.write_text(''.join(entry for entry in sections if not any(
-                entry.startswith(group + '\n') or entry.startswith(group + '[') for group in weather)))
+    for config in ('etc/skel/.config', 'home/liveuser/.config'):
+        directory = root / config
+        for path in directory.glob('*appletsrc'):
+            text = path.read_text()
+            if config.startswith('home/'):
+                # The optional weather widget remains available to add from Plasma.
+                sections = re.split(r'(?m)(?=^\[)', text)
+                weather = [entry.partition('\n')[0] for entry in sections
+                           if re.search(r'(?m)^plugin=PearWeather$', entry)]
+                text = ''.join(entry for entry in sections if not any(
+                    entry.startswith(group + '\n') or entry.startswith(group + '[') for group in weather))
+            text = re.sub(r'(?m)^(Image|PreviewImage)=(?:file://)?/usr/share/(?:extras/wallpapers|wallpapers)/.+$',
+                          lambda match: f'{match[1]}={WALLPAPER}', text)
+            text = re.sub(r'(?m)^launchers=.*$', lambda match: match[0].replace(
+                'applications:org.gnome.Software.desktop', 'applications:org.kde.discover.desktop'), text)
+            path.write_text(text)
+        lock = directory / 'kscreenlockerrc'
+        set_values(lock, 'Greeter][Wallpaper][org.kde.image][General',
+                   {'Image': WALLPAPER, 'PreviewImage': WALLPAPER})
+        set_values(directory / 'kwinrc', 'org.kde.kdecoration2', {'ButtonsOnLeft': '', 'ButtonsOnRight': 'IAX'})
+        for toolkit in ('gtk-3.0', 'gtk-4.0'):
+            set_values(directory / toolkit / 'settings.ini', 'Settings',
+                       {'gtk-decoration-layout': ':minimize,maximize,close'})
 
     copy(BRAND / 'oneos-icon.svg', root / 'usr/share/extras/drawing.svg')
     copy(BRAND / 'oneos-icon.svg', root / 'usr/share/extras/drawing-black.svg')
@@ -129,7 +145,7 @@ def oneos_apps(root):
         copy(BRAND / 'settings' / file, share / file)
     for name in ('OneSilver.colors', 'OneMidnight.colors'):
         copy(BRAND / name, root / 'usr/share/color-schemes' / name)
-    wallpaper = root / 'usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg'
+    wallpaper = root / WALLPAPER.lstrip('/')
     copy(BRAND / 'oneos-12-wallpaper.jpg', wallpaper)
     (wallpaper.parent.parent.parent / 'metadata.json').write_text(json.dumps({'KPlugin': {'Id': 'OneOS', 'Name': 'One OS'}}) + '\n')
     settings = {'Name': 'One OS Settings', 'Name[es]': 'Ajustes de One OS', 'Type': 'Application',
@@ -156,7 +172,7 @@ def oneos_apps(root):
     theme = root / 'usr/share/sddm/themes/oneos'
     for name in ('Main.qml', 'metadata.desktop'):
         copy(BRAND / 'sddm/oneos' / name, theme / name)
-    (theme / 'theme.conf').write_text('[General]\nbackground=/usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg\n'
+    (theme / 'theme.conf').write_text(f'[General]\nbackground={WALLPAPER}\n'
                                     'logo=/usr/share/pixmaps/pearos-logo.png\n')
     set_values(root / 'etc/sddm.conf.d/90-oneos-theme.conf', 'Theme', {'Current': 'oneos'})
     for name in ('.face', '.face.icon'):
@@ -220,7 +236,8 @@ def install_identity(root, logo):
     copy(BRAND / '49-oneos-live-installer.rules', root / 'etc/polkit-1/rules.d/49-oneos-live-installer.rules')
     info = root / 'usr/lib/os-release'
     contents = info.read_text()
-    values = {'NAME': 'ONE OS', 'PRETTY_NAME': f'ONE OS {VERSION}', 'LOGO': 'oneos-logo',
+    values = {'NAME': 'ONE OS', 'PRETTY_NAME': f'ONE OS {VERSION}', 'VERSION': VERSION, 'VERSION_ID': VERSION,
+              'LOGO': 'oneos-logo',
               'HOME_URL': 'https://github.com/joseteee05/One-OS', 'DOCUMENTATION_URL': 'https://github.com/joseteee05/One-OS',
               'SUPPORT_URL': 'https://github.com/joseteee05/One-OS/issues', 'BUG_REPORT_URL': 'https://github.com/joseteee05/One-OS/issues'}
     for key, value in values.items():
@@ -243,8 +260,9 @@ def install_identity(root, logo):
 
     branding = root / 'etc/calamares/branding/pearOS'
     replace_text(branding / 'branding.desc', lambda text: re.sub(
-        r'(?m)^(\s*(?:productName|shortProductName|versionedName|shortVersionedName|bootloaderEntryName):[^\n]*)$',
-        lambda match: visible(match[0]), text))
+        r'(?m)^(\s*(?:version|shortVersion):)[^\n]*$', rf'\g<1> "{VERSION}"', re.sub(
+            r'(?m)^(\s*(?:productName|shortProductName|versionedName|shortVersionedName|bootloaderEntryName):[^\n]*)$',
+            lambda match: visible(match[0]), text)))
     copy(logo, branding / 'logo.png')
     copy(logo, branding / 'icon.png')
     copy(BRAND / 'installer/oneos-welcome.png', branding / 'welcome.png')

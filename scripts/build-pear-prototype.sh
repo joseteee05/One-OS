@@ -45,6 +45,7 @@ Types: deb
 URIs: https://snapshot.debian.org/archive/debian/20261101T000000Z/
 Suites: forky
 Components: main
+Targets: Packages
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 Check-Valid-Until: no
 EOF
