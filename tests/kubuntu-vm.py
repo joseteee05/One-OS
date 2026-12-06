@@ -12,7 +12,7 @@ from PIL import Image
 
 
 ACCOUNT = 'oneosqa'
-PASSWORD = 'OneosLab4738'
+PASSWORD = 'Qv7p4Jx6m2W9'
 WIZARD_BUTTONS = (.76, .936, .999, .999)
 INSTALLER = r'Welcome to the .* installer|Select your language|^Next$|^Release Notes$'
 
