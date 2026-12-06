@@ -74,6 +74,10 @@ if grep -Fxq "$plymouth/watermark.png" "$work/initrd.list"; then
 fi
 sed -i -e 's/Try or Install Kubuntu/Try or Install ONE OS/g' -e 's/Kubuntu (safe graphics)/ONE OS (safe graphics)/g' \
   "$work/grub.cfg" "$work/loopback.cfg"
+sed -i -E '/^[[:space:]]*linux(efi)?[[:space:]]+.*\/casper\/vmlinuz/ {
+  s/[[:space:]]+---([[:space:]]|$)/ hostname=oneos ---\1/
+  /hostname=oneos/! s/$/ hostname=oneos/
+}' "$work/grub.cfg" "$work/loopback.cfg"
 mksquashfs "$root" "$work/filesystem.squashfs" -comp "$compression" -b "$blocksize" -noappend -one-file-system \
   -processors "${ONEOS_JOBS:-4}"
 python3 - "$work" <<'PY'

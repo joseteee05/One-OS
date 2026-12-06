@@ -55,6 +55,13 @@ def capture(vm, evidence, name):
         image.save(evidence / (name + '.png'))
 
 
+def wait_desktop(vm, stage):
+    # Alt+F2 switches console when KWin has not started yet.
+    clock = [r'\b(?:[01]?\d|2[0-3])[:.]\d{2}\b']
+    vm.wait_text(clock, timeout=250, stage=stage, region=(.63, .0, .997, .14),
+                 alternate=(.63, .86, .997, .997), keep_awake=True)
+
+
 def choose_live_action(vm, action):
     launcher = r'Try (?:Kubuntu|ONE OS)|Install (?:Kubuntu|ONE OS)'
     vm.wait_text([launcher], timeout=380, stage='selector-live', raw=True,
@@ -137,21 +144,16 @@ def install(vm):
     vm.command('quit')
 
 
-def check_app(vm, command, expected, stage, *, attempts=1):
-    for attempt in range(attempts):
-        run_command(vm, command)
-        try:
-            vm.wait_text(expected, timeout=100 if attempts == 1 else 18, stage=stage)
-            vm.key('alt', 'f4')
-            return
-        except RuntimeError as error:
-            if attempt == attempts - 1 or 'screen did not show an expected control' not in str(error):
-                raise
+def check_app(vm, command, expected, stage):
+    run_command(vm, command)
+    vm.wait_text(expected, timeout=100, stage=stage)
+    vm.key('alt', 'f4')
 
 
 def apps(vm, evidence, branded, mode):
+    wait_desktop(vm, 'panel-' + mode)
     check_app(vm, 'dolphin', [r'Places|Devices|Downloads|Home.*Dolphin'],
-              'archivos-' + mode, attempts=8 if mode == 'live' else 1)
+              'archivos-' + mode)
     if branded:
         check_app(vm, 'systemsettings', [r'System Settings|Quick Settings|Appearance.*Style'],
                   'ajustes-' + mode)
@@ -204,6 +206,7 @@ def maintenance(tools, folder, disk, firmware, update):
     options = ('-cdrom', str(update), *tools.backup_options(backup), *tools.report_port(report))
     with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware, *options, network=True) as vm:
         sign_in(vm, branded=True)
+        wait_desktop(vm, 'panel-actualizacion')
         run_command(vm, 'konsole')
         vm.wait_text([r'oneosqa.*Konsole|\bKonsole\b'], timeout=45, stage='terminal-actualizacion')
         vm.text('sudo -p ENTER-PASSWORD-NOW -v')
@@ -220,6 +223,7 @@ def maintenance(tools, folder, disk, firmware, update):
     persisted = tools.EVIDENCE / 'datos-despues-de-reiniciar.log'
     with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware, *tools.report_port(persisted)) as vm:
         sign_in(vm, branded=True)
+        wait_desktop(vm, 'panel-despues-de-actualizar')
         run_command(vm, 'konsole')
         vm.wait_text([r'oneosqa.*Konsole|\bKonsole\b'], timeout=45, stage='terminal-despues-de-actualizar')
         vm.text(f'cat Documents/keep-me.txt | sudo tee /dev/virtio-ports/{tools.MAINTENANCE_PORT}')
@@ -240,6 +244,7 @@ def reinstall(tools, folder, disk, iso, firmware, backup, update):
     options = ('-cdrom', str(update), *tools.backup_options(backup, read_only=True), *tools.report_port(report))
     with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware, *options) as vm:
         sign_in(vm, branded=True)
+        wait_desktop(vm, 'panel-para-restaurar')
         run_command(vm, 'konsole')
         vm.wait_text([r'oneosqa.*Konsole|\bKonsole\b'], timeout=45, stage='terminal-para-restaurar')
         vm.text('sudo -p ENTER-PASSWORD-NOW -v')
@@ -257,7 +262,8 @@ def extra_firmware(tools, folder, disk, iso, evidence):
     optical = ('-cdrom', str(iso), '-boot', 'order=d')
     with tools.Qemu(folder, disk, *optical) as vm:
         choose_live_action(vm, 'Try')
-        check_app(vm, 'dolphin', [r'Places|Devices|Downloads'], 'bios-escritorio', attempts=8)
+        wait_desktop(vm, 'bios-panel')
+        check_app(vm, 'dolphin', [r'Places|Devices|Downloads'], 'bios-escritorio')
         capture(vm, evidence, 'bios-live')
         vm.command('quit')
 
@@ -269,7 +275,8 @@ def extra_firmware(tools, folder, disk, iso, evidence):
                 '-drive', f'if=pflash,format=raw,file={variables}')
     with tools.Qemu(folder, disk, *optical, *firmware) as vm:
         choose_live_action(vm, 'Try')
-        check_app(vm, 'dolphin', [r'Places|Devices|Downloads'], 'secure-boot-escritorio', attempts=8)
+        wait_desktop(vm, 'secure-boot-panel')
+        check_app(vm, 'dolphin', [r'Places|Devices|Downloads'], 'secure-boot-escritorio')
         run_command(vm, 'konsole')
         vm.wait_text([r'Konsole'], timeout=45, stage='secure-boot-terminal')
         vm.text('mokutil --sb-state')
