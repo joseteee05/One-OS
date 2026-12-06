@@ -7,6 +7,7 @@ source "$repo/scripts/kubuntu-base.conf"
 base=${ONEOS_KUBUNTU_BASE:?The verified Kubuntu ISO is required}
 browser=${ONEOS_BROWSER_DEB:?The pinned One Browser package is required}
 vivid=${ONEOS_ICON_ART:?The supplied Vivid artwork is required}
+prompt=${ONEOS_INSTALLER_PROMPT:?The branded upstream chooser is required}
 image=OneOS-2.3-Preview-x86_64.iso
 out="$repo/dist"
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/oneos-lts.XXXXXXXX")
@@ -40,6 +41,9 @@ chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} 
   sed '/^ii  one-browser:amd64 /d' | sort > "$work/packages-after.txt"
 cmp "$work/packages-before.txt" "$work/packages-after.txt"
 chroot "$root" test -s /usr/share/pixmaps/com.ione.onebrowser.png
+install -m 755 "$prompt" "$root/usr/bin/kubuntu-installer-prompt"
+chroot "$root" ldd /usr/bin/kubuntu-installer-prompt > "$work/prompt-libs.txt"
+! grep -Fq 'not found' "$work/prompt-libs.txt"
 
 rsvg-convert --width=144 --height=144 --output "$work/oneos-logo.png" "$repo/branding/oneos-icon.svg"
 /usr/bin/python3 "$repo/scripts/rebrand-kubuntu.py" "$root" "$vivid" "$work/oneos-logo.png"

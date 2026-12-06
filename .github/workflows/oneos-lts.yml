@@ -8,6 +8,7 @@ on:
       - scripts/kubuntu-base.conf
       - scripts/fetch-kubuntu-base.sh
       - scripts/build-kubuntu-oneos.sh
+      - scripts/build-kubuntu-live-prompt.sh
       - scripts/rebrand-kubuntu.py
       - branding/**
       - tests/install-in-qemu.py
@@ -62,12 +63,25 @@ jobs:
           /usr/bin/python3 scripts/fetch-one-browser.py "$RUNNER_TEMP/oneos-assets.json" "$RUNNER_TEMP/one-browser.deb"
           /usr/bin/python3 scripts/prepare-vivid-icons.py --event "$RUNNER_TEMP/oneos-assets.json" "$RUNNER_TEMP/vivid"
           printf 'ONEOS_BROWSER_DEB=%s\nONEOS_ICON_ART=%s\n' "$RUNNER_TEMP/one-browser.deb" "$RUNNER_TEMP/vivid" >> "$GITHUB_ENV"
+      - name: Brand the upstream live chooser
+        if: ${{ !inputs.base_only }}
+        run: |
+          mkdir "$RUNNER_TEMP/oneos-prompt"
+          docker run --rm -v "$GITHUB_WORKSPACE:/oneos:ro" -v "$RUNNER_TEMP/oneos-prompt:/out" ubuntu:26.04 bash -c '
+            set -e
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              ca-certificates curl g++ cmake make extra-cmake-modules libkf6networkmanagerqt-dev \
+              qt6-base-dev qt6-tools-dev librsvg2-bin python3-pil xz-utils
+            bash /oneos/scripts/build-kubuntu-live-prompt.sh
+          '
+          printf 'ONEOS_INSTALLER_PROMPT=%s\n' "$RUNNER_TEMP/oneos-prompt/kubuntu-installer-prompt" >> "$GITHUB_ENV"
       - name: Assemble One OS on the verified Plasma LTS base
         id: assemble
         if: ${{ !inputs.base_only }}
         env:
           ONEOS_KUBUNTU_BASE: ${{ runner.temp }}/oneos-lts/base.iso
-        run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_KUBUNTU_BASE,RUNNER_TEMP bash scripts/build-kubuntu-oneos.sh
+        run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_KUBUNTU_BASE,ONEOS_INSTALLER_PROMPT,RUNNER_TEMP bash scripts/build-kubuntu-oneos.sh
       - name: Install One OS, boot from disk, and open the desktop apps
         if: ${{ !inputs.base_only }}
         run: /usr/bin/python3 tests/kubuntu-vm.py dist/OneOS-2.3-Preview-x86_64.iso --branded --evidence evidence/oneos
