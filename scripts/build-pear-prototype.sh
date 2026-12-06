@@ -85,4 +85,4 @@ mv "$work/oneos.iso" "$out/$image"
 (cd "$out"; sha256sum "$image" > SHA256SUMS.txt)
 printf 'ONE OS 12.0\nBase: %s\nSHA-256: %s\nUpstream source: https://github.com/Pear-Project/iso\n' \
   "$base_name" "$base_sha" > "$out/BUILD-REPORT.txt"
-printf 'Commit: %s\n' "$(git -C "$repo" rev-parse HEAD)" >> "$out/BUILD-REPORT.txt"
+printf 'Commit: %s\n' "$(git -c safe.directory="$repo" -C "$repo" rev-parse HEAD)" >> "$out/BUILD-REPORT.txt"
