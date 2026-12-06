@@ -5,6 +5,7 @@ import argparse
 import importlib.util
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import time
 
@@ -159,7 +160,8 @@ def apps(vm, evidence, branded, mode):
 
 def sign_in(vm):
     arrived = vm.wait_text([r'Password|Log In|oneosqa', r'Welcome to (?:KDE|Plasma|Kubuntu|One OS)'],
-                           timeout=270, stage='arranque-sin-iso', alternate=(.23, .36, .76, .86))
+                           timeout=270, stage='arranque-sin-iso', alternate=(.23, .36, .76, .86),
+                           keep_awake=True)
     if re.search(r'Password|Log In|oneosqa', screen_text(arrived), re.I):
         vm.key('spc')
         vm.key('backspace')
@@ -173,7 +175,9 @@ def boot_from_disk(vm, evidence, branded):
     apps(vm, evidence, branded, 'desde-disco')
     if branded:
         vm.key('meta_l', 'l')
-        vm.wait_text([r'Password|Unlock|oneosqa'], timeout=45, stage='pantalla-bloqueada')
+        time.sleep(2)
+        vm.key('shift')
+        vm.wait_text([r'Password|Unlock|oneosqa'], timeout=45, stage='pantalla-bloqueada', keep_awake=True)
         vm.text(PASSWORD)
         vm.key('ret')
         time.sleep(3)
@@ -237,12 +241,38 @@ def reinstall(tools, folder, disk, iso, firmware, backup, update):
         vm.command('quit')
 
 
+def extra_firmware(tools, folder, disk, iso, evidence):
+    optical = ('-cdrom', str(iso), '-boot', 'order=d')
+    with tools.Qemu(folder, disk, *optical) as vm:
+        choose_live_action(vm, 'Try')
+        check_app(vm, 'dolphin', [r'Places|Devices|Downloads'], 'bios-escritorio', attempts=8)
+        capture(vm, evidence, 'bios-live')
+        vm.command('quit')
+
+    ovmf = Path('/usr/share/OVMF')
+    variables = folder / 'OVMF_VARS-secure.fd'
+    shutil.copyfile(ovmf / 'OVMF_VARS_4M.ms.fd', variables)
+    firmware = ('-machine', 'q35,smm=on', '-global', 'driver=cfi.pflash01,property=secure,value=on',
+                '-drive', f'if=pflash,format=raw,readonly=on,file={ovmf / "OVMF_CODE_4M.secboot.fd"}',
+                '-drive', f'if=pflash,format=raw,file={variables}')
+    with tools.Qemu(folder, disk, *optical, *firmware) as vm:
+        choose_live_action(vm, 'Try')
+        check_app(vm, 'dolphin', [r'Places|Devices|Downloads'], 'secure-boot-escritorio', attempts=8)
+        run_command(vm, 'konsole')
+        vm.wait_text([r'Konsole'], timeout=45, stage='secure-boot-terminal')
+        vm.text('mokutil --sb-state')
+        vm.key('ret')
+        vm.wait_text([r'SecureBoot enabled'], timeout=35, stage='secure-boot-activo')
+        vm.command('quit')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('iso', type=Path)
     parser.add_argument('--branded', action='store_true')
     parser.add_argument('--live-only', action='store_true')
     parser.add_argument('--update', type=Path)
+    parser.add_argument('--firmware-only', action='store_true')
     parser.add_argument('--evidence', type=Path, default=Path('evidence'))
     args = parser.parse_args()
     args.evidence.mkdir(parents=True, exist_ok=True)
@@ -254,6 +284,10 @@ def main():
         folder = Path(name)
         disk = folder / 'disposable.qcow2'
         tools.run('qemu-img', 'create', '-f', 'qcow2', str(disk), '40G')
+        if args.firmware_only:
+            extra_firmware(tools, folder, disk, args.iso.resolve(strict=True), tools.EVIDENCE)
+            print('PASS: BIOS booted the live desktop and UEFI booted with Secure Boot enabled.', flush=True)
+            return
         firmware = tools.uefi_options(folder)
         with tools.Qemu(folder, disk, '-cdrom', str(args.iso.resolve(strict=True)), '-boot', 'order=d',
                         *firmware, network=True) as vm:

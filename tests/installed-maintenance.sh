@@ -31,13 +31,15 @@ next=$(dpkg-deb -f "$updates/update.deb" Version)
 dpkg --compare-versions "$next" gt "$before"
 
 runuser -u "$account" -- mkdir -p "$home_dir/Documents" "$home_dir/.config/iOne"
-runuser -u "$second_account" -- mkdir -p "$second_home/Documents"
+runuser -u "$second_account" -- mkdir -p "$second_home/Documents" "$second_home/.config/iOne"
 printf 'One OS personal file fixture\n' > "$home_dir/Documents/keep-me.txt"
 printf '[desktop]\nwidgets=false\n' > "$home_dir/.config/iOne/QA.conf"
 chown "$account" "$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf"
 printf 'Second account fixture\n' > "$second_home/Documents/second.txt"
-chown "$second_account" "$second_home/Documents/second.txt"
-files=("$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf" "$second_home/Documents/second.txt")
+printf '[desktop]\nwidgets=true\n' > "$second_home/.config/iOne/QA.conf"
+chown "$second_account" "$second_home/Documents/second.txt" "$second_home/.config/iOne/QA.conf"
+files=("$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf"
+       "$second_home/Documents/second.txt" "$second_home/.config/iOne/QA.conf")
 original=$(sha256sum "${files[@]}")
 accounts_before=$(getent passwd "$account" "$second_account")
 cp "$updates/update.deb" /tmp/oneos-update-corrupted.deb

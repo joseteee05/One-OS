@@ -23,6 +23,9 @@ for user in oneosqa oneosqa-alt; do
     cmp <(printf '[desktop]\nwidgets=false\n') "$restored/.config/iOne/QA.conf"
   else
     cmp <(printf 'Second account fixture\n') "$restored/Documents/second.txt"
+    if [[ -f /etc/oneos-plasma-release ]]; then
+      cmp <(printf '[desktop]\nwidgets=true\n') "$restored/.config/iOne/QA.conf"
+    fi
   fi
 done
 printf 'one os recovery after reinstall verified\n'

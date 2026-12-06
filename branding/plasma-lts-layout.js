@@ -14,7 +14,6 @@ statusBar.opacity = 'adaptive';
 const launcher = statusBar.addWidget('org.kde.plasma.kickoff');
 launcher.currentConfigGroup = ['General'];
 launcher.writeConfig('icon', 'oneos-logo');
-statusBar.addWidget('org.kde.plasma.appmenu');
 statusBar.addWidget('org.kde.plasma.panelspacer');
 statusBar.addWidget('org.kde.plasma.systemtray');
 const clock = statusBar.addWidget('org.kde.plasma.digitalclock');

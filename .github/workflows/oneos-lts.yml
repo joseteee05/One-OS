@@ -131,6 +131,11 @@ jobs:
         run: |
           /usr/bin/python3 tests/kubuntu-vm.py dist/ONE-OS-12.0-x86_64.iso --branded \
             --update "$RUNNER_TEMP/oneos-update-test.iso" --evidence evidence/oneos
+      - name: Verify the BIOS and Secure Boot live paths
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        run: |
+          /usr/bin/python3 tests/kubuntu-vm.py dist/ONE-OS-12.0-x86_64.iso --branded \
+            --firmware-only --evidence evidence/firmware
       - name: Install the official base and boot from disk
         if: ${{ inputs.base_only }}
         run: /usr/bin/python3 tests/kubuntu-vm.py "$RUNNER_TEMP/oneos-lts/base.iso" --evidence evidence/base
@@ -154,6 +159,8 @@ jobs:
           parts=$(find relay -maxdepth 1 -name 'part-[0-9][0-9]' | wc -l)
           (( parts >= 1 && parts <= 16 ))
           read -r sha _ < dist/SHA256SUMS.txt
+          printf 'Commit %s\nQEMU verified the live desktop, UEFI disk boot, signed update, interrupted configuration repair, recovery after reinstall, BIOS and Secure Boot.\n' "$GITHUB_SHA" |
+            sudo tee -a dist/BUILD-REPORT.txt >/dev/null
           printf 'sha256=%s\nparts=%s\n' "$sha" "$parts" | tee relay/transfer.txt
           printf 'parts=%s\n' "$parts" >> "$GITHUB_OUTPUT"
       - name: Retain the verified transfer manifest
