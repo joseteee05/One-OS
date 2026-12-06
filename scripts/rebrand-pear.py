@@ -14,6 +14,7 @@ PRODUCT = re.compile(r'(?<![\w/.-])pear\s*os(?![\w/.-])(?:\s+(?:Goldwing|NiceC0r
 DESKTOP_FIELD = re.compile(r'^(Name|GenericName|Comment|Keywords)(?:\[[^]]+\])?=')
 WEB_MIME = ('text/html', 'application/xhtml+xml', 'x-scheme-handler/http', 'x-scheme-handler/https')
 BROWSER = 'com.ione.onebrowser.desktop'
+VERSION = '12.0'
 INSTALL_COMMAND = '/usr/bin/pkexec /usr/local/sbin/oneos-live-installer'
 APPLICATION_ICONS = {
     'org.gnome.Nautilus.desktop': 'files', 'org.kde.kmail2.desktop': 'mail',
@@ -117,6 +118,60 @@ def desktop_identity(root, art, logo):
                 path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
 
 
+def oneos_apps(root):
+    library = root / 'usr/lib/oneos'
+    share = root / 'usr/share/oneos/settings'
+    applications = root / 'usr/share/applications'
+    for file in ('Main.qml', 'sections.json'):
+        copy(BRAND / 'settings' / file, share / file)
+    for name in ('OneSilver.colors', 'OneMidnight.colors'):
+        copy(BRAND / name, root / 'usr/share/color-schemes' / name)
+    wallpaper = root / 'usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg'
+    copy(BRAND / 'oneos-12-wallpaper.jpg', wallpaper)
+    (wallpaper.parent.parent.parent / 'metadata.json').write_text(json.dumps({'KPlugin': {'Id': 'OneOS', 'Name': 'One OS'}}) + '\n')
+    settings = {'Name': 'One OS Settings', 'Name[es]': 'Ajustes de One OS', 'Type': 'Application',
+                'Exec': '/usr/bin/oneos-settings', 'Icon': 'oneos-vivid-settings',
+                'Categories': 'System;Settings;', 'Terminal': 'false'}
+    set_values(applications / 'pearos-systemsettings.desktop', 'Desktop Entry', settings)
+    browser = library / 'launch-browser'
+    copy(BRAND / 'oneos-browser-launch.sh', browser)
+    browser.chmod(0o755)
+    set_values(applications / BROWSER, 'Desktop Entry', {'Exec': '/usr/lib/oneos/launch-browser %U'})
+    for name in ('one_recovery.py', 'oneos-recovery-dialog.py', 'one_updates.py'):
+        copy(BRAND / name, library / name)
+    for source, target in (('oneos-maintain.sh', 'maintain'), ('oneos-plasma-update-dialog.sh', 'updates-dialog')):
+        copy(BRAND / source, library / target)
+        (library / target).chmod(0o755)
+    copy(BRAND / 'org.oneos.maintain.policy', root / 'usr/share/polkit-1/actions/org.oneos.maintain.policy')
+    for file, name, translated, executable, icon in (
+        ('oneos-updates.desktop', 'One OS Updates', 'Actualizaciones de One OS', '/usr/lib/oneos/updates-dialog', 'updates'),
+        ('oneos-recovery.desktop', 'One OS Recovery', 'Recuperación de One OS', '/usr/bin/python3 /usr/lib/oneos/oneos-recovery-dialog.py', 'recovery'),
+    ):
+        set_values(applications / file, 'Desktop Entry', {'Type': 'Application', 'Name': name,
+                   'Name[es]': translated, 'Exec': executable, 'Icon': f'oneos-vivid-{icon}',
+                   'Categories': 'System;Settings;', 'Terminal': 'false'})
+    theme = root / 'usr/share/sddm/themes/oneos'
+    for name in ('Main.qml', 'metadata.desktop'):
+        copy(BRAND / 'sddm/oneos' / name, theme / name)
+    (theme / 'theme.conf').write_text('[General]\nbackground=/usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg\n'
+                                    'logo=/usr/share/pixmaps/pearos-logo.png\n')
+    set_values(root / 'etc/sddm.conf.d/90-oneos-theme.conf', 'Theme', {'Current': 'oneos'})
+    for name in ('.face', '.face.icon'):
+        copy(root / 'usr/share/pixmaps/pearos-logo.png', root / 'etc/skel' / name)
+    copy(BRAND / 'oneos-icon.svg', root / 'usr/share/icons/hicolor/scalable/apps/oneos-logo.svg')
+    sound_theme = root / 'usr/share/sounds/one-os'
+    for sound in sorted((BRAND / 'sounds').glob('*.wav')):
+        copy(sound, sound_theme / 'stereo' / sound.name)
+    (sound_theme / 'index.theme').write_text('[Sound Theme]\nName=One OS\nInherits=ocean,freedesktop\n'
+                                            'Directories=stereo\n\n[stereo]\nOutputProfile=stereo\n')
+    for event, sound in {'message-new-instant': 'spark', 'notification': 'pulse', 'alarm-clock-elapsed': 'sunrise',
+                         'timer-elapsed': 'timer'}.items():
+        (sound_theme / 'stereo' / f'{event}.wav').symlink_to(f'{sound}.wav')
+    for name in ('etc/xdg/kdeglobals', 'etc/skel/.config/kdeglobals', 'home/liveuser/.config/kdeglobals'):
+        set_values(root / name, 'Sounds', {'Theme': 'one-os'})
+    (root / 'etc/oneos-plasma-release').write_text(VERSION + '\n')
+
+
 def install_identity(root, logo):
     installer = root / 'usr/local/sbin/oneos-live-installer'
     copy(BRAND / 'oneos-live-installer', installer)
@@ -125,7 +180,7 @@ def install_identity(root, logo):
     copy(BRAND / '49-oneos-live-installer.rules', root / 'etc/polkit-1/rules.d/49-oneos-live-installer.rules')
     info = root / 'usr/lib/os-release'
     contents = info.read_text()
-    values = {'NAME': 'One OS', 'PRETTY_NAME': 'One OS 2.2 Preview R2', 'LOGO': 'oneos-logo',
+    values = {'NAME': 'ONE OS', 'PRETTY_NAME': f'ONE OS {VERSION}', 'LOGO': 'oneos-logo',
               'HOME_URL': 'https://github.com/joseteee05/One-OS', 'DOCUMENTATION_URL': 'https://github.com/joseteee05/One-OS',
               'SUPPORT_URL': 'https://github.com/joseteee05/One-OS/issues', 'BUG_REPORT_URL': 'https://github.com/joseteee05/One-OS/issues'}
     for key, value in values.items():
@@ -187,6 +242,7 @@ def main():
     args = parser.parse_args()
     desktop_identity(args.root, args.vivid, args.logo)
     install_identity(args.root, args.logo)
+    oneos_apps(args.root)
     boot_identity(args.root, args.media, args.logo)
 
 

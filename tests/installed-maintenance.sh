@@ -24,18 +24,22 @@ fi
 [[ -b "$disk" && "$(lsblk -bdno SIZE "$disk")" == 1073741824 ]]
 [[ "$(lsblk -nro TYPE "$disk")" == disk && -z "$(lsblk -nro FSTYPE,MOUNTPOINTS "$disk" | tr -d '[:space:]')" ]]
 mountpoint -q "$updates"
-before=$(dpkg-query -W -f='${Version}' oneos-desktop)
+package=oneos-desktop
+[[ ! -f /etc/oneos-plasma-release ]] || package=oneos-desktop-plasma
+before=$(dpkg-query -W -f='${Version}' "$package")
 next=$(dpkg-deb -f "$updates/update.deb" Version)
 dpkg --compare-versions "$next" gt "$before"
 
 runuser -u "$account" -- mkdir -p "$home_dir/Documents" "$home_dir/.config/iOne"
-runuser -u "$second_account" -- mkdir -p "$second_home/Documents"
+runuser -u "$second_account" -- mkdir -p "$second_home/Documents" "$second_home/.config/iOne"
 printf 'One OS personal file fixture\n' > "$home_dir/Documents/keep-me.txt"
 printf '[desktop]\nwidgets=false\n' > "$home_dir/.config/iOne/QA.conf"
 chown "$account" "$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf"
 printf 'Second account fixture\n' > "$second_home/Documents/second.txt"
-chown "$second_account" "$second_home/Documents/second.txt"
-files=("$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf" "$second_home/Documents/second.txt")
+printf '[desktop]\nwidgets=true\n' > "$second_home/.config/iOne/QA.conf"
+chown "$second_account" "$second_home/Documents/second.txt" "$second_home/.config/iOne/QA.conf"
+files=("$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf"
+       "$second_home/Documents/second.txt" "$second_home/.config/iOne/QA.conf")
 original=$(sha256sum "${files[@]}")
 accounts_before=$(getent passwd "$account" "$second_account")
 cp "$updates/update.deb" /tmp/oneos-update-corrupted.deb
@@ -44,9 +48,16 @@ if /usr/lib/oneos/maintain install /tmp/oneos-update-corrupted.deb "$updates/upd
   echo 'ERROR: A modified update was accepted' >&2
   exit 1
 fi
-test "$(dpkg-query -W -f='${Version}' oneos-desktop)" = "$before"
+test "$(dpkg-query -W -f='${Version}' "$package")" = "$before"
 /usr/lib/oneos/maintain install "$updates/update.deb" "$updates/update.deb.sigstore.json"
-[[ "$(dpkg-query -W -f='${Version}' oneos-desktop)" == "$next" ]]
+[[ "$(dpkg-query -W -f='${Version}' "$package")" == "$next" ]]
+if [[ "$package" == oneos-desktop-plasma ]]; then
+  # Stopping after unpack reproduces an interrupted transaction with configuration pending.
+  dpkg --unpack "$updates/update.deb"
+  [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package")" == unpacked ]]
+  /usr/lib/oneos/maintain repair
+  [[ "$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package")" == "installed $next" ]]
+fi
 [[ "$(getent passwd "$account" "$second_account")" == "$accounts_before" ]]
 [[ "$(sha256sum "${files[@]}")" == "$original" ]]
 

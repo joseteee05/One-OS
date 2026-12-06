@@ -4,7 +4,7 @@ umask 022
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source "$repo/scripts/pear-base.conf"
-image=OneOS-2.2-Preview-R2-x86_64.iso
+image=ONE-OS-12.0-x86_64.iso
 out="$repo/dist"
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/oneos-pear.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
@@ -12,6 +12,8 @@ mkdir -p "$out"
 base=${ONEOS_PEAR_BASE:-"$work/$base_name"}
 browser=${ONEOS_BROWSER_DEB:?One Browser package is required}
 vivid=${ONEOS_ICON_ART:?The supplied Vivid icon pack is required}
+settings=${ONEOS_SETTINGS_BINARY:?The native One OS Settings executable is required}
+cosign=${ONEOS_COSIGN_BINARY:?The verified Cosign executable is required}
 read -r browser_hash < "$repo/branding/one-browser.sha256"
 printf '%s  %s\n' "$browser_hash" "$browser" | sha256sum --check --status
 [[ $(find "$vivid" -maxdepth 1 -name '*.png' | wc -l) == 200 ]]
@@ -32,9 +34,27 @@ chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} 
   sed '/^ii  one-browser:amd64 /d' | sort > "$work/packages-after.txt"
 cmp "$work/packages-before.txt" "$work/packages-after.txt"
 chroot "$root" test -s /usr/share/pixmaps/com.ione.onebrowser.png
+install -Dm755 "$settings" "$root/usr/bin/oneos-settings"
+for executable in /usr/bin/one-browser /usr/bin/oneos-settings; do
+  chroot "$root" ldd "$executable" > "$work/$(basename "$executable").ldd"
+  ! grep -Fq 'not found' "$work/$(basename "$executable").ldd"
+done
+chroot "$root" test -x /usr/bin/nmcli
+chroot "$root" test -x /usr/bin/kcmshell6
+chroot "$root" test -x /usr/bin/plasma-apply-colorscheme
 
 rsvg-convert --width=144 --height=144 --output "$work/oneos-logo.png" "$repo/branding/oneos-icon.svg"
 python3 "$repo/scripts/rebrand-pear.py" "$root" "$media" "$vivid" "$work/oneos-logo.png"
+install -Dm755 "$cosign" "$root/usr/lib/oneos/cosign"
+/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$root/tmp/oneos-desktop-plasma.deb"
+chroot "$root" dpkg --install /tmp/oneos-desktop-plasma.deb
+rm "$root/tmp/oneos-desktop-plasma.deb"
+/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$out/oneos-plasma-qa-update.deb" --version 12.0.1
+chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' |
+  sed -E '/^ii  (one-browser|oneos-desktop-plasma):amd64 /d' | sort > "$work/packages-final.txt"
+cmp "$work/packages-before.txt" "$work/packages-final.txt"
+awk '$2 ~ /^(linux-image|firmware-|network-manager|iwd|wpasupplicant|bluez|bluedevil|plasma-nm|libinput|cups|print-manager|pipewire|wireplumber)/ { print }' \
+  "$work/packages-final.txt" > "$out/HARDWARE-PACKAGES.txt"
 chroot "$root" gtk-update-icon-cache -f /usr/share/icons/hicolor
 if [[ -d "$root/home/liveuser/.config" ]]; then chroot "$root" chown -hR liveuser:liveuser /home/liveuser/.config; fi
 
@@ -63,5 +83,6 @@ grep -Eq 'El Torito boot img.*BIOS' "$out/boot-layout.txt"
 grep -Eq 'El Torito boot img.*UEFI' "$out/boot-layout.txt"
 mv "$work/oneos.iso" "$out/$image"
 (cd "$out"; sha256sum "$image" > SHA256SUMS.txt)
-printf 'One OS 2.2 Preview R2\nBase: %s\nSHA-256: %s\nUpstream source: https://github.com/Pear-Project/iso\n' \
+printf 'ONE OS 12.0\nBase: %s\nSHA-256: %s\nUpstream source: https://github.com/Pear-Project/iso\n' \
   "$base_name" "$base_sha" > "$out/BUILD-REPORT.txt"
+printf 'Commit: %s\n' "$(git -C "$repo" rev-parse HEAD)" >> "$out/BUILD-REPORT.txt"

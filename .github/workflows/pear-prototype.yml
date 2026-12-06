@@ -1,14 +1,15 @@
-name: One OS 2.2 stock Pear remix
+name: ONE OS 12.0 on PearOS Goldwing
 
 on:
   push:
-    branches: [pear-stock-remix]
+    branches: [one-os-12.0-pear]
     paths:
       - .github/workflows/pear-prototype.yml
       - scripts/build-pear-prototype.sh
       - scripts/fetch-pear-base.sh
       - scripts/pear-base.conf
       - scripts/rebrand-pear.py
+      - scripts/package-oneos-plasma.py
       - tests/install-in-qemu.py
       - tests/pear-stock-install.py
       - branding/**
@@ -23,11 +24,12 @@ concurrency:
 
 jobs:
   live:
-    if: github.ref == 'refs/heads/pear-stock-remix'
+    if: github.ref == 'refs/heads/one-os-12.0-pear'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    env:
-      ONEOS_ISO_RECIPIENT: age1zf08r59mgt0llh8vxx3gtdtevwh3uytqll0ted56k2avepl04qtq8lhr7n
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
@@ -64,146 +66,57 @@ jobs:
           path: ${{ runner.temp }}/oneos-pear-cache/base.iso
           key: pear-project-debian-${{ hashFiles('scripts/pear-base.conf') }}
 
-      - name: Build One OS with the Pear Project desktop
+      - uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'v2.6.2'
+
+      - name: Build native Settings against Debian's Qt and KDE libraries
+        run: |
+          mkdir "$RUNNER_TEMP/oneos-pear-tools"
+          docker run --rm -v "$GITHUB_WORKSPACE:/oneos:ro" -v "$RUNNER_TEMP/oneos-pear-tools:/out" debian:trixie bash -c '
+            set -e
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              build-essential cmake extra-cmake-modules qt6-base-dev qt6-declarative-dev \
+              libkf6networkmanagerqt-dev libkf6windowsystem-dev
+            cmake -S /oneos/branding/settings -B /tmp/oneos-settings -DCMAKE_BUILD_TYPE=Release
+            cmake --build /tmp/oneos-settings --parallel 4
+            install -m 755 /tmp/oneos-settings/oneos-settings /out/oneos-settings
+          '
+          printf 'ONEOS_SETTINGS_BINARY=%s\nONEOS_COSIGN_BINARY=%s\n' \
+            "$RUNNER_TEMP/oneos-pear-tools/oneos-settings" "$(command -v cosign)" >> "$GITHUB_ENV"
+
+      - name: Build One OS with the verified Goldwing desktop
         id: assemble
         env:
           ONEOS_PEAR_BASE: ${{ runner.temp }}/oneos-pear-cache/base.iso
-        run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_PEAR_BASE,RUNNER_TEMP bash scripts/build-pear-prototype.sh
+        run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_PEAR_BASE,ONEOS_SETTINGS_BINARY,ONEOS_COSIGN_BINARY,RUNNER_TEMP bash scripts/build-pear-prototype.sh
+
+      - name: Verify the native desktop, Settings and NetworkManager in Live
+        id: live
+        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso --live-only --evidence evidence/live
+
+      - name: Verify the signature of the in-place update test package
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        run: |
+          cosign sign-blob --yes --bundle "$RUNNER_TEMP/oneos-update.sigstore.json" dist/oneos-plasma-qa-update.deb
+          cosign verify-blob --bundle "$RUNNER_TEMP/oneos-update.sigstore.json" \
+            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com dist/oneos-plasma-qa-update.deb
 
       - name: Install the ISO and boot the installed disk without media
-        run: /usr/bin/python3 tests/pear-stock-install.py dist/OneOS-2.2-Preview-R2-x86_64.iso
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso --evidence evidence/installed
 
       - name: Upload virtual machine screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: OneOS-2.2-Preview-capturas
-          path: evidence/
+          name: ONE-OS-12.0-PearOS-capturas
+          path: |
+            evidence/
+            dist/BUILD-REPORT.txt
+            dist/boot-layout.txt
+            dist/HARDWARE-PACKAGES.txt
           if-no-files-found: ignore
           retention-days: 7
-
-      - name: Stage the single ISO for private delivery
-        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
-        id: transfer
-        run: |
-          set -o pipefail
-          ( cd dist; sha256sum --check SHA256SUMS.txt )
-          mkdir relay
-          age --encrypt --recipient "$ONEOS_ISO_RECIPIENT" dist/OneOS-2.2-Preview-R2-x86_64.iso |
-            split -b 384M -d -a 2 - relay/part-
-          parts=$(find relay -maxdepth 1 -name 'part-[0-9][0-9]' | wc -l)
-          (( parts >= 1 && parts <= 10 ))
-          read -r sha _ < dist/SHA256SUMS.txt
-          printf 'sha256=%s\nparts=%s\n' "$sha" "$parts" | tee relay/transfer.txt
-          printf 'parts=%s\n' "$parts" >> "$GITHUB_OUTPUT"
-
-      - name: Upload the transfer manifest
-        if: ${{ !cancelled() && steps.transfer.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: OneOS-2.2-Preview-envio
-          path: |
-            relay/transfer.txt
-            dist/BUILD-REPORT.txt
-          if-no-files-found: error
-          retention-days: 2
-
-      - name: Stage encrypted transfer part 1
-        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 0 }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: OneOS-2.2-Preview-part-00
-          path: relay/part-00
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-
-      - name: Stage encrypted transfer part 2
-        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 1 }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: OneOS-2.2-Preview-part-01
-          path: relay/part-01
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-
-      - name: Stage encrypted transfer part 3
-        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 2 }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: OneOS-2.2-Preview-part-02
-          path: relay/part-02
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-
-      - name: Stage encrypted transfer part 4
-        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 3 }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: OneOS-2.2-Preview-part-03
-          path: relay/part-03
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-
-      - name: Stage encrypted transfer part 5
-        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 4 }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: OneOS-2.2-Preview-part-04
-          path: relay/part-04
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-
-      - name: Stage encrypted transfer part 6
-        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 5 }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: OneOS-2.2-Preview-part-05
-          path: relay/part-05
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-
-      - name: Stage encrypted transfer part 7
-        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 6 }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: OneOS-2.2-Preview-part-06
-          path: relay/part-06
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-
-      - name: Stage encrypted transfer part 8
-        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 7 }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: OneOS-2.2-Preview-part-07
-          path: relay/part-07
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-
-      - name: Stage encrypted transfer part 9
-        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 8 }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: OneOS-2.2-Preview-part-08
-          path: relay/part-08
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-
-      - name: Stage encrypted transfer part 10
-        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 9 }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: OneOS-2.2-Preview-part-09
-          path: relay/part-09
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2

@@ -80,16 +80,45 @@ def verify_first_disk_boot(vm, evidence):
     vm.command('quit')
 
 
+def open_from_launcher(vm, executable):
+    vm.key('alt', 'f2')
+    time.sleep(2)
+    vm.text('/usr/bin/' + executable, interval=.06)
+    time.sleep(1.2)
+    vm.key('ret')
+
+
+def verify_live_apps(vm):
+    settings = [r'System storage|System information|Almacenamiento del sistema']
+    open_from_launcher(vm, 'oneos-settings')
+    vm.wait_text(settings, timeout=100, stage='ajustes-live')
+    vm.key('alt', 'f4')
+    open_from_launcher(vm, 'plasma-apply-colorscheme OneMidnight')
+    time.sleep(4)
+    open_from_launcher(vm, 'oneos-settings')
+    vm.wait_text(settings, timeout=65, stage='ajustes-oscuro-live')
+    vm.key('alt', 'f4')
+    open_from_launcher(vm, 'konsole')
+    vm.wait_text([r'Konsole'], timeout=60, stage='terminal-red-live')
+    vm.text('nmcli -t -f RUNNING general status | grep -Fxq running && echo SKROWTEN SO ENO | rev')
+    vm.key('ret')
+    vm.wait_text([r'ONE OS NETWORKS'], timeout=35, stage='networkmanager-live')
+    vm.command('quit')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('iso', type=Path)
     parser.add_argument('--stock', action='store_true', help='exercise the untouched upstream image')
+    parser.add_argument('--live-only', action='store_true', help='verify the desktop and networking in the Live session')
+    parser.add_argument('--evidence', type=Path, default=Path('evidence'))
     args = parser.parse_args()
     iso = args.iso.resolve(strict=True)
     spec = importlib.util.spec_from_file_location('vm_tools', Path(__file__).with_name('install-in-qemu.py'))
     tools = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tools)
-    tools.EVIDENCE.mkdir(exist_ok=True)
+    tools.EVIDENCE = args.evidence.resolve()
+    tools.EVIDENCE.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
         directory = Path(work)
         disk = directory / 'blank.qcow2'
@@ -97,6 +126,9 @@ def main():
         firmware = tools.uefi_options(directory)
         with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware, network=True) as vm:
             shortcut = boot_to_desktop(vm)
+            if args.live_only:
+                verify_live_apps(vm)
+                return
             open_installer(vm, shortcut, args.stock)
             install(vm)
         with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:

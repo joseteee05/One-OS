@@ -20,6 +20,10 @@ IDENTITY = r'^https://github\.com/joseteee05/One-OS/\.github/workflows/build\.ym
 STABLE_IDENTITY = 'https://github.com/joseteee05/One-OS/.github/workflows/build.yml@refs/tags/v1.0'
 STABLE_VERSION = '1.0'
 STABLE_ASSET = 'oneos-desktop_1.0_all.deb'
+PLASMA_RELEASE = Path('/etc/oneos-plasma-release')
+PLASMA_PACKAGE = 'oneos-desktop-plasma'
+PLASMA_VERSION = re.compile(r'12\.\d+(?:\.\d+)?\Z')
+PLASMA_IDENTITY = 'https://github.com/joseteee05/One-OS/.github/workflows/pear-prototype.yml@refs/heads/one-os-12.0-pear'
 STATE = Path('/var/lib/oneos/updates')
 MAX_PACKAGE = 128 * 1024 * 1024
 MAX_BUNDLE = 1024 * 1024
@@ -32,7 +36,8 @@ def run(*arguments, capture=False, **kwargs):
 
 
 def installed_version():
-    result = subprocess.run(('/usr/bin/dpkg-query', '-W', '-f=${db:Status-Status} ${Version}', PACKAGES),
+    package = PLASMA_PACKAGE if PLASMA_RELEASE.is_file() else PACKAGES
+    result = subprocess.run(('/usr/bin/dpkg-query', '-W', '-f=${db:Status-Status} ${Version}', package),
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False)
     status, _, version = result.stdout.partition(' ')
     return version.strip() if status == 'installed' else ''
@@ -44,7 +49,7 @@ def is_newer(version, installed):
 
 
 def is_live():
-    return 'boot=live' in Path('/proc/cmdline').read_text().split()
+    return bool({'boot=live', 'boot=casper'} & set(Path('/proc/cmdline').read_text().split()))
 
 
 def copy_regular(source, destination, limit):
@@ -64,8 +69,12 @@ def copy_regular(source, destination, limit):
 
 
 def verify(package, bundle):
-    arguments = ('/usr/bin/cosign', 'verify-blob', '--bundle', str(bundle),
+    verifier = '/usr/lib/oneos/cosign' if PLASMA_RELEASE.is_file() else '/usr/bin/cosign'
+    arguments = (verifier, 'verify-blob', '--bundle', str(bundle),
                  '--certificate-oidc-issuer', 'https://token.actions.githubusercontent.com')
+    if PLASMA_RELEASE.is_file():
+        run(*arguments, '--certificate-identity', PLASMA_IDENTITY, str(package), timeout=180)
+        return 'plasma'
     try:
         run(*arguments, '--certificate-identity-regexp', IDENTITY, str(package), timeout=180)
         return 'beta'
@@ -75,6 +84,9 @@ def verify(package, bundle):
 
 
 def accepts_upgrade(name, version, current, signer):
+    if PLASMA_RELEASE.is_file():
+        return (signer == 'plasma' and name == PLASMA_PACKAGE and PLASMA_VERSION.fullmatch(version) is not None
+                and is_newer(version, current))
     if name != PACKAGES or not is_newer(version, current):
         return False
     if signer == 'beta':
@@ -136,7 +148,8 @@ def record(previous, version, status, snapshot=None):
 def require_installed(*, allow_incomplete=False):
     if os.geteuid() != 0 or is_live():
         raise PermissionError('An installed One OS session and administrator authentication are required')
-    if not installed_version() and not (allow_incomplete and Path('/var/lib/dpkg/info/oneos-desktop.list').is_file()):
+    package = PLASMA_PACKAGE if PLASMA_RELEASE.is_file() else PACKAGES
+    if not installed_version() and not (allow_incomplete and Path(f'/var/lib/dpkg/info/{package}.list').is_file()):
         raise ValueError('This installation has no One OS update channel')
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
 
