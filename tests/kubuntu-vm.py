@@ -60,7 +60,7 @@ def capture(vm, evidence, name):
 
 def wait_desktop(vm, stage):
     # Alt+F2 switches console when KWin has not started yet.
-    clock = [r'\b(?:[01]?\d|2[0-3])[:.]\d{2}\b']
+    clock = [r'\b(?:[01]?\d|2[0-3])[:.\s]?[0-5]\d\b']
     vm.wait_text(clock, timeout=250, stage=stage, region=(.93, .0, .999, .052),
                  alternate=(.78, .93, .999, .999), keep_awake=True, magnification=4, psm=7)
 
