@@ -2,6 +2,7 @@
 """Package only paths owned by the One OS Plasma desktop layer."""
 
 import argparse
+import os
 from pathlib import Path
 import re
 import shutil
@@ -27,8 +28,10 @@ OWNED = (
 
 
 def build(root, output, version):
+    os.umask(0o022)
     with tempfile.TemporaryDirectory(prefix='oneos-plasma-package-') as name:
         stage = Path(name)
+        stage.chmod(0o755)
         paths = [root / path for path in OWNED]
         paths.extend((root / 'usr/share/icons/hicolor/256x256/apps').glob('oneos-vivid-*.png'))
         paths.append(root / 'usr/share/icons/hicolor/scalable/apps/oneos-logo.svg')
