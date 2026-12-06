@@ -45,6 +45,8 @@ chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} 
   sed -E '/^ii  (one-browser|kclock|cosign):amd64 /d' | sort > "$work/packages-after.txt"
 cmp "$work/packages-before.txt" "$work/packages-after.txt"
 chroot "$root" test -s /usr/share/pixmaps/com.ione.onebrowser.png
+chroot "$root" ldd /usr/bin/one-browser > "$work/browser-libs.txt"
+! grep -Fq 'not found' "$work/browser-libs.txt"
 chroot "$root" test -x /usr/bin/kclock
 grep -q -x 'CONFIG_SQUASHFS_ZSTD=y' "$root"/boot/config-*
 install -m 755 "$prompt" "$root/usr/bin/kubuntu-installer-prompt"

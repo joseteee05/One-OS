@@ -154,6 +154,23 @@ def check_app(vm, command, expected, stage):
     time.sleep(1.0)
 
 
+def check_browser(vm, stage):
+    run_command(vm, 'konsole')
+    vm.wait_text([r'\bKonsole\b'], timeout=45, stage=stage + '-terminal')
+    vm.text('xdg-mime query default x-scheme-handler/https')
+    vm.key('ret')
+    vm.wait_text([r'com\.ione\.onebrowser\.desktop'], timeout=20, stage=stage + '-predeterminado')
+    # Serve a page inside the guest, independently of the runner's Internet access.
+    vm.text('mkdir -p /tmp/oneos-browser-qa && echo egap noitacifirev resworB enO | rev > /tmp/oneos-browser-qa/index.html '
+            '&& python3 -m http.server 18743 --bind 127.0.0.1 --directory /tmp/oneos-browser-qa '
+            '& sleep 1 && xdg-open http://127.0.0.1:18743')
+    vm.key('ret')
+    vm.wait_text([r'One Browser verification page'], timeout=100, stage=stage)
+    vm.key('alt', 'f4')
+    vm.key('alt', 'f4')
+    time.sleep(1.0)
+
+
 def apps(vm, evidence, branded, mode):
     wait_desktop(vm, 'panel-' + mode)
     if any(re.search(r'Welcome Center|KDE mascot', screen_text(line), re.I) for line in vm.screen_text()):
@@ -166,7 +183,6 @@ def apps(vm, evidence, branded, mode):
             ('oneos-settings', [r'Advanced appearance settings|Choose the colors and backdrop'], 'ajustes'),
             ('plasma-discover', [r'Home\W+Discover|Most Popular|Featured apps|About Discover'], 'tienda'),
             ('kclock', [r'Alarms|Timers|Stopwatch'], 'reloj'),
-            ('xdg-open https://example.com', [r'One Browser|Example Domain'], 'navegador'),
         ])
     failures = []
     for command, expected, stage in checks:
@@ -178,6 +194,13 @@ def apps(vm, evidence, branded, mode):
             # Keep each application's evidence even when another check times out.
             failures.append(str(error))
             vm.key('esc')
+    if branded:
+        try:
+            check_browser(vm, 'navegador-' + mode)
+        except RuntimeError as error:
+            if 'screen did not show an expected control' not in str(error):
+                raise
+            failures.append(str(error))
     return failures
 
 
