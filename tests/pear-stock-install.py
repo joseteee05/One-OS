@@ -5,6 +5,7 @@ import argparse
 import importlib.util
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import time
 
@@ -68,7 +69,7 @@ def install(vm):
     vm.command('quit')
 
 
-def verify_first_disk_boot(vm, evidence):
+def verify_first_disk_boot(vm, evidence, complete_setup=False):
     first = vm.wait_text([FIRST_SETUP, r'^Continue$'], timeout=250,
                          stage='installed-first-setup', alternate=SETUP_BUTTON)
     if not re.search(FIRST_SETUP, ' '.join(word['text'] for word in first), re.I):
@@ -77,7 +78,60 @@ def verify_first_disk_boot(vm, evidence):
     vm.command('screendump', filename=str(vm.image))
     with Image.open(vm.image) as screen:
         screen.save(evidence / 'arranque-desde-disco.png')
-    vm.command('quit')
+    if not complete_setup:
+        vm.command('quit')
+
+
+def finish_first_setup(vm, account, password):
+    registered = False
+    buttons = [r'^(?:Not Now|Set Up Later|Skip)$', r'^Agree$', r'^(?:Continue|Get Started|Use Defaults)$']
+    for step in range(28):
+        if vm.process.poll() is not None:
+            if registered and vm.process.returncode == 0:
+                return
+            raise RuntimeError('The installed system restarted before the local account was ready')
+        current = ' '.join(word['text'] for line in vm.screen_text() for word in line)
+        if step == 0 and re.search(r'Country or Region', current, re.I) and 'United States' in current:
+            vm.click_text(r'^United States$', 'setup-country-selection', timeout=20)
+        if not registered and re.search(r'Create a Computer Account|Full Name.*Account Name', current, re.I):
+            vm.click_text(r'Full Name', 'setup-full-name', timeout=35, region=(.20, .22, .83, .78))
+            vm.text(account)
+            vm.key('tab')
+            vm.key('ctrl', 'a')
+            vm.text(account)
+            vm.key('tab')
+            vm.text(password)
+            vm.key('tab')
+            vm.text(password)
+            registered = True
+        finished = registered and re.search(r'Welcome to (?:One\s*OS|pear\s*OS)', current, re.I)
+        choice = vm.wait_text(buttons, timeout=70, stage=f'setup-{step + 1:02d}',
+                              region=(.22, .42, .98, .994), alternate=(.0, .35, .998, .997))
+        center_x = (min(int(word['left']) for word in choice) +
+                    max(int(word['left']) + int(word['width']) for word in choice)) / 4
+        center_y = (min(int(word['top']) for word in choice) +
+                    max(int(word['top']) + int(word['height']) for word in choice)) / 4
+        vm.click(center_x, center_y)
+        if finished:
+            vm.process.wait(timeout=240)
+            if vm.process.returncode != 0:
+                raise RuntimeError('The installed system did not finish its setup reboot')
+            return
+        time.sleep(2)
+    raise RuntimeError('The setup wizard did not reach the welcome after creating a local account')
+
+
+def sign_in_to_installed_system(vm, account, password):
+    vm.wait_text([r'Sign in to ONE OS|Password'], timeout=250, stage='installed-login', keep_awake=True)
+    width, height = vm.size
+    vm.click(width * .45, height * .526)
+    vm.key('ctrl', 'a')
+    vm.text(account)
+    vm.key('ret')
+    vm.text(password)
+    vm.key('ret')
+    vm.wait_text([r'\b(?:[01]?\d|2[0-3])[:.\s]?[0-5]\d\b'], timeout=240, stage='installed-desktop',
+                 region=(.86, .0, .999, .06), magnification=4, psm=7, keep_awake=True)
 
 
 def open_from_launcher(vm, executable):
@@ -88,22 +142,95 @@ def open_from_launcher(vm, executable):
     vm.key('ret')
 
 
-def verify_live_apps(vm):
+def verify_apps(vm, mode, switch_theme=False):
     settings = [r'System storage|System information|Almacenamiento del sistema']
     open_from_launcher(vm, 'oneos-settings')
-    vm.wait_text(settings, timeout=100, stage='ajustes-live')
+    vm.wait_text(settings, timeout=100, stage='ajustes-' + mode)
     vm.key('alt', 'f4')
-    open_from_launcher(vm, 'plasma-apply-colorscheme OneMidnight')
-    time.sleep(4)
-    open_from_launcher(vm, 'oneos-settings')
-    vm.wait_text(settings, timeout=65, stage='ajustes-oscuro-live')
-    vm.key('alt', 'f4')
+    if switch_theme:
+        open_from_launcher(vm, 'plasma-apply-colorscheme OneMidnight')
+        time.sleep(4)
+        open_from_launcher(vm, 'oneos-settings')
+        vm.wait_text(settings, timeout=65, stage='ajustes-oscuro-' + mode)
+        vm.key('alt', 'f4')
     open_from_launcher(vm, 'konsole')
-    vm.wait_text([r'Konsole'], timeout=60, stage='terminal-red-live')
+    vm.wait_text([r'Konsole'], timeout=60, stage='terminal-red-' + mode)
     vm.text('nmcli -t -f RUNNING general status | grep -Fxq running && echo SKROWTEN SO ENO | rev')
     vm.key('ret')
-    vm.wait_text([r'ONE OS NETWORKS'], timeout=35, stage='networkmanager-live')
-    vm.command('quit')
+    vm.wait_text([r'ONE OS NETWORKS'], timeout=35, stage='networkmanager-' + mode)
+    associations = ' && '.join(
+        f'xdg-mime query default {kind} | grep -Fxq com.ione.onebrowser.desktop'
+        for kind in ('x-scheme-handler/http', 'x-scheme-handler/https', 'text/html')
+    )
+    vm.text(associations + ' && echo YDAER RESWORB TLUAFED | rev')
+    vm.key('ret')
+    vm.wait_text([r'DEFAULT BROWSER READY'], timeout=30, stage='navegador-predeterminado-' + mode)
+    vm.text('mkdir -p /tmp/oneos-browser-qa && echo egap noitacifirev resworB enO | rev > /tmp/oneos-browser-qa/index.html '
+            '&& python3 -m http.server 18743 --bind 127.0.0.1 --directory /tmp/oneos-browser-qa '
+            '& sleep 1 && xdg-open http://127.0.0.1:18743')
+    vm.key('ret')
+    ready = vm.wait_text([r'One Browser verification page', r'GET\s+/\s+HTTP\S+\s+200'],
+                         timeout=90, stage='navegador-respuesta-' + mode)
+    if not re.search(r'One Browser verification page', ' '.join(word['text'] for word in ready), re.I):
+        vm.key('alt', 'tab')
+    vm.wait_text([r'One Browser verification page'], timeout=65, stage='navegador-' + mode)
+    vm.key('alt', 'f4')
+    vm.key('alt', 'f4')
+
+
+def authenticate_in_terminal(vm, password, stage):
+    open_from_launcher(vm, 'konsole')
+    vm.wait_text([r'Konsole'], timeout=60, stage='terminal-' + stage)
+    vm.text('sudo -p ONEOS-AUTHENTICATION -v')
+    vm.key('ret')
+    vm.wait_text([r'^ONEOS\W+AUTHENTICATION'], timeout=55, stage='autenticacion-' + stage)
+    vm.text(password)
+    vm.key('ret')
+    time.sleep(2)
+
+
+def install_and_start_setup(tools, directory, disk, iso, firmware, *, stock=False, complete_setup=False):
+    with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware, network=True) as vm:
+        open_installer(vm, boot_to_desktop(vm), stock)
+        install(vm)
+    with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:
+        verify_first_disk_boot(vm, tools.EVIDENCE, complete_setup)
+        if complete_setup:
+            finish_first_setup(vm, tools.ACCOUNT, tools.PASSWORD)
+
+
+def verify_maintenance(tools, directory, disk, iso, firmware, update):
+    backup = directory / 'backup.qcow2'
+    report = tools.EVIDENCE / 'actualizacion-recuperacion.log'
+    tools.run('qemu-img', 'create', '-f', 'qcow2', str(backup), '1G')
+    media = ('-cdrom', str(update))
+    with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware, *media,
+                    *tools.backup_options(backup), *tools.report_port(report), network=True) as vm:
+        sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
+        authenticate_in_terminal(vm, tools.PASSWORD, 'actualizacion')
+        tools.run_guest_fixture(vm, 'installed-maintenance.sh')
+        vm.wait_report(report, 'one os update verified', timeout=490, stage='actualizacion-firmada')
+        vm.text('sudo reboot')
+        vm.key('ret')
+        vm.process.wait(timeout=110)
+    persisted = tools.EVIDENCE / 'datos-despues-de-reiniciar.log'
+    with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware, *tools.report_port(persisted)) as vm:
+        sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
+        authenticate_in_terminal(vm, tools.PASSWORD, 'reinicio')
+        vm.text(f'cat Documents/keep-me.txt | sudo tee /dev/virtio-ports/{tools.MAINTENANCE_PORT}')
+        vm.key('ret')
+        vm.wait_report(persisted, 'One OS personal file fixture', stage='datos-personales-conservados')
+        vm.command('quit')
+    fresh_firmware = tools.uefi_options(directory, 'OVMF_VARS-reinstallation.fd')
+    install_and_start_setup(tools, directory, disk, iso, fresh_firmware, complete_setup=True)
+    restored = tools.EVIDENCE / 'restauracion-tras-reinstalar.log'
+    with tools.Qemu(directory, disk, '-boot', 'order=c', *fresh_firmware, *media,
+                    *tools.backup_options(backup, read_only=True), *tools.report_port(restored)) as vm:
+        sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
+        authenticate_in_terminal(vm, tools.PASSWORD, 'restauracion')
+        tools.run_guest_fixture(vm, 'installed-recovery.sh')
+        vm.wait_report(restored, 'one os recovery after reinstall verified', timeout=120, stage='restauracion-tras-reinstalar')
+        vm.command('quit')
 
 
 def main():
@@ -111,6 +238,9 @@ def main():
     parser.add_argument('iso', type=Path)
     parser.add_argument('--stock', action='store_true', help='exercise the untouched upstream image')
     parser.add_argument('--live-only', action='store_true', help='verify the desktop and networking in the Live session')
+    parser.add_argument('--complete-setup', action='store_true', help='create a disposable local account and verify the installed session')
+    parser.add_argument('--update', type=Path, help='verify the signed update and personal-data restoration with this test medium')
+    parser.add_argument('--firmware', choices=('bios', 'secureboot'), help='verify an additional Live firmware path')
     parser.add_argument('--evidence', type=Path, default=Path('evidence'))
     args = parser.parse_args()
     iso = args.iso.resolve(strict=True)
@@ -123,16 +253,49 @@ def main():
         directory = Path(work)
         disk = directory / 'blank.qcow2'
         tools.run('qemu-img', 'create', '-f', 'qcow2', str(disk), '40G')
+        if args.firmware:
+            firmware = ()
+            if args.firmware == 'secureboot':
+                ovmf = Path('/usr/share/OVMF')
+                variables = directory / 'OVMF_VARS-secure.fd'
+                shutil.copyfile(ovmf / 'OVMF_VARS_4M.ms.fd', variables)
+                firmware = ('-machine', 'q35,smm=on', '-global', 'driver=cfi.pflash01,property=secure,value=on',
+                    '-drive', f'if=pflash,format=raw,readonly=on,file={ovmf / "OVMF_CODE_4M.secboot.fd"}',
+                    '-drive', f'if=pflash,format=raw,file={variables}')
+            with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware) as vm:
+                boot_to_desktop(vm)
+                if args.firmware == 'secureboot':
+                    open_from_launcher(vm, 'konsole')
+                    vm.wait_text([r'Konsole'], timeout=50, stage='secure-boot-terminal')
+                    vm.text('mokutil --sb-state')
+                    vm.key('ret')
+                    vm.wait_text([r'SecureBoot enabled'], timeout=40, stage='secure-boot-activo')
+                vm.command('quit')
+            return
         firmware = tools.uefi_options(directory)
-        with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware, network=True) as vm:
-            shortcut = boot_to_desktop(vm)
-            if args.live_only:
-                verify_live_apps(vm)
-                return
-            open_installer(vm, shortcut, args.stock)
-            install(vm)
-        with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:
-            verify_first_disk_boot(vm, tools.EVIDENCE)
+        if args.live_only:
+            with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware, network=True) as vm:
+                boot_to_desktop(vm)
+                verify_apps(vm, 'live', switch_theme=True)
+                vm.command('quit')
+            return
+        install_and_start_setup(tools, directory, disk, iso, firmware, stock=args.stock, complete_setup=args.complete_setup)
+        if args.complete_setup:
+            with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware, network=True) as vm:
+                sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
+                verify_apps(vm, 'instalado')
+                vm.key('meta_l', 'l')
+                time.sleep(2)
+                vm.key('shift')
+                vm.wait_text([r'Password|Unlock|Virtual Keyboard'], timeout=55, stage='pantalla-bloqueada', keep_awake=True)
+                vm.text(tools.PASSWORD)
+                vm.key('ret')
+                time.sleep(4)
+                open_from_launcher(vm, 'oneos-settings')
+                vm.wait_text([r'System storage|System information'], timeout=90, stage='sesion-desbloqueada')
+                vm.command('quit')
+            if args.update:
+                verify_maintenance(tools, directory, disk, iso, firmware, args.update.resolve(strict=True))
     print('PASS: The stock installer finished and the installed disk booted UEFI with no ISO attached.', flush=True)
 
 

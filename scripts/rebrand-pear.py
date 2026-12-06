@@ -172,6 +172,43 @@ def oneos_apps(root):
     (root / 'etc/oneos-plasma-release').write_text(VERSION + '\n')
 
 
+def local_first_setup(root):
+    setup = root / 'usr/share/pearOS-installer/post-install'
+    main = setup / 'gtkapp/__main__.py'
+    contents = main.read_text()
+    anchor = '        self.stack.set_visible_child_name(name)\n'
+    if contents.count(anchor) != 1:
+        raise ValueError('The verified Goldwing setup navigation has changed')
+    routing = (
+        '        local_only = {"pearid", "analytics", "piri"}\n'
+        '        if name in local_only:\n'
+        '            current = self.stack.get_visible_child_name()\n'
+        '            position = PAGE_ORDER.index(name)\n'
+        '            backwards = current in PAGE_ORDER and PAGE_ORDER.index(current) > position\n'
+        '            while name in local_only:\n'
+        '                position += -1 if backwards else 1\n'
+        '                name = PAGE_ORDER[position]\n'
+    )
+    main.write_text(contents.replace(anchor, routing + anchor))
+
+    finish = setup / 'gtkapp/pages/finish.py'
+    contents = finish.read_text()
+    upload = '        threading.Thread(\n            target=self._upload_log_and_show, args=(upload_text,), daemon=True\n        ).start()'
+    if contents.count(upload) != 1:
+        raise ValueError('The verified Goldwing setup error handler has changed')
+    finish.write_text(contents.replace(upload, '        uploading_label.set_label("See the setup log on this computer.")'))
+
+    finalizer = setup / 'post_setup'
+    contents = finalizer.read_text()
+    start = contents.index('# Liquid Gel: requires internet to download source and packages')
+    end = contents.index('echo "=== pearOS Installation Script Completed:', start)
+    contents = contents[:start] + contents[end:]
+    contents = contents.replace('Current=pearOS', 'Current=oneos')
+    contents = contents.replace('purge -y electron npm plasma-sdk discover pearos-livecd-desktop',
+                                'purge -y pearos-livecd-desktop')
+    finalizer.write_text(contents)
+
+
 def install_identity(root, logo):
     installer = root / 'usr/local/sbin/oneos-live-installer'
     copy(BRAND / 'oneos-live-installer', installer)
@@ -243,6 +280,7 @@ def main():
     desktop_identity(args.root, args.vivid, args.logo)
     install_identity(args.root, args.logo)
     oneos_apps(args.root)
+    local_first_setup(args.root)
     boot_identity(args.root, args.media, args.logo)
 
 

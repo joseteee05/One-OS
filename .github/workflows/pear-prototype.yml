@@ -12,6 +12,8 @@ on:
       - scripts/package-oneos-plasma.py
       - tests/install-in-qemu.py
       - tests/pear-stock-install.py
+      - tests/installed-maintenance.sh
+      - tests/installed-recovery.sh
       - branding/**
   workflow_dispatch:
 
@@ -30,6 +32,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      ONEOS_ISO_RECIPIENT: age1zf08r59mgt0llh8vxx3gtdtevwh3uytqll0ted56k2avepl04qtq8lhr7n
     steps:
       - uses: actions/checkout@v4
 
@@ -97,16 +101,34 @@ jobs:
         run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso --live-only --evidence evidence/live
 
       - name: Verify the signature of the in-place update test package
+        id: signed
         if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
         run: |
-          cosign sign-blob --yes --bundle "$RUNNER_TEMP/oneos-update.sigstore.json" dist/oneos-plasma-qa-update.deb
-          cosign verify-blob --bundle "$RUNNER_TEMP/oneos-update.sigstore.json" \
+          fixture="$RUNNER_TEMP/oneos-update"
+          mkdir "$fixture"
+          cp dist/oneos-plasma-qa-update.deb "$fixture/update.deb"
+          cosign sign-blob --yes --bundle "$fixture/update.deb.sigstore.json" "$fixture/update.deb"
+          cosign verify-blob --bundle "$fixture/update.deb.sigstore.json" \
             --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com dist/oneos-plasma-qa-update.deb
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$fixture/update.deb"
+          cp tests/installed-maintenance.sh tests/installed-recovery.sh "$fixture/"
+          xorriso -as mkisofs -r -J -V ONEOS_TEST_UPDATE -o "$RUNNER_TEMP/oneos-update.iso" "$fixture"
 
-      - name: Install the ISO and boot the installed disk without media
+      - name: Install, boot from disk, and verify updates and recovery
+        if: ${{ !cancelled() && steps.signed.outcome == 'success' }}
+        run: |
+          /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso \
+            --complete-setup --update "$RUNNER_TEMP/oneos-update.iso" --evidence evidence/installed
+
+      - name: Verify the legacy BIOS Live path
         if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
-        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso --evidence evidence/installed
+        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso --firmware bios --evidence evidence/bios
+
+      - name: Check Secure Boot independently
+        id: secureboot
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        continue-on-error: true
+        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso --firmware secureboot --evidence evidence/secureboot
 
       - name: Upload virtual machine screenshots
         if: always()
@@ -120,3 +142,173 @@ jobs:
             dist/HARDWARE-PACKAGES.txt
           if-no-files-found: ignore
           retention-days: 7
+      - name: Stage the single ISO for private delivery
+        if: ${{ success() && steps.assemble.outcome == 'success' }}
+        id: transfer
+        run: |
+          set -o pipefail
+          ( cd dist; sha256sum --check SHA256SUMS.txt )
+          mkdir relay
+          age --encrypt --recipient "$ONEOS_ISO_RECIPIENT" dist/ONE-OS-12.0-x86_64.iso |
+            split -b 384M -d -a 2 - relay/part-
+          parts=$(find relay -maxdepth 1 -name 'part-[0-9][0-9]' | wc -l)
+          (( parts >= 1 && parts <= 16 ))
+          read -r sha _ < dist/SHA256SUMS.txt
+          printf 'Live desktop, local setup, UEFI disk boot, in-place update and recovery, and BIOS verified in QEMU.\nSecure Boot test: %s\n' '${{ steps.secureboot.outcome }}' |
+            sudo tee -a dist/BUILD-REPORT.txt >/dev/null
+          printf 'sha256=%s\nparts=%s\n' "$sha" "$parts" | tee relay/transfer.txt
+          printf 'parts=%s\n' "$parts" >> "$GITHUB_OUTPUT"
+      - name: Retain the verified transfer manifest
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-envio
+          path: |
+            relay/transfer.txt
+            dist/BUILD-REPORT.txt
+          if-no-files-found: error
+          retention-days: 2
+      - name: Stage encrypted transfer part 1
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 0 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-00
+          path: relay/part-00
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 2
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 1 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-01
+          path: relay/part-01
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 3
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 2 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-02
+          path: relay/part-02
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 4
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 3 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-03
+          path: relay/part-03
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 5
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 4 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-04
+          path: relay/part-04
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 6
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 5 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-05
+          path: relay/part-05
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 7
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 6 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-06
+          path: relay/part-06
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 8
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 7 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-07
+          path: relay/part-07
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 9
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 8 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-08
+          path: relay/part-08
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 10
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 9 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-09
+          path: relay/part-09
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 11
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 10 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-10
+          path: relay/part-10
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 12
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 11 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-11
+          path: relay/part-11
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 13
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 12 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-12
+          path: relay/part-12
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 14
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 13 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-13
+          path: relay/part-13
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 15
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 14 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-14
+          path: relay/part-14
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Stage encrypted transfer part 16
+        if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 15 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-part-15
+          path: relay/part-15
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
