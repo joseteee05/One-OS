@@ -7,6 +7,7 @@ source "$repo/scripts/kubuntu-base.conf"
 base=${ONEOS_KUBUNTU_BASE:?The verified Kubuntu ISO is required}
 browser=${ONEOS_BROWSER_DEB:?The pinned One Browser package is required}
 clock=${ONEOS_CLOCK_DEB:?The pinned KDE Clock package is required}
+cosign=${ONEOS_COSIGN_DEB:?The pinned Cosign package is required}
 vivid=${ONEOS_ICON_ART:?The supplied Vivid artwork is required}
 prompt=${ONEOS_INSTALLER_PROMPT:?The branded upstream chooser is required}
 image=ONE-OS-12.0-x86_64.iso
@@ -37,10 +38,11 @@ rm "$work/source.squashfs"
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' | sort > "$work/packages-before.txt"
 install -Dm644 "$browser" "$root/tmp/one-browser.deb"
 install -Dm644 "$clock" "$root/tmp/kclock.deb"
-chroot "$root" dpkg --install /tmp/one-browser.deb /tmp/kclock.deb
-rm "$root/tmp/one-browser.deb" "$root/tmp/kclock.deb"
+install -Dm644 "$cosign" "$root/tmp/cosign.deb"
+chroot "$root" dpkg --install /tmp/one-browser.deb /tmp/kclock.deb /tmp/cosign.deb
+rm "$root/tmp/one-browser.deb" "$root/tmp/kclock.deb" "$root/tmp/cosign.deb"
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' |
-  sed -E '/^ii  (one-browser|kclock):amd64 /d' | sort > "$work/packages-after.txt"
+  sed -E '/^ii  (one-browser|kclock|cosign):amd64 /d' | sort > "$work/packages-after.txt"
 cmp "$work/packages-before.txt" "$work/packages-after.txt"
 chroot "$root" test -s /usr/share/pixmaps/com.ione.onebrowser.png
 chroot "$root" test -x /usr/bin/kclock
@@ -50,6 +52,10 @@ chroot "$root" ldd /usr/bin/kubuntu-installer-prompt > "$work/prompt-libs.txt"
 
 rsvg-convert --width=144 --height=144 --output "$work/oneos-logo.png" "$repo/branding/oneos-icon.svg"
 /usr/bin/python3 "$repo/scripts/rebrand-kubuntu.py" "$root" "$vivid" "$work/oneos-logo.png"
+/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$root/tmp/oneos-desktop-plasma.deb"
+chroot "$root" dpkg --install /tmp/oneos-desktop-plasma.deb
+rm "$root/tmp/oneos-desktop-plasma.deb"
+/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$out/oneos-plasma-qa-update.deb" --version 12.0.1
 chroot "$root" gtk-update-icon-cache -f /usr/share/icons/hicolor
 # The KDE catalogs are already in the base. Include the Spanish locale for offline selection.
 sed -i -E 's/^#[[:space:]]*(es_ES\.UTF-8 UTF-8)$/\1/' "$root/etc/locale.gen"

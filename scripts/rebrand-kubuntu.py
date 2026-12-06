@@ -30,6 +30,25 @@ APP_ICONS = {
     'org.kde.plasma-systemmonitor.desktop': 'activity-monitor', 'org.kde.kinfocenter.desktop': 'hardware-info',
     'org.kde.okular.desktop': 'file-pdf', 'org.kde.kclock.desktop': 'clock',
 }
+THEME_ICONS = {
+    'categories': {
+        'preferences-desktop-accessibility': 'hearing', 'preferences-desktop-display': 'display',
+        'preferences-desktop-keyboard': 'keyboard', 'preferences-desktop-mouse': 'mouse',
+        'preferences-desktop-notification': 'notifications', 'preferences-desktop-printer': 'printer',
+        'preferences-desktop-theme': 'appearance', 'preferences-desktop-touchpad': 'touchpad',
+        'preferences-desktop-wallpaper': 'wallpaper', 'preferences-system-bluetooth': 'bluetooth',
+        'preferences-system-network': 'network', 'preferences-system-power-management': 'power',
+        'preferences-system-time': 'clock', 'preferences-system-users': 'users',
+        'system-software-update': 'updates',
+    },
+    'mimetypes': {
+        'application-pdf': 'file-pdf', 'application-x-archive': 'file-archive',
+        'audio-x-generic': 'file-audio', 'image-x-generic': 'file-image',
+        'text-x-generic': 'file-text', 'video-x-generic': 'file-video',
+        'x-office-document': 'file-document', 'x-office-presentation': 'file-presentation',
+        'x-office-spreadsheet': 'file-spreadsheet',
+    },
+}
 VISIBLE_FIELD = re.compile(r'^(Name|GenericName|Comment)(?:\[[^]]+\])?=')
 PRODUCT = re.compile(r'(?<![\w/.-])Kubuntu(?![\w/.-])', re.I)
 
@@ -66,10 +85,12 @@ def applications(root, vivid):
     for asset in sorted(vivid.glob('*.png')):
         copy(asset, icons / f'oneos-vivid-{asset.name}')
     icon_theme = root / 'usr/share/icons/OneVivid'
-    put(icon_theme / 'index.theme', '[Icon Theme]\nName=One Vivid\nInherits=breeze,hicolor\n'
-        'Directories=256x256/apps,256x256/places\n\n'
-        '[256x256/apps]\nSize=256\nType=Scalable\nMinSize=16\nMaxSize=512\nContext=Applications\n\n'
-        '[256x256/places]\nSize=256\nType=Scalable\nMinSize=16\nMaxSize=512\nContext=Places\n')
+    contexts = {'apps': 'Applications', 'places': 'Places', 'categories': 'Categories', 'mimetypes': 'MimeTypes'}
+    description = '[Icon Theme]\nName=One Vivid\nInherits=breeze,hicolor\nDirectories=' + ','.join(
+        '256x256/' + directory for directory in contexts) + '\n'
+    for directory, context in contexts.items():
+        description += f'\n[256x256/{directory}]\nSize=256\nType=Scalable\nMinSize=16\nMaxSize=512\nContext={context}\n'
+    put(icon_theme / 'index.theme', description)
     for asset in sorted(vivid.glob('*.png')):
         relative = f'256x256/apps/oneos-vivid-{asset.name}'
         entry = icon_theme / relative
@@ -77,6 +98,11 @@ def applications(root, vivid):
         entry.symlink_to(f'../../../hicolor/{relative}')
     for asset in sorted(vivid.glob('folder*.png')):
         copy(asset, icon_theme / '256x256/places' / asset.name)
+    for directory, aliases in THEME_ICONS.items():
+        for alias, asset in aliases.items():
+            path = icon_theme / '256x256' / directory / (alias + '.png')
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.symlink_to(f'../../../hicolor/256x256/apps/oneos-vivid-{asset}.png')
     paths = ['usr/share/applications', 'usr/share/wayland-sessions', 'usr/share/xsessions', 'etc/skel/Desktop']
     for directory in paths:
         for path in (root / directory).glob('*.desktop'):
@@ -115,6 +141,7 @@ def plasma(root):
     subprocess.run(['rsvg-convert', '--width', '1920', '--height', '1080',
                     '--output', str(lock), str(BRAND / 'oneos-12-wallpaper.svg')], check=True)
     copy(BRAND / 'OneSilver.colors', root / 'usr/share/color-schemes/OneSilver.colors')
+    copy(BRAND / 'OneMidnight.colors', root / 'usr/share/color-schemes/OneMidnight.colors')
     theme = root / 'usr/share/plasma/look-and-feel/org.oneos.desktop'
     put(theme / 'metadata.json', json.dumps({'KPackageStructure': 'Plasma/LookAndFeel', 'KPlugin': {
         'Id': 'org.oneos.desktop', 'Name': NAME, 'Description': 'One OS Plasma desktop',
@@ -127,6 +154,7 @@ def plasma(root):
     copy(BRAND / 'plasma-lts-layout.js', theme / 'contents/layouts/org.kde.plasma.desktop-layout.js')
     for path in ('/etc/xdg/kdeglobals', '/etc/skel/.config/kdeglobals'):
         config(root, path, 'KDE', 'LookAndFeelPackage', 'org.oneos.desktop')
+        config(root, path, 'KDE', 'AnimationDurationFactor', '.75')
         config(root, path, 'General', 'ColorScheme', 'OneSilver')
         config(root, path, 'Icons', 'Theme', 'OneVivid')
     for path in ('/etc/xdg/kscreenlockerrc', '/etc/skel/.config/kscreenlockerrc'):
@@ -169,6 +197,22 @@ def recovery(root):
         'Icon=oneos-vivid-backup\nCategories=System;Settings;\nTerminal=false\n')
 
 
+def maintenance(root):
+    library = root / 'usr/lib/oneos'
+    copy(BRAND / 'one_updates.py', library / 'one_updates.py')
+    for source, target in (('oneos-maintain.sh', 'maintain'), ('oneos-plasma-update-dialog.sh', 'updates-dialog')):
+        destination = library / target
+        copy(BRAND / source, destination)
+        destination.chmod(0o755)
+    copy(BRAND / 'org.oneos.maintain.policy', root / 'usr/share/polkit-1/actions/org.oneos.maintain.policy')
+    put(root / 'etc/oneos-plasma-release', VERSION + '\n')
+    put(root / 'usr/share/applications/oneos-updates.desktop',
+        '[Desktop Entry]\nType=Application\nName=One OS Updates\nName[es]=Actualizaciones de One OS\n'
+        'Comment=Install a signed update or repair an interrupted update\n'
+        'Comment[es]=Instala una actualización firmada o repara una actualización interrumpida\n'
+        'Exec=/usr/lib/oneos/updates-dialog\nIcon=system-software-update\nCategories=System;Settings;\nTerminal=false\n')
+
+
 def installer_and_system(root, logo):
     brand = root / 'etc/calamares/branding/kubuntu'
     descriptor = brand / 'branding.desc'
@@ -184,8 +228,15 @@ def installer_and_system(root, logo):
     welcome.write_text(re.sub(r'(?m)^showDonateUrl:[^\n]*$', 'showDonateUrl: false', welcome.read_text()))
     for name in ('logo.png', 'icon.png'):
         copy(logo, brand / name)
-    for name in ('welcome.png', 'welcome-oem.png', 'oneos-welcome.png'):
-        copy(BRAND / 'installer/oneos-welcome.png', brand / name)
+    banner = brand / 'oneos-welcome.png'
+    subprocess.run(['rsvg-convert', '--width', '960', '--height', '540',
+                    '--output', str(banner), str(BRAND / 'oneos-12-wallpaper.svg')], check=True)
+    with Image.open(logo) as mark, Image.open(banner) as background:
+        artwork = background.convert('RGBA')
+        artwork.alpha_composite(mark.convert('RGBA'), (112, 198))
+        artwork.save(banner)
+    for name in ('welcome.png', 'welcome-oem.png'):
+        copy(banner, brand / name)
     copy(BRAND / 'installer/show.qml', brand / 'show.qml')
     release = root / 'usr/lib/os-release'
     release.write_text(assign(release.read_text(), {'NAME': f'"{NAME}"', 'PRETTY_NAME': f'"{NAME} {VERSION}"',
@@ -228,6 +279,7 @@ def main():
     plasma(args.root)
     sounds(args.root)
     recovery(args.root)
+    maintenance(args.root)
     installer_and_system(args.root, args.logo)
     boot_art(args.root, args.logo)
 

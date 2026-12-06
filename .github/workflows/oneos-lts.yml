@@ -9,10 +9,13 @@ on:
       - scripts/fetch-kubuntu-base.sh
       - scripts/build-kubuntu-oneos.sh
       - scripts/build-kubuntu-live-prompt.sh
+      - scripts/package-oneos-plasma.py
       - scripts/rebrand-kubuntu.py
       - branding/**
       - tests/install-in-qemu.py
       - tests/kubuntu-vm.py
+      - tests/installed-maintenance.sh
+      - tests/installed-recovery.sh
   workflow_dispatch:
     inputs:
       base_only:
@@ -24,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: one-os-12.0-${{ github.ref }}-${{ inputs.base_only || false }}
+  group: one-os-12.0-verified-${{ github.ref }}-${{ inputs.base_only || false }}
   cancel-in-progress: false
 
 jobs:
@@ -32,6 +35,9 @@ jobs:
     if: github.ref == 'refs/heads/one-os-12.0'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
     env:
       ONEOS_ISO_RECIPIENT: age1zf08r59mgt0llh8vxx3gtdtevwh3uytqll0ted56k2avepl04qtq8lhr7n
     steps:
@@ -66,7 +72,12 @@ jobs:
             https://launchpadlibrarian.net/850570660/kclock_25.12.3-0ubuntu2_amd64.deb -o "$RUNNER_TEMP/kclock.deb"
           printf '%s  %s\n' dc28bcca3ebb8b64c26a3eecca1cb9863c491f9929960445ca903e77e975bf98 "$RUNNER_TEMP/kclock.deb" |
             sha256sum --check
-          printf 'ONEOS_BROWSER_DEB=%s\nONEOS_ICON_ART=%s\nONEOS_CLOCK_DEB=%s\n' "$RUNNER_TEMP/one-browser.deb" "$RUNNER_TEMP/vivid" "$RUNNER_TEMP/kclock.deb" >> "$GITHUB_ENV"
+          curl --fail --location --retry 4 \
+            https://launchpadlibrarian.net/848378189/cosign_2.6.2-1_amd64.deb -o "$RUNNER_TEMP/cosign.deb"
+          printf '%s  %s\n' 0fc4e13385cf7e55320a605a4b217357a538d75b70488e2180f8b90f489ff178 "$RUNNER_TEMP/cosign.deb" |
+            sha256sum --check
+          printf 'ONEOS_BROWSER_DEB=%s\nONEOS_ICON_ART=%s\nONEOS_CLOCK_DEB=%s\nONEOS_COSIGN_DEB=%s\n' \
+            "$RUNNER_TEMP/one-browser.deb" "$RUNNER_TEMP/vivid" "$RUNNER_TEMP/kclock.deb" "$RUNNER_TEMP/cosign.deb" >> "$GITHUB_ENV"
       - name: Brand the upstream live chooser
         if: ${{ !inputs.base_only }}
         run: |
@@ -85,7 +96,7 @@ jobs:
         if: ${{ !inputs.base_only }}
         env:
           ONEOS_KUBUNTU_BASE: ${{ runner.temp }}/oneos-lts/base.iso
-        run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_CLOCK_DEB,ONEOS_KUBUNTU_BASE,ONEOS_INSTALLER_PROMPT,RUNNER_TEMP bash scripts/build-kubuntu-oneos.sh
+        run: sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_CLOCK_DEB,ONEOS_COSIGN_DEB,ONEOS_KUBUNTU_BASE,ONEOS_INSTALLER_PROMPT,RUNNER_TEMP bash scripts/build-kubuntu-oneos.sh
       - name: Open the desktop and applications in the live session
         id: live
         if: ${{ !inputs.base_only }}
@@ -98,9 +109,28 @@ jobs:
           path: evidence/live/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Install One OS, boot from disk, and open the desktop apps
+      - uses: sigstore/cosign-installer@v3
         if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
-        run: /usr/bin/python3 tests/kubuntu-vm.py dist/ONE-OS-12.0-x86_64.iso --branded --evidence evidence/oneos
+        with:
+          cosign-release: 'v2.6.2'
+      - name: Sign the in-place update test package
+        id: signed
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        run: |
+          mkdir "$RUNNER_TEMP/plasma-update"
+          target="$RUNNER_TEMP/plasma-update"
+          cp dist/oneos-plasma-qa-update.deb "$target/update.deb"
+          cosign sign-blob --yes --bundle "$target/update.deb.sigstore.json" "$target/update.deb"
+          cosign verify-blob --bundle "$target/update.deb.sigstore.json" \
+            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$target/update.deb"
+          cp tests/installed-maintenance.sh tests/installed-recovery.sh "$target/"
+          xorriso -as mkisofs -r -J -V ONEOS_TEST_UPDATE -o "$RUNNER_TEMP/oneos-update-test.iso" "$target"
+      - name: Install One OS, boot from disk, and open the desktop apps
+        if: ${{ !cancelled() && steps.signed.outcome == 'success' }}
+        run: |
+          /usr/bin/python3 tests/kubuntu-vm.py dist/ONE-OS-12.0-x86_64.iso --branded \
+            --update "$RUNNER_TEMP/oneos-update-test.iso" --evidence evidence/oneos
       - name: Install the official base and boot from disk
         if: ${{ inputs.base_only }}
         run: /usr/bin/python3 tests/kubuntu-vm.py "$RUNNER_TEMP/oneos-lts/base.iso" --evidence evidence/base

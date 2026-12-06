@@ -157,7 +157,7 @@ def apps(vm, evidence, branded, mode):
     capture(vm, evidence, 'escritorio-' + mode)
 
 
-def boot_from_disk(vm, evidence, branded):
+def sign_in(vm):
     arrived = vm.wait_text([r'Password|Log In|oneosqa', r'Welcome to (?:KDE|Plasma|Kubuntu|One OS)'],
                            timeout=270, stage='arranque-sin-iso', alternate=(.23, .36, .76, .86))
     if re.search(r'Password|Log In|oneosqa', screen_text(arrived), re.I):
@@ -166,6 +166,10 @@ def boot_from_disk(vm, evidence, branded):
         vm.text(PASSWORD)
         vm.key('ret')
         time.sleep(12)
+
+
+def boot_from_disk(vm, evidence, branded):
+    sign_in(vm)
     apps(vm, evidence, branded, 'desde-disco')
     if branded:
         vm.key('meta_l', 'l')
@@ -177,11 +181,68 @@ def boot_from_disk(vm, evidence, branded):
     vm.command('quit')
 
 
+def maintenance(tools, folder, disk, firmware, update):
+    backup = folder / 'qa-backup.qcow2'
+    report = tools.EVIDENCE / 'actualizacion-recuperacion.log'
+    tools.run('qemu-img', 'create', '-f', 'qcow2', str(backup), '1G')
+    options = ('-cdrom', str(update), *tools.backup_options(backup), *tools.report_port(report))
+    with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware, *options, network=True) as vm:
+        sign_in(vm)
+        run_command(vm, 'konsole')
+        vm.wait_text([r'oneosqa.*Konsole|\bKonsole\b'], timeout=45, stage='terminal-actualizacion')
+        vm.text('sudo -p ENTER-PASSWORD-NOW -v')
+        vm.key('ret')
+        vm.wait_text([r'enter.password.now'], timeout=30, stage='autenticacion-actualizacion')
+        vm.text(PASSWORD)
+        vm.key('ret')
+        time.sleep(1)
+        tools.run_guest_fixture(vm, 'installed-maintenance.sh')
+        vm.wait_report(report, 'one os update verified', timeout=490, stage='actualizacion-firmada')
+        vm.text('sudo reboot')
+        vm.key('ret')
+        vm.process.wait(timeout=110)
+    persisted = tools.EVIDENCE / 'datos-despues-de-reiniciar.log'
+    with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware, *tools.report_port(persisted)) as vm:
+        sign_in(vm)
+        run_command(vm, 'konsole')
+        vm.wait_text([r'oneosqa.*Konsole|\bKonsole\b'], timeout=45, stage='terminal-despues-de-actualizar')
+        vm.text(f'cat Documents/keep-me.txt | sudo tee /dev/virtio-ports/{tools.MAINTENANCE_PORT}')
+        vm.key('ret')
+        vm.wait_text([r'password for oneosqa'], timeout=30, stage='autenticacion-despues-de-actualizar')
+        vm.text(PASSWORD)
+        vm.key('ret')
+        vm.wait_report(persisted, 'One OS personal file fixture', stage='datos-personales-conservados')
+        vm.command('quit')
+    return backup
+
+
+def reinstall(tools, folder, disk, iso, firmware, backup, update):
+    report = tools.EVIDENCE / 'restauracion-tras-reinstalar.log'
+    with tools.Qemu(folder, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware, network=True) as vm:
+        reach_installer(vm)
+        install(vm)
+    options = ('-cdrom', str(update), *tools.backup_options(backup, read_only=True), *tools.report_port(report))
+    with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware, *options) as vm:
+        sign_in(vm)
+        run_command(vm, 'konsole')
+        vm.wait_text([r'oneosqa.*Konsole|\bKonsole\b'], timeout=45, stage='terminal-para-restaurar')
+        vm.text('sudo -p ENTER-PASSWORD-NOW -v')
+        vm.key('ret')
+        vm.wait_text([r'enter.password.now'], timeout=30, stage='autenticacion-para-restaurar')
+        vm.text(PASSWORD)
+        vm.key('ret')
+        time.sleep(1)
+        tools.run_guest_fixture(vm, 'installed-recovery.sh')
+        vm.wait_report(report, 'one os recovery after reinstall verified', timeout=120, stage='restauracion-tras-reinstalar')
+        vm.command('quit')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('iso', type=Path)
     parser.add_argument('--branded', action='store_true')
     parser.add_argument('--live-only', action='store_true')
+    parser.add_argument('--update', type=Path)
     parser.add_argument('--evidence', type=Path, default=Path('evidence'))
     args = parser.parse_args()
     args.evidence.mkdir(parents=True, exist_ok=True)
@@ -206,6 +267,11 @@ def main():
             install(vm)
         with tools.Qemu(folder, disk, '-boot', 'order=c', *firmware) as vm:
             boot_from_disk(vm, tools.EVIDENCE, args.branded)
+        if args.update:
+            update = args.update.resolve(strict=True)
+            backup = maintenance(tools, folder, disk, firmware, update)
+            fresh_firmware = tools.uefi_options(folder, 'OVMF_VARS-reinstallation.fd')
+            reinstall(tools, folder, disk, args.iso.resolve(strict=True), fresh_firmware, backup, update)
     print('PASS: The installer finished, UEFI started from the installed disk alone, and applications opened.', flush=True)
 
 
