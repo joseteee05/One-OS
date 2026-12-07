@@ -303,7 +303,7 @@ def main():
     parser.add_argument('--live-only', action='store_true', help='verify the desktop and networking in the Live session')
     parser.add_argument('--complete-setup', action='store_true', help='create a disposable local account and verify the installed session')
     parser.add_argument('--update', type=Path, help='verify the signed update and personal-data restoration with this test medium')
-    parser.add_argument('--firmware', choices=('bios', 'secureboot'), help='verify an additional Live firmware path')
+    parser.add_argument('--firmware', choices=('uefi', 'bios', 'secureboot'), help='verify a Live firmware path')
     parser.add_argument('--evidence', type=Path, default=Path('evidence'))
     args = parser.parse_args()
     iso = args.iso.resolve(strict=True)
@@ -317,7 +317,7 @@ def main():
         disk = directory / 'blank.qcow2'
         tools.run('qemu-img', 'create', '-f', 'qcow2', str(disk), '40G')
         if args.firmware:
-            firmware = ()
+            firmware = tools.uefi_options(directory) if args.firmware == 'uefi' else ()
             if args.firmware == 'secureboot':
                 ovmf = Path('/usr/share/OVMF')
                 variables = directory / 'OVMF_VARS-secure.fd'

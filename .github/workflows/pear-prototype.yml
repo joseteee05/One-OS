@@ -17,12 +17,18 @@ on:
       - tests/installed-wireless.sh
       - branding/**
   workflow_dispatch:
+    inputs:
+      preview:
+        description: Stage a private test ISO after verifying UEFI Live boot
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: oneos-pear-prototype-${{ github.ref }}
+  group: oneos-pear-prototype-${{ github.ref }}${{ inputs.preview && '-preview' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -99,7 +105,12 @@ jobs:
 
       - name: Verify the native desktop, Settings and NetworkManager in Live
         id: live
+        if: ${{ !inputs.preview }}
         run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso --live-only --evidence evidence/live
+
+      - name: Verify that the private preview boots to its Live desktop
+        if: ${{ inputs.preview }}
+        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso --firmware uefi --evidence evidence/live
 
       - name: Retain Live screenshots before installation testing
         if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
@@ -112,7 +123,7 @@ jobs:
 
       - name: Verify the signature of the in-place update test package
         id: signed
-        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        if: ${{ !inputs.preview && !cancelled() && steps.assemble.outcome == 'success' }}
         run: |
           fixture="$RUNNER_TEMP/oneos-update"
           mkdir "$fixture"
@@ -140,12 +151,12 @@ jobs:
           retention-days: 7
 
       - name: Verify the legacy BIOS Live path
-        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        if: ${{ !inputs.preview && !cancelled() && steps.assemble.outcome == 'success' }}
         run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso --firmware bios --evidence evidence/bios
 
       - name: Check Secure Boot independently
         id: secureboot
-        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        if: ${{ !inputs.preview && !cancelled() && steps.assemble.outcome == 'success' }}
         continue-on-error: true
         run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso --firmware secureboot --evidence evidence/secureboot
 
@@ -165,6 +176,9 @@ jobs:
       - name: Stage the single ISO for private delivery
         if: ${{ success() && steps.assemble.outcome == 'success' }}
         id: transfer
+        env:
+          ONEOS_PREVIEW: ${{ inputs.preview && 'yes' || 'no' }}
+          ONEOS_SECURE_BOOT_RESULT: ${{ steps.secureboot.outcome }}
         run: |
           set -o pipefail
           ( cd dist; sha256sum --check SHA256SUMS.txt )
@@ -174,8 +188,11 @@ jobs:
           parts=$(find relay -maxdepth 1 -name 'part-[0-9][0-9]' | wc -l)
           (( parts >= 1 && parts <= 16 ))
           read -r sha _ < dist/SHA256SUMS.txt
-          printf 'Live desktop, local setup, UEFI disk boot, in-place update and recovery, and BIOS verified in QEMU.\nSecure Boot test: %s\n' '${{ steps.secureboot.outcome }}' |
-            sudo tee -a dist/BUILD-REPORT.txt >/dev/null
+          if [[ "$ONEOS_PREVIEW" == yes ]]; then
+            printf 'Owner preview. SHA-256 and UEFI Live desktop verified. Installed-system and Wi-Fi validation pending.\n'
+          else
+            printf 'Live desktop, local setup, UEFI disk boot, in-place update and recovery, and BIOS verified in QEMU.\nSecure Boot test: %s\n' "$ONEOS_SECURE_BOOT_RESULT"
+          fi | sudo tee -a dist/BUILD-REPORT.txt >/dev/null
           printf 'sha256=%s\nparts=%s\n' "$sha" "$parts" | tee relay/transfer.txt
           printf 'parts=%s\n' "$parts" >> "$GITHUB_OUTPUT"
       - name: Retain the verified transfer manifest
