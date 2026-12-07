@@ -125,7 +125,6 @@ jobs:
           xorriso -as mkisofs -r -J -V ONEOS_TEST_UPDATE -o "$RUNNER_TEMP/oneos-update.iso" "$fixture"
 
       - name: Install, boot from disk, and verify updates and recovery
-        id: installed
         if: ${{ !cancelled() && steps.signed.outcome == 'success' }}
         run: |
           /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso \

@@ -66,8 +66,11 @@ def open_installer(vm, shortcut, stock):
         vm.wait_text(installer, timeout=100, stage='stock-calamares-open')
         return
 
-    for _ in range(2):
-        vm.click((left + right) / 2, top - 26)
+    # The label may be split by OCR, but this branded shortcut occupies the
+    # top-right desktop corner. Enter also works when the desktop uses double-click.
+    width, height = vm.size
+    vm.click(width * .955, height * .089)
+    vm.key('ret')
     try:
         vm.wait_text(installer, timeout=55, stage='calamares-open')
     except RuntimeError:
@@ -112,7 +115,8 @@ def verify_first_disk_boot(vm, evidence, complete_setup=False):
 
 def finish_first_setup(vm, account, password):
     registered = False
-    buttons = [r'^(?:Not Now|Set Up Later|Skip)$', r'^Agree$', r'^(?:Continue|Get Started|Use Defaults)$']
+    buttons = [r'^(?:Not Now|Set Up Later(?: in Settings)?|Skip)$', r'^Agree$',
+               r'^(?:Continue|Get Started|Use Defaults)$']
     for step in range(28):
         if vm.process.poll() is not None:
             if registered and vm.process.returncode == 0:
@@ -133,8 +137,15 @@ def finish_first_setup(vm, account, password):
             vm.text(password)
             registered = True
         finished = registered and re.search(r'Welcome to (?:One\s*OS|pear\s*OS)', current, re.I)
-        choice = vm.wait_text(buttons, timeout=70, stage=f'setup-{step + 1:02d}',
-                              region=(.22, .42, .98, .994), alternate=(.0, .35, .998, .997))
+        vm.move(15, 35)
+        try:
+            choice = vm.wait_text(buttons, timeout=70, stage=f'setup-{step + 1:02d}',
+                                  region=(.64, .72, .90, .96), alternate=(.18, .46, .84, .99))
+        except (OSError, RuntimeError):
+            if registered and vm.process.poll() == 0:
+                # The subsequent disk login still has to verify the new account.
+                return
+            raise
         center_x = (min(int(word['left']) for word in choice) +
                     max(int(word['left']) + int(word['width']) for word in choice)) / 4
         center_y = (min(int(word['top']) for word in choice) +

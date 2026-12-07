@@ -95,14 +95,17 @@ class Qemu:
             if interval:
                 time.sleep(interval)
 
-    def click(self, x, y):
+    def move(self, x, y):
         width, height = self.size
         move = [{'type': 'abs', 'data': {'axis': axis, 'value': int(position * 32767 / dimension)}}
                 for axis, position, dimension in (('x', x, width), ('y', y, height))]
-        press = {'type': 'btn', 'data': {'down': True, 'button': 'left'}}
-        release = {'type': 'btn', 'data': {'down': False, 'button': 'left'}}
         self.command('input-send-event', events=move)
         time.sleep(0.15)
+
+    def click(self, x, y):
+        press = {'type': 'btn', 'data': {'down': True, 'button': 'left'}}
+        release = {'type': 'btn', 'data': {'down': False, 'button': 'left'}}
+        self.move(x, y)
         self.command('input-send-event', events=[press])
         time.sleep(0.1)
         self.command('input-send-event', events=[release])
