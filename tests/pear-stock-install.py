@@ -168,7 +168,7 @@ def verify_apps(vm, mode, switch_theme=False):
         time.sleep(4)
     open_from_launcher(vm, 'oneos-settings')
     vm.wait_text(settings, timeout=100, stage='ajustes-' + mode)
-    vm.click_text(r'^Wi\W*Fi$', f'abrir-ajustes-wifi-{mode}', timeout=30)
+    vm.click_text(r'Wi\W*Fi (?:and Networks|y redes)', f'abrir-ajustes-wifi-{mode}', timeout=30)
     vm.wait_text([r'No Wi.Fi adapter detected|Other Networks|Available Networks'], timeout=30,
                  stage=f'ajustes-wifi-{mode}')
     vm.key('alt', 'f4')
