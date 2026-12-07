@@ -200,29 +200,31 @@ def verify_apps(vm, mode, switch_theme=False):
         vm.key('alt', 'f4')
     open_from_launcher(vm, 'konsole')
     vm.wait_text([r'Konsole'], timeout=60, stage='terminal-red-' + mode)
-    vm.text('nmcli -t -f RUNNING general status | grep -Fxq running && echo SKROWTEN SO ENO | rev')
+    vm.text('nmcli -t -f RUNNING general status | grep -Fxq running && echo -n ONE-OS- && echo NETWORKS')
     vm.key('ret')
-    vm.wait_text([r'ONE OS NETWORKS'], timeout=35, stage='networkmanager-' + mode)
+    vm.wait_text([r'ONE\W+OS\W+NETWORKS'], timeout=35, stage='networkmanager-' + mode)
     if mode == 'instalado':
-        vm.text('lpstat -r >/dev/null && systemctl is-active --quiet cups && echo YDAER GNITNIRP SO ENO | rev')
+        vm.text('lpstat -r >/dev/null && systemctl is-active --quiet cups && echo -n ONE-OS- && echo PRINTING-READY')
         vm.key('ret')
-        vm.wait_text([r'ONE OS PRINTING READY'], timeout=35, stage='impresion-instalado')
+        vm.wait_text([r'ONE\W+OS\W+PRINTING\W+READY'], timeout=35, stage='impresion-instalado')
     associations = ' && '.join(
         f'xdg-mime query default {kind} | grep -Fxq com.ione.onebrowser.desktop'
         for kind in ('x-scheme-handler/http', 'x-scheme-handler/https', 'text/html')
     )
-    vm.text(associations + ' && echo YDAER RESWORB TLUAFED | rev')
+    vm.text(associations + ' && echo -n DEFAULT-BROWSER- && echo READY')
     vm.key('ret')
-    vm.wait_text([r'DEFAULT BROWSER READY'], timeout=30, stage='navegador-predeterminado-' + mode)
-    vm.text('mkdir -p /tmp/oneos-browser-qa && echo egap noitacifirev resworB enO | rev > /tmp/oneos-browser-qa/index.html '
+    vm.wait_text([r'DEFAULT\W+BROWSER\W+READY'], timeout=30, stage='navegador-predeterminado-' + mode)
+    vm.text('mkdir -p /tmp/oneos-browser-qa && echo -n ONE-OS- > /tmp/oneos-browser-qa/index.html '
+            '&& echo Browser-Verified >> /tmp/oneos-browser-qa/index.html '
             '&& python3 -m http.server 18743 --bind 127.0.0.1 --directory /tmp/oneos-browser-qa '
             '& sleep 1 && xdg-open http://127.0.0.1:18743')
     vm.key('ret')
-    ready = vm.wait_text([r'One Browser verification page', r'GET\s+/\s+HTTP\S+\s+200'],
+    page = r'ONE\W+OS\W+Browser\W+Verified'
+    ready = vm.wait_text([page, r'GET\s+/\s+HTTP\S+\s+200'],
                          timeout=90, stage='navegador-respuesta-' + mode)
-    if not re.search(r'One Browser verification page', ' '.join(word['text'] for word in ready), re.I):
+    if not re.search(page, ' '.join(word['text'] for word in ready), re.I):
         vm.key('alt', 'tab')
-    vm.wait_text([r'One Browser verification page'], timeout=65, stage='navegador-' + mode)
+    vm.wait_text([page], timeout=65, stage='navegador-' + mode)
     vm.key('alt', 'f4')
     vm.key('alt', 'f4')
     if mode == 'instalado':
