@@ -19,19 +19,28 @@ SETUP_BUTTON = (.40, .86, .61, .97)
 INSTALL_SHORTCUT_AREA = (.88, .105, 1, .205)
 
 
-def boot_to_desktop(vm, *, stock=False):
+def boot_to_desktop(vm, *, stock=False, firmware=None):
     # Full-screen OCR splits the installer's label where the wallpaper turns
     # bright. The install shortcut is the only control in this desktop area.
     desktop_labels = [DESKTOP_SHORTCUT] if stock else [DESKTOP_SHORTCUT, r'^(?:Install|Instalar)\b']
     shortcut_area = None if stock else INSTALL_SHORTCUT_AREA
-    first = vm.wait_text([LIVE_ENTRY + r' \((?:RAM|Normal)\)', *desktop_labels],
+    boot_labels = [LIVE_ENTRY + r' \((?:RAM|Normal)\)']
+    bios_menu = LIVE_ENTRY + r' \(No Plymouth'
+    rejected = r'Access Denied|Security Violation'
+    if firmware == 'bios':
+        boot_labels.append(bios_menu)
+    if firmware == 'secureboot':
+        boot_labels.insert(0, rejected)
+    first = vm.wait_text([*boot_labels, *desktop_labels],
                          timeout=210, stage='boot-menu-or-desktop', raw=True, alternate=shortcut_area, psm=11)
     title = ' '.join(word['text'] for word in first)
+    if firmware == 'secureboot' and re.search(rejected, title, re.I):
+        raise RuntimeError('UEFI Secure Boot rejected the upstream loader')
     if re.search(LIVE_ENTRY + r' \(RAM\)', title, re.I):
         vm.key('right')
         vm.wait_text([LIVE_ENTRY + r' \(Normal\)'], timeout=20, stage='boot-normal', raw=True)
         vm.key('ret')
-    elif re.search(LIVE_ENTRY + r' \(Normal\)', title, re.I):
+    elif re.search(LIVE_ENTRY + r' \(Normal\)', title, re.I) or (firmware == 'bios' and re.search(bios_menu, title, re.I)):
         vm.key('ret')
     return vm.wait_text(desktop_labels, timeout=270, stage='escritorio-live', raw=True,
                         region=shortcut_area, alternate=None if stock else (0, 0, 1, 1), psm=11)
@@ -306,7 +315,7 @@ def main():
                     '-drive', f'if=pflash,format=raw,readonly=on,file={ovmf / "OVMF_CODE_4M.secboot.fd"}',
                     '-drive', f'if=pflash,format=raw,file={variables}')
             with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware) as vm:
-                boot_to_desktop(vm)
+                boot_to_desktop(vm, firmware=args.firmware)
                 if args.firmware == 'secureboot':
                     open_from_launcher(vm, 'konsole')
                     vm.wait_text([r'Konsole'], timeout=50, stage='secure-boot-terminal')

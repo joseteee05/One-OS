@@ -125,10 +125,20 @@ jobs:
           xorriso -as mkisofs -r -J -V ONEOS_TEST_UPDATE -o "$RUNNER_TEMP/oneos-update.iso" "$fixture"
 
       - name: Install, boot from disk, and verify updates and recovery
+        id: installed
         if: ${{ !cancelled() && steps.signed.outcome == 'success' }}
         run: |
           /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso \
             --complete-setup --update "$RUNNER_TEMP/oneos-update.iso" --evidence evidence/installed
+
+      - name: Retain installed-system screenshots and verification logs
+        if: ${{ !cancelled() && steps.signed.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-instalacion-pruebas
+          path: evidence/installed/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Verify the legacy BIOS Live path
         if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
