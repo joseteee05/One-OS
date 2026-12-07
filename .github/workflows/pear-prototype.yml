@@ -101,6 +101,15 @@ jobs:
         id: live
         run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso --live-only --evidence evidence/live
 
+      - name: Retain Live screenshots before installation testing
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0-Live-capturas
+          path: evidence/live/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Verify the signature of the in-place update test package
         id: signed
         if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}

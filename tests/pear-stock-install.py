@@ -16,11 +16,16 @@ DESKTOP_SHORTCUT = r'(?:Install|Instalar)\W+(?:One\W+OS|pear\W*OS)'
 LIVE_ENTRY = r'(?:One OS|pear\s*OS) Live'
 FIRST_SETUP = r'(?:Select|Choose) Your (?:Country|Language)|Written and Spoken|Choose a language'
 SETUP_BUTTON = (.40, .86, .61, .97)
+INSTALL_SHORTCUT_AREA = (.88, .105, 1, .205)
 
 
-def boot_to_desktop(vm):
-    first = vm.wait_text([DESKTOP_SHORTCUT, LIVE_ENTRY + r' \((?:RAM|Normal)\)'],
-                         timeout=210, stage='boot-menu-or-desktop', raw=True)
+def boot_to_desktop(vm, *, stock=False):
+    # Full-screen OCR splits the installer's label where the wallpaper turns
+    # bright. The install shortcut is the only control in this desktop area.
+    desktop_labels = [DESKTOP_SHORTCUT] if stock else [DESKTOP_SHORTCUT, r'^(?:Install|Instalar)\b']
+    shortcut_area = None if stock else INSTALL_SHORTCUT_AREA
+    first = vm.wait_text([LIVE_ENTRY + r' \((?:RAM|Normal)\)', *desktop_labels],
+                         timeout=210, stage='boot-menu-or-desktop', raw=True, alternate=shortcut_area, psm=11)
     title = ' '.join(word['text'] for word in first)
     if re.search(LIVE_ENTRY + r' \(RAM\)', title, re.I):
         vm.key('right')
@@ -28,7 +33,8 @@ def boot_to_desktop(vm):
         vm.key('ret')
     elif re.search(LIVE_ENTRY + r' \(Normal\)', title, re.I):
         vm.key('ret')
-    return vm.wait_text([DESKTOP_SHORTCUT], timeout=270, stage='escritorio-live', raw=True)
+    return vm.wait_text(desktop_labels, timeout=270, stage='escritorio-live', raw=True,
+                        region=shortcut_area, alternate=None if stock else (0, 0, 1, 1), psm=11)
 
 
 def open_installer(vm, shortcut, stock):
@@ -157,8 +163,14 @@ def open_from_launcher(vm, executable):
 
 def verify_apps(vm, mode, switch_theme=False):
     settings = [r'System storage|System information|Almacenamiento del sistema']
+    if switch_theme:
+        open_from_launcher(vm, 'plasma-apply-colorscheme OneSilver')
+        time.sleep(4)
     open_from_launcher(vm, 'oneos-settings')
     vm.wait_text(settings, timeout=100, stage='ajustes-' + mode)
+    vm.click_text(r'^Wi\W*Fi$', f'abrir-ajustes-wifi-{mode}', timeout=30)
+    vm.wait_text([r'No Wi.Fi adapter detected|Other Networks|Available Networks'], timeout=30,
+                 stage=f'ajustes-wifi-{mode}')
     vm.key('alt', 'f4')
     if switch_theme:
         open_from_launcher(vm, 'plasma-apply-colorscheme OneMidnight')
@@ -189,6 +201,16 @@ def verify_apps(vm, mode, switch_theme=False):
     vm.wait_text([r'One Browser verification page'], timeout=65, stage='navegador-' + mode)
     vm.key('alt', 'f4')
     vm.key('alt', 'f4')
+    if mode == 'instalado':
+        open_from_launcher(vm, 'nautilus')
+        vm.wait_text([r'\bDocuments\b|\bDownloads\b'], timeout=70, stage='archivos-instalado')
+        vm.key('alt', 'f4')
+        open_from_launcher(vm, 'plasma-discover')
+        vm.wait_text([r'\bDiscover\b|\bFeatured\b|Search for apps'], timeout=90, stage='tienda-instalado')
+        vm.key('alt', 'f4')
+        open_from_launcher(vm, 'kclock')
+        vm.wait_text([r'\bAlarms\b|\bTimers\b'], timeout=60, stage='reloj-instalado')
+        vm.key('alt', 'f4')
 
 
 def authenticate_in_terminal(vm, password, stage):
@@ -204,7 +226,7 @@ def authenticate_in_terminal(vm, password, stage):
 
 def install_and_start_setup(tools, directory, disk, iso, firmware, *, stock=False, complete_setup=False):
     with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware, network=True) as vm:
-        open_installer(vm, boot_to_desktop(vm), stock)
+        open_installer(vm, boot_to_desktop(vm, stock=stock), stock)
         install(vm)
     with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:
         verify_first_disk_boot(vm, tools.EVIDENCE, complete_setup)
@@ -298,7 +320,10 @@ def main():
             return
         install_and_start_setup(tools, directory, disk, iso, firmware, stock=args.stock, complete_setup=args.complete_setup)
         if args.complete_setup:
-            with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware, network=True) as vm:
+            # The first disk boot used the firmware that ran Calamares. Fresh
+            # variables also exercise the fallback for firmware that loses boot entries.
+            fallback_firmware = tools.uefi_options(directory, 'OVMF_VARS-fallback.fd')
+            with tools.Qemu(directory, disk, '-boot', 'order=c', *fallback_firmware, network=True) as vm:
                 sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
                 verify_apps(vm, 'instalado')
                 vm.key('meta_l', 'l')
