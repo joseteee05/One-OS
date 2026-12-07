@@ -54,7 +54,8 @@ EOF
     -o Dir::State::lists=/tmp/oneos-apt/lists -o Acquire::Languages=none -o Acquire::Retries=3)
   "${apt[@]}" update
   "${apt[@]}" install --yes --no-install-recommends --no-upgrade --no-remove \
-    wpasupplicant wireless-regdb iw libkf6kcmutils-bin systemsettings cups avahi-daemon kclock plasma-discover
+    wpasupplicant wireless-regdb iw cups avahi-daemon kclock plasma-discover \
+    libkf6kcmutils-bin systemsettings kinfocenter kde-config-screenlocker plasma-firewall ufw
   "${apt[@]}" clean
 )
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' | sort > "$work/packages-with-services.txt"
@@ -67,6 +68,20 @@ comm -13 "$work/packages-before.txt" "$work/packages-with-services.txt" > "$out/
 for executable in /usr/sbin/wpa_supplicant /usr/sbin/cupsd /usr/bin/kclock /usr/bin/plasma-discover; do
   chroot "$root" test -x "$executable"
 done
+python3 - "$root" "$repo/branding/settings/sections.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+root, sections = map(Path, sys.argv[1:])
+required = {section[-1] for section in json.loads(sections.read_text())}
+required.update(('kcm_wallpaper', 'kcm_soundtheme', 'kcm_screenlocker', 'kcm_firewall'))
+plugins = root / 'usr/lib/x86_64-linux-gnu/qt6/plugins/plasma/kcms'
+missing = required - {plugin.stem for plugin in plugins.rglob('*.so')}
+if missing:
+    raise SystemExit('Missing native Settings modules: ' + ', '.join(sorted(missing)))
+print(f'Verified {len(required)} native Settings modules in the image.')
+PY
 
 install -Dm644 "$browser" "$root/tmp/one-browser.deb"
 chroot "$root" dpkg --install /tmp/one-browser.deb

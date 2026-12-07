@@ -124,6 +124,18 @@ def desktop_identity(root, art, logo):
                  '"file:///usr/share/icons/hicolor/256x256/apps/oneos-vivid-launcher.png"'))
     replace_text(dock / 'PearTrash.qml', lambda text: text.replace('hasContents ? "user-trash-full" : "user-trash"',
                  'hasContents ? "user-trash-full" : "oneos-vivid-trash"'))
+    plasmoids = root / 'usr/share/plasma/plasmoids'
+    replace_text(plasmoids / 'PearAppTitle/contents/config/main.xml',
+                 lambda text: text.replace('<default>Pinder</default>', '<default>ONE OS</default>'))
+    menu = plasmoids / 'xyz.pearos.pearmenu/contents'
+    replace_text(menu / 'config/main.xml', lambda text: text
+                 .replace('<default>system-overview</default>', '<default>/usr/bin/oneos-settings</default>')
+                 .replace('<default>systemsettings1</default>', '<default>/usr/bin/oneos-settings</default>')
+                 .replace('<default>pamac-manager</default>', '<default>/usr/bin/plasma-discover</default>'))
+    replace_text(menu / 'ui/MainMenuButton.qml', lambda text: text.replace('i18n("About This Pear")',
+                 'Qt.locale().name.startsWith("es") ? "Acerca de ONE OS" : i18n("About ONE OS")')
+                 .replace('KCMLauncher.openInfoCenter("")', 'executable.exec("/usr/bin/oneos-settings")')
+                 .replace('KCMLauncher.openSystemSettings("")', 'executable.exec("/usr/bin/oneos-settings")'))
     for metadata in ('usr/share/plasma/plasmoids', 'usr/share/kwin/effects', 'usr/share/plasma/look-and-feel'):
         for path in (root / metadata).glob('*/metadata.json'):
             if path.is_symlink():

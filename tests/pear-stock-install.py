@@ -183,6 +183,10 @@ def verify_apps(vm, mode, switch_theme=False):
     vm.text('nmcli -t -f RUNNING general status | grep -Fxq running && echo SKROWTEN SO ENO | rev')
     vm.key('ret')
     vm.wait_text([r'ONE OS NETWORKS'], timeout=35, stage='networkmanager-' + mode)
+    if mode == 'instalado':
+        vm.text('lpstat -r >/dev/null && systemctl is-active --quiet cups && echo YDAER GNITNIRP SO ENO | rev')
+        vm.key('ret')
+        vm.wait_text([r'ONE OS PRINTING READY'], timeout=35, stage='impresion-instalado')
     associations = ' && '.join(
         f'xdg-mime query default {kind} | grep -Fxq com.ione.onebrowser.desktop'
         for kind in ('x-scheme-handler/http', 'x-scheme-handler/https', 'text/html')
