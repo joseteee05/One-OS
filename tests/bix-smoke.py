@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 from app import Bix, Gtk4LayerShell, normalize
-from gi.repository import GLib
+from gi.repository import Gdk, GLib
 
 
 class Smoke(Bix):
@@ -22,6 +22,7 @@ class Smoke(Bix):
 
     def verify_window(self):
         assert Gtk4LayerShell.is_layer_window(self.window), 'BIX did not use layer-shell'
+        assert isinstance(self.mic_image.get_paintable(), Gdk.Texture), 'Missing BIX microphone icon'
         assert self.worker is None, 'The microphone started without a click'
         subprocess.run(['grim', str(self.output / 'BIX-Wayland.png')], check=True)
 

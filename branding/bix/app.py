@@ -21,7 +21,7 @@ except (OSError, ImportError, ValueError):
 
 from gi.repository import Gdk, Gio, GLib, Gtk
 
-from speech import Model, listen
+from speech import ASSETS, Model, listen
 
 
 STYLE = b"""
@@ -147,10 +147,11 @@ class Bix(Gtk.Application):
         self.entry.connect('activate', lambda entry: self.submit(entry.get_text()))
         bar.append(self.entry)
 
-        self.mic = Gtk.Button(icon_name='microphone-sensitivity-high-symbolic')
+        self.mic = Gtk.Button()
         self.mic.set_size_request(40, 40)
-        self.mic.set_tooltip_text('Hablar con BIX')
-        self.mic.update_property([Gtk.AccessibleProperty.LABEL], ['Hablar con BIX'])
+        self.mic_image = Gtk.Image()
+        self.mic.set_child(self.mic_image)
+        self.update_mic(recording=False)
         self.mic.connect('clicked', self.toggle_mic)
         bar.append(self.mic)
         root.append(bar)
@@ -213,16 +214,23 @@ class Bix(Gtk.Application):
             self.speaker.terminate()
         self.speaker = None
 
+    def update_mic(self, *, recording):
+        icon, label = ('stop.png', 'Detener la escucha') if recording else ('microphone.png', 'Hablar con BIX')
+        self.mic_image.set_from_file(str(ASSETS / icon))
+        self.mic.set_tooltip_text(label)
+        self.mic.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        if recording:
+            self.mic.add_css_class('recording')
+        else:
+            self.mic.remove_css_class('recording')
+
     def toggle_mic(self, _button):
         if self.worker:
             self.stopped.set()
             return
         self.stop_speaking()
         self.stopped.clear()
-        self.mic.set_icon_name('media-playback-stop-symbolic')
-        self.mic.set_tooltip_text('Detener la escucha')
-        self.mic.update_property([Gtk.AccessibleProperty.LABEL], ['Detener la escucha'])
-        self.mic.add_css_class('recording')
+        self.update_mic(recording=True)
         self.entry.set_sensitive(False)
         self.set_answer('Preparando el micrófono…')
         self.worker = threading.Thread(target=self.transcribe)
@@ -245,10 +253,7 @@ class Bix(Gtk.Application):
         self.worker = None
         if not self.window:
             return
-        self.mic.set_icon_name('microphone-sensitivity-high-symbolic')
-        self.mic.set_tooltip_text('Hablar con BIX')
-        self.mic.update_property([Gtk.AccessibleProperty.LABEL], ['Hablar con BIX'])
-        self.mic.remove_css_class('recording')
+        self.update_mic(recording=False)
         self.entry.set_sensitive(True)
         self.entry.grab_focus()
         if text and '[unk]' not in text.split():

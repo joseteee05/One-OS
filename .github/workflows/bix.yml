@@ -22,16 +22,16 @@ jobs:
       - name: Build the optional BIX package
         run: |
           mkdir -p "$RUNNER_TEMP/bix/package" "$RUNNER_TEMP/bix/evidence" "$RUNNER_TEMP/bix/relay"
-          bash scripts/build-bix.sh "$RUNNER_TEMP/bix/package/oneos-bix_1.0.0_amd64.deb"
+          bash scripts/build-bix.sh "$RUNNER_TEMP/bix/package/oneos-bix_1.0.1_amd64.deb"
 
       - name: Test installation and speech dependencies in Debian
         run: |
           docker build --tag oneos-bix-qa --build-arg QA_UID="$(id -u)" --file - "$RUNNER_TEMP/bix/package" <<'EOF'
           FROM debian:trixie
           ARG QA_UID
-          COPY oneos-bix_1.0.0_amd64.deb /tmp/
+          COPY oneos-bix_1.0.1_amd64.deb /tmp/
           RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-              /tmp/oneos-bix_1.0.0_amd64.deb sway swaybg grim dbus-user-session wireplumber pipewire-pulse \
+              /tmp/oneos-bix_1.0.1_amd64.deb sway swaybg grim dbus-user-session wireplumber pipewire-pulse \
               pulseaudio-utils desktop-file-utils \
               && useradd --create-home --uid "$QA_UID" bixqa
           USER bixqa
@@ -58,9 +58,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends age
           cd "$RUNNER_TEMP/bix"
-          sha256sum package/oneos-bix_1.0.0_amd64.deb > relay/SHA256SUMS.txt
+          sha256sum package/oneos-bix_1.0.1_amd64.deb > relay/SHA256SUMS.txt
           age --encrypt --recipient age1zf08r59mgt0llh8vxx3gtdtevwh3uytqll0ted56k2avepl04qtq8lhr7n \
-            --output relay/oneos-bix_1.0.0_amd64.deb.age package/oneos-bix_1.0.0_amd64.deb
+            --output relay/oneos-bix_1.0.1_amd64.deb.age package/oneos-bix_1.0.1_amd64.deb
 
       - name: Retain the encrypted package
         uses: actions/upload-artifact@v4

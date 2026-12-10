@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source_files="$repo/branding/bix"
-out=$(realpath -m -- "${1:-oneos-bix_1.0.0_amd64.deb}")
+out=$(realpath -m -- "${1:-oneos-bix_1.0.1_amd64.deb}")
 mkdir -p "$(dirname -- "$out")"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -29,13 +29,13 @@ unzip -p "$work/vosk.whl" vosk/libvosk.so > "$assets/libvosk.so"
 unzip -q "$work/es.zip" -d "$work"
 mv -- "$work/vosk-model-small-es-0.42" "$assets/es"
 chmod -R u+rwX,go+rX,go-w "$assets"
-install -m 0644 "$source_files"/{app,speech}.py "$assets/"
+install -m 0644 "$source_files"/{app,speech}.py "$source_files"/{microphone,stop}.png "$assets/"
 install -Dm755 "$source_files/oneos-bix" "$root/usr/bin/oneos-bix"
 install -Dm644 "$source_files/oneos-bix.desktop" "$root/usr/share/applications/oneos-bix.desktop"
 install -m 0644 "$source_files/copyright" "$work/Apache-2.0" "$doc/"
 cat > "$root/DEBIAN/control" <<'EOF'
 Package: oneos-bix
-Version: 1.0.0
+Version: 1.0.1
 Section: utils
 Priority: optional
 Architecture: amd64
