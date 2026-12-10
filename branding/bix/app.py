@@ -36,10 +36,11 @@ window.bix { background: transparent; }
 .bix-bar:focus-within { border-color: #9c8ce1; }
 .bix-bar entry {
     background: transparent; color: #faf8ff;
-    border: 0; box-shadow: none; padding: 0 8px;
+    border: 0; outline: none; box-shadow: none; padding: 0 8px;
     font-size: 15px;
 }
-.bix-bar entry placeholder { color: #c9c3d4; }
+.bix-bar entry:focus, .bix-bar entry text:focus { outline: none; box-shadow: none; }
+.bix-bar entry placeholder { color: #d7d0df; opacity: 1; }
 .bix-bar button {
     background: #373241; border: 1px solid transparent;
     border-radius: 22px; color: #f0ebff;
@@ -146,7 +147,7 @@ class Bix(Gtk.Application):
         self.entry.connect('activate', lambda entry: self.submit(entry.get_text()))
         bar.append(self.entry)
 
-        self.mic = Gtk.Button(icon_name='audio-input-microphone-symbolic')
+        self.mic = Gtk.Button(icon_name='microphone-sensitivity-high-symbolic')
         self.mic.set_size_request(40, 40)
         self.mic.set_tooltip_text('Hablar con BIX')
         self.mic.update_property([Gtk.AccessibleProperty.LABEL], ['Hablar con BIX'])
@@ -244,7 +245,7 @@ class Bix(Gtk.Application):
         self.worker = None
         if not self.window:
             return
-        self.mic.set_icon_name('audio-input-microphone-symbolic')
+        self.mic.set_icon_name('microphone-sensitivity-high-symbolic')
         self.mic.set_tooltip_text('Hablar con BIX')
         self.mic.update_property([Gtk.AccessibleProperty.LABEL], ['Hablar con BIX'])
         self.mic.remove_css_class('recording')
