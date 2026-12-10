@@ -44,7 +44,7 @@ chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} 
 Types: deb
 URIs: https://snapshot.debian.org/archive/debian/20261101T000000Z/
 Suites: forky
-Components: main
+Components: main non-free-firmware
 Targets: Packages
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 Check-Valid-Until: no
@@ -55,7 +55,8 @@ EOF
   "${apt[@]}" update
   "${apt[@]}" install --yes --no-install-recommends --no-upgrade --no-remove \
     wpasupplicant wireless-regdb iw cups avahi-daemon kclock plasma-discover \
-    libkf6kcmutils-bin systemsettings kinfocenter kde-config-screenlocker plasma-firewall ufw
+    libkf6kcmutils-bin systemsettings kinfocenter kde-config-screenlocker plasma-firewall ufw \
+    intel-microcode amd64-microcode
   "${apt[@]}" clean
 )
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' | sort > "$work/packages-with-services.txt"
@@ -109,6 +110,7 @@ for executable in /usr/bin/nmcli /usr/bin/kcmshell6 /usr/bin/plasma-apply-colors
 done
 
 rsvg-convert --width=144 --height=144 --output "$work/oneos-logo.png" "$repo/branding/oneos-icon.svg"
+rsvg-convert --output "$work/oneos-boot.png" "$repo/branding/oneos-12-boot.svg"
 python3 "$repo/scripts/rebrand-pear.py" "$root" "$media" "$vivid" "$work/oneos-logo.png"
 install -Dm755 "$cosign" "$root/usr/lib/oneos/cosign"
 /usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$root/tmp/oneos-desktop-plasma.deb"
@@ -118,7 +120,7 @@ rm "$root/tmp/oneos-desktop-plasma.deb"
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' |
   sed -E '/^ii  (one-browser|oneos-desktop-plasma):amd64 /d' | sort > "$work/packages-final.txt"
 cmp "$work/packages-with-services.txt" "$work/packages-final.txt"
-awk '$2 ~ /^(linux-image|firmware-|network-manager|iwd|wpasupplicant|wireless-regdb|bluez|bluedevil|plasma-nm|libinput|cups|print-manager|pipewire|wireplumber)/ { print }' \
+awk '$2 ~ /^(linux-image|firmware-|intel-microcode|amd64-microcode|network-manager|iwd|wpasupplicant|wireless-regdb|bluez|bluedevil|plasma-nm|libinput|cups|print-manager|pipewire|wireplumber)/ { print }' \
   "$work/packages-final.txt" > "$out/HARDWARE-PACKAGES.txt"
 chroot "$root" gtk-update-icon-cache -f /usr/share/icons/hicolor
 if [[ -d "$root/home/liveuser/.config" ]]; then chroot "$root" chown -hR liveuser:liveuser /home/liveuser/.config; fi

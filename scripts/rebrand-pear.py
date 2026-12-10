@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -112,6 +113,18 @@ def desktop_identity(root, art, logo):
             set_values(directory / toolkit / 'settings.ini', 'Settings',
                        {'gtk-decoration-layout': ':minimize,maximize,close'})
 
+    # Stock acceleration stays enabled. Use KWin's native blur for the glass surfaces.
+    for config in ('etc/xdg', 'etc/skel/.config', 'home/liveuser/.config'):
+        set_values(root / config / 'kwinrc', 'Plugins', {
+            'blurEnabled': 'true', 'forceblurEnabled': 'false',
+            'kwin4_effect_pearostinterEnabled': 'false', 'libkwin4_effect_pearostinterEnabled': 'false',
+        })
+
+    for theme in ('pearOS', 'pearOS-dark'):
+        splash = root / 'usr/share/plasma/look-and-feel' / theme / 'contents/splash/images/drawing.svg'
+        if not splash.is_file():
+            raise RuntimeError(f'Missing expected Plasma splash image: {splash}')
+        copy(BRAND / 'oneos-icon.svg', splash)
     copy(BRAND / 'oneos-icon.svg', root / 'usr/share/extras/drawing.svg')
     copy(BRAND / 'oneos-icon.svg', root / 'usr/share/extras/drawing-black.svg')
     copy(BRAND / 'oneos-icon.svg', root / 'usr/share/extras/pearlogo.svg')
@@ -240,6 +253,28 @@ def local_first_setup(root):
     finalizer.write_text(contents)
 
 
+def configure_offline_install(root):
+    packages = root / 'etc/calamares/modules/packages.conf'
+    text = packages.read_text()
+    install = re.search(r'(?m)^  - install:\n((?:      - [\w.+-]+\n)+)', text)
+    if not install or not re.match(r'  - try_remove:\n', text[install.end():]):
+        raise RuntimeError('Unexpected Calamares package operations in the pinned base')
+    required = re.findall(r'(?m)^      - ([\w.+-]+)$', install[1])
+    installed = subprocess.run(
+        ['dpkg-query', f'--admindir={root / "var/lib/dpkg"}', '-W',
+         '-f=${Package} ${db:Status-Status}\n', *required],
+        capture_output=True, check=False, text=True,
+    )
+    statuses = dict(line.split(maxsplit=1) for line in installed.stdout.splitlines())
+    missing = [name for name in required if statuses.get(name) != 'installed']
+    if missing:
+        raise RuntimeError('Required for offline installation: ' + ', '.join(missing))
+    installed.check_returncode()
+    # Calamares copies these packages with the image. Keep the existing live-only cleanup.
+    packages.write_text(text[:install.start()] + text[install.end():])
+    print('Verified offline installer packages: ' + ', '.join(required), flush=True)
+
+
 def install_identity(root, logo):
     installer = root / 'usr/local/sbin/oneos-live-installer'
     copy(BRAND / 'oneos-live-installer', installer)
@@ -268,7 +303,7 @@ def install_identity(root, logo):
         re.sub(r'(?m)^GRUB_DISTRIBUTOR=.*$', 'GRUB_DISTRIBUTOR="One OS"', text)))
     grub_theme = root / 'usr/share/grub/themes/pearOS'
     replace_text(grub_theme / 'theme.txt', visible)
-    copy(BRAND / 'installer/boot-menu.png', grub_theme / 'background.png')
+    copy(logo.with_name('oneos-boot.png'), grub_theme / 'background.png')
 
     branding = root / 'etc/calamares/branding/pearOS'
     replace_text(branding / 'branding.desc', lambda text: re.sub(
@@ -277,8 +312,8 @@ def install_identity(root, logo):
             lambda match: visible(match[0]), text)))
     copy(logo, branding / 'logo.png')
     copy(logo, branding / 'icon.png')
-    copy(BRAND / 'installer/oneos-welcome.png', branding / 'welcome.png')
-    copy(BRAND / 'installer/oneos-welcome.png', branding / 'slide1.png')
+    copy(logo.with_name('oneos-boot.png'), branding / 'welcome.png')
+    copy(logo.with_name('oneos-boot.png'), branding / 'slide1.png')
     for stage in ('system_install', 'post-install'):
         app = root / 'usr/share/pearOS-installer' / stage
         for path in (app / 'gtkapp').rglob('*.py'):
@@ -301,8 +336,8 @@ def boot_identity(root, media, logo):
     replace_text(media / 'syslinux/syslinux.cfg', visible)
     # The selector matches the display title. All options, paths and entry order stay intact.
     replace_text(uefi / 'ploader.conf', lambda text: 'banner /EFI/BOOT/theme/oneos-banner.png\n' + visible(text))
-    copy(BRAND / 'installer/boot-menu.png', media / 'syslinux/splash.png')
-    copy(BRAND / 'installer/boot-menu.png', uefi / 'theme/oneos-banner.png')
+    copy(logo.with_name('oneos-boot.png'), media / 'syslinux/splash.png')
+    copy(logo.with_name('oneos-boot.png'), uefi / 'theme/oneos-banner.png')
     copy(logo, uefi / 'theme/icons/os_pearos.png')
     copy(logo, root / 'usr/share/plymouth/themes/pear-plymouth/boot.png')
 
@@ -312,6 +347,7 @@ def main():
     for name in ('root', 'media', 'vivid', 'logo'):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
+    configure_offline_install(args.root)
     desktop_identity(args.root, args.vivid, args.logo)
     install_identity(args.root, args.logo)
     oneos_apps(args.root)

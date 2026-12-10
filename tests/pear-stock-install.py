@@ -95,8 +95,12 @@ def install(vm):
                                 timeout=120, stage='installer-confirm')
     if ' '.join(row['text'] for row in confirmation).lower() == 'install now':
         vm.click_text(r'^Install Now$', 'installer-confirm-erase')
-    vm.wait_text([r'All done', r'Installation is complete', r'Installation complete', r'Restart now'],
-                 timeout=1180, stage='07-installation-completed', keep_awake=True)
+    failure = r'Package Manager error|Installation Failed|Error del gestor de paquetes|Error de instalaci[oó]n'
+    result = vm.wait_text([failure, r'All done', r'Installation is complete', r'Installation complete', r'Restart now'],
+                          timeout=1180, stage='07-installation-result', keep_awake=True)
+    message = ' '.join(word['text'] for word in result)
+    if re.search(failure, message, re.I):
+        raise RuntimeError(f'Calamares reported: {message}')
     vm.command('quit')
 
 
@@ -250,8 +254,14 @@ def authenticate_in_terminal(vm, password, stage):
     time.sleep(2)
 
 
-def install_and_start_setup(tools, directory, disk, iso, firmware, *, stock=False, complete_setup=False):
-    with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware, network=True) as vm:
+def install_and_start_setup(tools, directory, disk, iso, firmware, *, stock=False, complete_setup=False,
+                            offline_usb=False):
+    if offline_usb:
+        media = ('-drive', f'if=none,id=oneos-usb,format=raw,readonly=on,file={iso}',
+                 '-device', 'usb-storage,drive=oneos-usb,bootindex=1')
+    else:
+        media = ('-cdrom', str(iso), '-boot', 'order=d')
+    with tools.Qemu(directory, disk, *media, *firmware, network=not offline_usb) as vm:
         open_installer(vm, boot_to_desktop(vm, stock=stock), stock)
         install(vm)
     with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:
@@ -303,6 +313,7 @@ def main():
     parser.add_argument('iso', type=Path)
     parser.add_argument('--stock', action='store_true', help='exercise the untouched upstream image')
     parser.add_argument('--live-only', action='store_true', help='verify the desktop and networking in the Live session')
+    parser.add_argument('--offline-usb', action='store_true', help='install from a USB image with no network adapter')
     parser.add_argument('--complete-setup', action='store_true', help='create a disposable local account and verify the installed session')
     parser.add_argument('--update', type=Path, help='verify the signed update and personal-data restoration with this test medium')
     parser.add_argument('--firmware', choices=('uefi', 'bios', 'secureboot'), help='verify a Live firmware path')
@@ -344,7 +355,8 @@ def main():
                 verify_apps(vm, 'live', switch_theme=True)
                 vm.command('quit')
             return
-        install_and_start_setup(tools, directory, disk, iso, firmware, stock=args.stock, complete_setup=args.complete_setup)
+        install_and_start_setup(tools, directory, disk, iso, firmware, stock=args.stock,
+                                complete_setup=args.complete_setup, offline_usb=args.offline_usb)
         if args.complete_setup:
             # The first disk boot used the firmware that ran Calamares. Fresh
             # variables also exercise the fallback for firmware that loses boot entries.
@@ -364,7 +376,8 @@ def main():
                 vm.command('quit')
             if args.update:
                 verify_maintenance(tools, directory, disk, iso, firmware, args.update.resolve(strict=True))
-    print('PASS: The stock installer finished and the installed disk booted UEFI with no ISO attached.', flush=True)
+    media = 'from a USB image without a network adapter' if args.offline_usb else 'from the ISO'
+    print(f'PASS: Calamares installed {media}, and UEFI booted from the internal disk alone.', flush=True)
 
 
 if __name__ == '__main__':

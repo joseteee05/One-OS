@@ -1,4 +1,4 @@
-name: ONE OS 12.0 on PearOS Goldwing
+name: ONE OS 12.0
 
 on:
   push:
@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       preview:
-        description: Stage a private test ISO after verifying UEFI Live boot
+        description: Stage a private test ISO after verifying offline USB installation and UEFI disk boot
         required: false
         type: boolean
         default: false
@@ -121,6 +121,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Install the preview offline from USB and boot from disk
+        if: ${{ inputs.preview }}
+        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso --offline-usb --evidence evidence/installed
+
       - name: Verify the signature of the in-place update test package
         id: signed
         if: ${{ !inputs.preview && !cancelled() && steps.assemble.outcome == 'success' }}
@@ -189,7 +193,7 @@ jobs:
           (( parts >= 1 && parts <= 16 ))
           read -r sha _ < dist/SHA256SUMS.txt
           if [[ "$ONEOS_PREVIEW" == yes ]]; then
-            printf 'Owner preview. SHA-256 and UEFI Live desktop verified. Installed-system and Wi-Fi validation pending.\n'
+            printf 'Owner preview. SHA-256, UEFI Live desktop, offline installation from USB and first boot from disk verified in QEMU. Physical hardware and installed-session validation pending.\n'
           else
             printf 'Live desktop, local setup, UEFI disk boot, in-place update and recovery, and BIOS verified in QEMU.\nSecure Boot test: %s\n' "$ONEOS_SECURE_BOOT_RESULT"
           fi | sudo tee -a dist/BUILD-REPORT.txt >/dev/null
