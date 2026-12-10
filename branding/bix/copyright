@@ -1,0 +1,16 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: BIX for One OS
+Source: https://github.com/joseteee05/One-OS
+
+Files: libvosk.so
+Copyright: Alphacep and the Vosk API contributors
+License: Apache-2.0
+Comment: https://github.com/alphacep/vosk-api/tree/v0.3.45
+
+Files: es/*
+Copyright: Alphacep and the Vosk Spanish model contributors
+License: Apache-2.0
+Comment: https://alphacephei.com/vosk/models
+
+License: Apache-2.0
+ The full Apache License 2.0 is in /usr/share/doc/oneos-bix/Apache-2.0.
