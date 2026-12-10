@@ -96,12 +96,22 @@ def next_installer_page(vm, marker, stage):
                 raise
 
 
-def install(vm):
-    next_installer_page(vm, r'\b(?:Region|Zone)\b', 'installer-location')
-    next_installer_page(vm, r'Keyboard model', 'installer-keyboard')
-    next_installer_page(vm, r'Erase disk|Manual partitioning', 'installer-partitions')
+def install(vm, *, stock=False):
+    if stock:
+        # The unmodified vendor installer uses a different window layout.
+        for _ in range(3):
+            vm.key('alt', 'n')
+            time.sleep(2)
+    else:
+        next_installer_page(vm, r'\b(?:Region|Zone)\b', 'installer-location')
+        next_installer_page(vm, r'Keyboard model', 'installer-keyboard')
+        next_installer_page(vm, r'Erase disk|Manual partitioning', 'installer-partitions')
     vm.click_text(r'Erase disk', 'installer-disposable-disk', timeout=60)
-    next_installer_page(vm, r'Erase disk.*vda|Installation Summary', 'installer-summary')
+    if stock:
+        vm.key('alt', 'n')
+        vm.wait_text([r'Erase disk.*vda', r'Installation Summary'], timeout=70, stage='installer-summary')
+    else:
+        next_installer_page(vm, r'Erase disk.*vda|Installation Summary', 'installer-summary')
     vm.key('alt', 'i')
     confirmation = vm.wait_text([r'^Install Now$', r'Toggle log', r'Filling up filesystems',
                                  r'The rest of the installation is automated', r'All done'],
@@ -146,15 +156,13 @@ def finish_first_setup(vm, account, password):
             # The placeholders on this verified setup screen are too faint for OCR.
             # Click their inputs after recognizing the account page heading.
             width, height = vm.size
-            vm.click(width * .40, height * .414)
-            vm.text(account)
-            vm.click(width * .40, height * .461)
-            vm.key('ctrl', 'a')
-            vm.text(account)
-            vm.click(width * .40, height * .544)
-            vm.text(password)
-            vm.click(width * .58, height * .544)
-            vm.text(password)
+            fields = ((.40, .414, account), (.40, .461, account),
+                      (.40, .544, password), (.58, .544, password))
+            for x, y, value in fields:
+                vm.click(width * x, height * y)
+                vm.key('ctrl', 'a')
+                vm.text(value, interval=.18)
+                time.sleep(.5)
             registered = True
         finished = registered and re.search(r'Welcome to (?:One\s*OS|pear\s*OS)', current, re.I)
         vm.move(15, 35)
@@ -279,7 +287,7 @@ def install_and_start_setup(tools, directory, disk, iso, firmware, *, stock=Fals
         media = ('-cdrom', str(iso), '-boot', 'order=d')
     with tools.Qemu(directory, disk, *media, *firmware, network=not offline_usb) as vm:
         open_installer(vm, boot_to_desktop(vm, stock=stock), stock)
-        install(vm)
+        install(vm, stock=stock)
     with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:
         verify_first_disk_boot(vm, tools.EVIDENCE, complete_setup)
         if complete_setup:
