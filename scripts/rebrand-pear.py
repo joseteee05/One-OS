@@ -125,6 +125,8 @@ def desktop_identity(root, art, logo):
         if not splash.is_file():
             raise RuntimeError(f'Missing expected Plasma splash image: {splash}')
         copy(BRAND / 'oneos-icon.svg', splash)
+        replace_text(splash.parent.parent / 'Splash.qml', lambda text: text.replace(
+            'height: 120\n            width: 90', 'height: 100\n            width: 100'))
     copy(BRAND / 'oneos-icon.svg', root / 'usr/share/extras/drawing.svg')
     copy(BRAND / 'oneos-icon.svg', root / 'usr/share/extras/drawing-black.svg')
     copy(BRAND / 'oneos-icon.svg', root / 'usr/share/extras/pearlogo.svg')
@@ -155,8 +157,14 @@ def desktop_identity(root, art, logo):
                 continue
             data = json.loads(path.read_text())
             plugin = data.get('KPlugin', {})
-            changes = {key: visible(value) for key, value in plugin.items() if isinstance(value, str)
-                       and key.startswith(('Name', 'Description')) and visible(value) != value}
+            changes = {}
+            for key, value in plugin.items():
+                if isinstance(value, str) and key.startswith(('Name', 'Description')):
+                    label = visible(value)
+                    if key.startswith('Name'):
+                        label = re.sub(r'\bPear\b', 'One OS', label, flags=re.I)
+                    if label != value:
+                        changes[key] = label
             if changes:
                 plugin.update(changes)
                 path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
@@ -339,7 +347,7 @@ def boot_identity(root, media, logo):
     copy(logo.with_name('oneos-boot.png'), media / 'syslinux/splash.png')
     copy(logo.with_name('oneos-boot.png'), uefi / 'theme/oneos-banner.png')
     copy(logo, uefi / 'theme/icons/os_pearos.png')
-    copy(logo, root / 'usr/share/plymouth/themes/pear-plymouth/boot.png')
+    copy(logo.with_name('oneos-wordmark.png'), root / 'usr/share/plymouth/themes/pear-plymouth/boot.png')
 
 
 def main():

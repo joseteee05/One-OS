@@ -143,7 +143,7 @@ jobs:
         if: ${{ !cancelled() && steps.signed.outcome == 'success' }}
         run: |
           /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0-x86_64.iso \
-            --complete-setup --update "$RUNNER_TEMP/oneos-update.iso" --evidence evidence/installed
+            --offline-usb --complete-setup --update "$RUNNER_TEMP/oneos-update.iso" --evidence evidence/installed
 
       - name: Retain installed-system screenshots and verification logs
         if: ${{ !cancelled() && steps.signed.outcome == 'success' }}
@@ -168,7 +168,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0-PearOS-capturas
+          name: ONE-OS-12.0-capturas
           path: |
             evidence/
             dist/BUILD-REPORT.txt
@@ -195,7 +195,7 @@ jobs:
           if [[ "$ONEOS_PREVIEW" == yes ]]; then
             printf 'Owner preview. SHA-256, UEFI Live desktop, offline installation from USB and first boot from disk verified in QEMU. Physical hardware and installed-session validation pending.\n'
           else
-            printf 'Live desktop, local setup, UEFI disk boot, in-place update and recovery, and BIOS verified in QEMU.\nSecure Boot test: %s\n' "$ONEOS_SECURE_BOOT_RESULT"
+            printf 'Live desktop, offline installation from USB, local setup, UEFI disk boot, in-place update and recovery, and BIOS verified in QEMU.\nSecure Boot test: %s\n' "$ONEOS_SECURE_BOOT_RESULT"
           fi | sudo tee -a dist/BUILD-REPORT.txt >/dev/null
           printf 'sha256=%s\nparts=%s\n' "$sha" "$parts" | tee relay/transfer.txt
           printf 'parts=%s\n' "$parts" >> "$GITHUB_OUTPUT"

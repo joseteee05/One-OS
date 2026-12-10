@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="952" height="262" viewBox="0 0 952 262" role="img">
+  <title>One OS</title>
+  <defs>
+    <linearGradient id="ring" x1=".1" y1=".12" x2=".88" y2=".88">
+      <stop stop-color="#80ddfa"/>
+      <stop offset=".49" stop-color="#385af7"/>
+      <stop offset=".76" stop-color="#5e43ec"/>
+      <stop offset="1" stop-color="#b782f5"/>
+    </linearGradient>
+  </defs>
+  <circle cx="131" cy="131" r="108" fill="none" stroke="url(#ring)" stroke-width="46"/>
+  <g fill="#fafafa">
+    <path d="M281 72h26v22c11-15 28-25 51-25 35 0 58 25 58 61v79h-27v-75c0-25-14-40-37-40-26 0-44 18-44 43v72h-27z"/>
+    <path fill-rule="evenodd" d="M502 69c43 0 72 33 72 74v7H457c4 23 22 38 47 38 17 0 32-8 43-21l20 13c-16 20-37 32-63 32-43 0-73-30-73-71 0-40 29-72 71-72zm-44 59h89c-5-21-22-35-45-35-22 0-39 14-44 35z"/>
+    <path fill-rule="evenodd" d="M716 30c52 0 92 40 92 92s-40 92-92 92-92-40-92-92 40-92 92-92zm0 24c-39 0-66 29-66 68s27 68 66 68 66-29 66-68-27-68-66-68z"/>
+    <path d="M882 30c25 0 48 10 64 26l-15 18c-15-14-31-20-50-20-20 0-35 9-35 25 0 15 13 22 43 31 38 11 63 24 63 53 0 31-27 51-65 51-30 0-55-11-76-31l16-18c17 16 37 25 61 25 22 0 38-9 38-25 0-17-16-24-45-33-36-11-61-21-61-52 0-31 26-50 62-50z"/>
+  </g>
+</svg>

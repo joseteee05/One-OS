@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256" viewBox="0 0 256 256" role="img">
+  <title>One OS</title>
+  <defs>
+    <clipPath id="glass">
+      <path d="M130 12c97 0 114 21 114 119 0 96-20 113-116 113S12 224 12 128 33 12 130 12z"/>
+    </clipPath>
+    <linearGradient id="color" x1=".2" y1=".72" x2=".84" y2=".2">
+      <stop stop-color="#179ada"/>
+      <stop offset=".40" stop-color="#3f4ead"/>
+      <stop offset=".68" stop-color="#99448e"/>
+      <stop offset="1" stop-color="#ff8e69"/>
+    </linearGradient>
+    <linearGradient id="top" x2=".65" y2=".7">
+      <stop stop-color="#fff" stop-opacity=".87"/>
+      <stop offset=".46" stop-color="#d7eeff" stop-opacity=".44"/>
+      <stop offset="1" stop-color="#faefff" stop-opacity=".10"/>
+    </linearGradient>
+    <linearGradient id="bottom" x2="1" y2=".7">
+      <stop stop-color="#2e94d8" stop-opacity=".2"/>
+      <stop offset=".56" stop-color="#7947e9" stop-opacity=".64"/>
+      <stop offset="1" stop-color="#efa0fc" stop-opacity=".91"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="1" y2="1">
+      <stop stop-color="#b9ecff"/>
+      <stop offset=".46" stop-color="#f8e6e5"/>
+      <stop offset=".75" stop-color="#fabcff"/>
+      <stop offset="1" stop-color="#adacff"/>
+    </linearGradient>
+    <filter id="white-lettering" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .94 0"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#glass)">
+    <path d="M0 0h256v256H0z" fill="url(#color)"/>
+    <path d="M0 0h150c43 84-26 128-150 140z" fill="url(#top)" stroke="#fff" stroke-opacity=".46"/>
+    <path d="M24 7c68 9 99 68 232 89V0z" fill="url(#top)" stroke="#ffe2ef" stroke-opacity=".62"/>
+    <path d="M0 131c99 22 107 62 148 125H0z" fill="url(#top)" stroke="#b9edff" stroke-opacity=".52"/>
+    <path d="M0 220c107 40 193-10 256-84v120H0z" fill="url(#bottom)" stroke="#d7bbff" stroke-opacity=".53"/>
+    <path d="M0 204c30-13 76-5 104 8l91 44H0z" fill="#b1f1ff" fill-opacity=".34" stroke="#b1f1ff" stroke-opacity=".53"/>
+    <image x="36" y="105" width="184" height="51" xlink:href="oneos-12-wordmark.svg" filter="url(#white-lettering)"/>
+  </g>
+  <path d="M130 12c97 0 114 21 114 119 0 96-20 113-116 113S12 224 12 128 33 12 130 12z" fill="none" stroke="url(#edge)" stroke-width="2"/>
+</svg>

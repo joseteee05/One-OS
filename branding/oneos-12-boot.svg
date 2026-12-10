@@ -1,17 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="640" height="480" viewBox="0 0 640 480">
-  <defs>
-    <linearGradient id="sky" x2="1" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#0a1034"/>
-      <stop offset="1" stop-color="#152760"/>
-    </linearGradient>
-    <linearGradient id="wave">
-      <stop stop-color="#7657cf" stop-opacity=".35"/>
-      <stop offset="1" stop-color="#287fb0" stop-opacity=".35"/>
-    </linearGradient>
-  </defs>
-  <path fill="url(#sky)" d="M0 0h640v480H0z"/>
-  <path fill="url(#wave)" d="M0 318c218 129 360 131 640-30v192H0z"/>
-  <path fill="url(#wave)" d="M0 389c253 80 466 24 640-131v222H0z"/>
-  <image x="264" y="39" width="112" height="112" xlink:href="oneos-icon.svg"/>
-  <text x="320" y="179" fill="#f3f6ff" font-family="DejaVu Sans, sans-serif" font-size="34" font-weight="bold" text-anchor="middle">ONE OS</text>
+  <path fill="#000" d="M0 0h640v480H0z"/>
+  <image x="160" y="78" width="320" height="88" xlink:href="oneos-12-wordmark.svg"/>
 </svg>

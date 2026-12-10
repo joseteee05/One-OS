@@ -109,7 +109,8 @@ for executable in /usr/bin/nmcli /usr/bin/kcmshell6 /usr/bin/plasma-apply-colors
   fi
 done
 
-rsvg-convert --width=144 --height=144 --output "$work/oneos-logo.png" "$repo/branding/oneos-icon.svg"
+rsvg-convert --output "$work/oneos-logo.png" "$repo/branding/oneos-12-badge.svg"
+rsvg-convert --width=304 --output "$work/oneos-wordmark.png" "$repo/branding/oneos-12-wordmark.svg"
 rsvg-convert --output "$work/oneos-boot.png" "$repo/branding/oneos-12-boot.svg"
 python3 "$repo/scripts/rebrand-pear.py" "$root" "$media" "$vivid" "$work/oneos-logo.png"
 install -Dm755 "$cosign" "$root/usr/lib/oneos/cosign"
