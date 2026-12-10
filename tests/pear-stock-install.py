@@ -82,13 +82,26 @@ def open_installer(vm, shortcut, stock):
         vm.wait_text(installer, timeout=70, stage='calamares-with-console')
 
 
+def next_installer_page(vm, marker, stage):
+    # On Welcome, Alt+N can select Norwegian while the language field has
+    # focus. Click the footer and wait for evidence of the next page.
+    width, height = vm.size
+    for attempt in range(3):
+        vm.click(width * .80, height * .803)
+        try:
+            vm.wait_text([marker], timeout=16, stage=stage)
+            return
+        except RuntimeError:
+            if attempt == 2:
+                raise
+
+
 def install(vm):
-    for _ in range(3):
-        vm.key('alt', 'n')
-        time.sleep(2)
+    next_installer_page(vm, r'\b(?:Region|Zone)\b', 'installer-location')
+    next_installer_page(vm, r'Keyboard model', 'installer-keyboard')
+    next_installer_page(vm, r'Erase disk|Manual partitioning', 'installer-partitions')
     vm.click_text(r'Erase disk', 'installer-disposable-disk', timeout=60)
-    vm.key('alt', 'n')
-    vm.wait_text([r'Erase disk.*vda', r'Installation Summary'], timeout=70, stage='installer-summary')
+    next_installer_page(vm, r'Erase disk.*vda|Installation Summary', 'installer-summary')
     vm.key('alt', 'i')
     confirmation = vm.wait_text([r'^Install Now$', r'Toggle log', r'Filling up filesystems',
                                  r'The rest of the installation is automated', r'All done'],
@@ -130,14 +143,17 @@ def finish_first_setup(vm, account, password):
         if step == 0 and re.search(r'Country or Region', current, re.I) and 'United States' in current:
             vm.click_text(r'^United States$', 'setup-country-selection', timeout=20)
         if not registered and re.search(r'Create a Computer Account|Full Name.*Account Name', current, re.I):
-            vm.click_text(r'Full Name', 'setup-full-name', timeout=35, region=(.20, .22, .83, .78))
+            # The placeholders on this verified setup screen are too faint for OCR.
+            # Click their inputs after recognizing the account page heading.
+            width, height = vm.size
+            vm.click(width * .40, height * .414)
             vm.text(account)
-            vm.key('tab')
+            vm.click(width * .40, height * .461)
             vm.key('ctrl', 'a')
             vm.text(account)
-            vm.key('tab')
+            vm.click(width * .40, height * .544)
             vm.text(password)
-            vm.key('tab')
+            vm.click(width * .58, height * .544)
             vm.text(password)
             registered = True
         finished = registered and re.search(r'Welcome to (?:One\s*OS|pear\s*OS)', current, re.I)
