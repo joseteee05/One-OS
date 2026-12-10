@@ -42,12 +42,21 @@ class Smoke(Bix):
     def finish_listening(self, text, error):
         super().finish_listening(text, error)
         print(f'Recognition through the virtual microphone: {text!r}. {error}', flush=True)
-        self.result = (
-            normalize(text) in {'que hora es', 'hora', 'dime la hora'}
-            and self.answer.get_text().startswith('Son las')
-            and self.speaker is not None
-        )
+        if (normalize(text) in {'que hora es', 'hora', 'dime la hora'}
+                and self.answer.get_text().startswith('Son las') and self.speaker):
+            GLib.timeout_add(100, self.verify_speech_output)
+        else:
+            self.result = False
+            self.quit()
+
+    def verify_speech_output(self):
+        code = self.speaker.poll()
+        if code is None:
+            return GLib.SOURCE_CONTINUE
+        self.result = code == 0
+        print(f'Speech synthesis exit code: {code}', flush=True)
         self.quit()
+        return GLib.SOURCE_REMOVE
 
     def timeout(self):
         print('BIX did not finish testing the microphone', flush=True)
