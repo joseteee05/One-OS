@@ -40,7 +40,7 @@ Section: utils
 Priority: optional
 Architecture: amd64
 Maintainer: One OS Project
-Depends: python3, python3-gi, gir1.2-gtk-4.0, gir1.2-gtk4layershell-1.0, pipewire-bin, espeak-ng, libc6, libstdc++6, libgcc-s1
+Depends: python3, python3-gi, gir1.2-gtk-4.0, gir1.2-gtk4layershell-1.0, libgtk4-layer-shell0, pipewire-bin, espeak-ng, libc6, libstdc++6, libgcc-s1
 Description: BIX voice assistant for One OS
  Centered launcher for typed and spoken commands, with a bundled Spanish
  recognition model and speech synthesis on the device.

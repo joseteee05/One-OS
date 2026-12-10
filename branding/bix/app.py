@@ -9,6 +9,8 @@ import unicodedata
 
 import gi
 
+gi.require_version('Gtk', '4.0')
+gi.require_version('Gdk', '4.0')
 try:
     # The layer-shell library installs its Wayland hooks before GTK loads.
     ctypes.CDLL('libgtk4-layer-shell.so.0', mode=ctypes.RTLD_GLOBAL)
@@ -17,7 +19,6 @@ try:
 except (OSError, ImportError, ValueError):
     Gtk4LayerShell = None
 
-gi.require_version('Gtk', '4.0')
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from speech import Model, listen
