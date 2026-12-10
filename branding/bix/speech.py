@@ -30,6 +30,8 @@ class Model:
         self.api.vosk_model_free.restype = None
         self.api.vosk_recognizer_new.argtypes = [pointer, ctypes.c_float]
         self.api.vosk_recognizer_new.restype = pointer
+        self.api.vosk_recognizer_new_grm.argtypes = [pointer, ctypes.c_float, char]
+        self.api.vosk_recognizer_new_grm.restype = pointer
         self.api.vosk_recognizer_free.argtypes = [pointer]
         self.api.vosk_recognizer_free.restype = None
         self.api.vosk_recognizer_accept_waveform.argtypes = [pointer, char, ctypes.c_int]
@@ -48,8 +50,12 @@ class Model:
             self.api.vosk_model_free(self.model)
             self.model = None
 
-    def recognize(self, blocks):
-        recognizer = self.api.vosk_recognizer_new(self.model, RATE)
+    def recognize(self, blocks, phrases=()):
+        if phrases:
+            grammar = json.dumps([*phrases, '[unk]'], ensure_ascii=False).encode()
+            recognizer = self.api.vosk_recognizer_new_grm(self.model, RATE, grammar)
+        else:
+            recognizer = self.api.vosk_recognizer_new(self.model, RATE)
         if not recognizer:
             raise RuntimeError('BIX no pudo iniciar el reconocimiento.')
         try:
@@ -66,7 +72,7 @@ class Model:
             self.api.vosk_recognizer_free(recognizer)
 
 
-def listen(model, stopped):
+def listen(model, stopped, phrases):
     if stopped.is_set():
         return ''
     command = ['pw-record', '--rate', str(RATE), '--channels', '1', '--format', 's16', '-']
@@ -93,7 +99,7 @@ def listen(model, stopped):
             raise RuntimeError('No llegó audio. Revisa el micrófono en Ajustes.')
 
     try:
-        return model.recognize(blocks())
+        return model.recognize(blocks(), phrases)
     finally:
         if process.poll() is None:
             process.terminate()

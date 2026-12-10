@@ -46,7 +46,7 @@ for _ in {1..100}; do
 done
 [[ $(pactl get-default-source) == bix_mic ]]
 [[ $(pactl get-default-sink) == bix_test ]]
-espeak-ng -v es -s 140 -w "$XDG_RUNTIME_DIR/phrase.wav" 'qué hora es'
+espeak-ng -v es -s 140 -w "$XDG_RUNTIME_DIR/phrase.wav" 'Dime la hora.'
 
 desktop-file-validate /usr/share/applications/oneos-bix.desktop
 PYTHONPATH=/usr/lib/oneos/bix /usr/bin/python3 -B /oneos/tests/bix-smoke.py "$output"

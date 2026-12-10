@@ -52,7 +52,13 @@ window.bix { background: transparent; }
     padding: 12px 16px;
 }
 """
-HELP = 'Prueba «abre Ajustes», «abre el navegador», «busca documentos» o «qué hora es».'
+HELP = 'Di «abre Ajustes», «abre el navegador» o «dime la hora». También puedes escribir «busca documentos».'
+VOICE_PHRASES = (
+    'abre los ajustes', 'abre ajustes', 'abre el navegador', 'abre one browser',
+    'abre la calculadora', 'abre mis archivos', 'abre archivos', 'qué hora es',
+    'dime la hora', 'hora', 'qué día es hoy', 'dime la fecha', 'fecha', 'ayuda',
+    'qué puedes hacer',
+)
 MONTHS = ('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
           'septiembre', 'octubre', 'noviembre', 'diciembre')
 
@@ -226,7 +232,7 @@ class Bix(Gtk.Application):
             if self.model is None:
                 self.model = Model()
             GLib.idle_add(self.show_listening)
-            GLib.idle_add(self.finish_listening, listen(self.model, self.stopped), '')
+            GLib.idle_add(self.finish_listening, listen(self.model, self.stopped, VOICE_PHRASES), '')
         except (RuntimeError, OSError) as error:
             GLib.idle_add(self.finish_listening, '', str(error))
 
@@ -244,7 +250,7 @@ class Bix(Gtk.Application):
         self.mic.remove_css_class('recording')
         self.entry.set_sensitive(True)
         self.entry.grab_focus()
-        if text:
+        if text and '[unk]' not in text.split():
             self.entry.set_text(text)
             self.submit(text, voice=True)
         else:
