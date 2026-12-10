@@ -22,11 +22,12 @@ for _ in {1..100}; do
     sleep .1
 done
 pw-cli info 0 >/dev/null
+mkdir -m 700 -- "$XDG_RUNTIME_DIR/pulse"
 pipewire-pulse > "$output/pipewire-pulse.log" 2>&1 &
 wireplumber > "$output/wireplumber.log" 2>&1 &
 for _ in {1..100}; do
     socket=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -type s -name 'wayland-*' -print -quit)
-    if [[ -n "$socket" ]] && pactl info >/dev/null 2>&1; then
+    if [[ -n "$socket" && -S "$XDG_RUNTIME_DIR/pulse/native" ]] && pactl info >/dev/null 2>&1; then
         export WAYLAND_DISPLAY
         WAYLAND_DISPLAY=$(basename -- "$socket")
         break
