@@ -26,13 +26,14 @@ jobs:
 
       - name: Test installation and speech dependencies in Debian
         run: |
-          docker build --tag oneos-bix-qa --file - "$RUNNER_TEMP/bix/package" <<'EOF'
+          docker build --tag oneos-bix-qa --build-arg QA_UID="$(id -u)" --file - "$RUNNER_TEMP/bix/package" <<'EOF'
           FROM debian:trixie
+          ARG QA_UID
           COPY oneos-bix_1.0.0_amd64.deb /tmp/
           RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
               /tmp/oneos-bix_1.0.0_amd64.deb sway swaybg grim dbus-user-session wireplumber pipewire-pulse \
               pulseaudio-utils desktop-file-utils \
-              && useradd --create-home --uid 1000 bixqa
+              && useradd --create-home --uid "$QA_UID" bixqa
           USER bixqa
           EOF
 
