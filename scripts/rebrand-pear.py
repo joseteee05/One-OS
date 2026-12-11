@@ -125,6 +125,27 @@ def add_live_installer_applet(root, layout):
     set_values(layout, desktop_section, placement)
 
 
+def remove_legacy_assistant_popup(root):
+    privacy = root / 'usr/share/plasma/plasmoids/PearPrivacy/contents/ui/main.qml'
+    source = privacy.read_text()
+    # The legacy assistant opens a WebEngine popup whenever its status file
+    # is absent, even when nobody asked to open an assistant.
+    sections = (
+        ('    property bool piriStatusReady:', '    Plasma5Support.DataSource {\n        id: cameraChecker'),
+        ('    function checkPiriStatus()', '    function checkScreenRecording()'),
+        ('            MouseArea {\n                id: piriIconArea', '            MouseArea {\n                id: cameraPillArea'),
+    )
+    for first, following in sections:
+        start = source.index(first)
+        end = source.index(following, start)
+        source = source[:start] + source[end:]
+    popup = source.index('    PlasmaCore.Dialog {\n        id: piriDialog')
+    end = source.rindex('\n}')
+    source = source[:popup].rstrip() + source[end:]
+    source = re.sub(r'(?m)^ +checkPiri(?:Status|ShowIcon)\(\)\n', '', source)
+    privacy.write_text(source.replace('import QtWebEngine\n', ''))
+
+
 def desktop_identity(root, art, logo):
     apps = root / 'usr/share/icons/hicolor/256x256/apps'
     for image in sorted(art.glob('*.png')):
@@ -193,6 +214,7 @@ def desktop_identity(root, art, logo):
         })
 
     installed_visual_defaults(root)
+    remove_legacy_assistant_popup(root)
 
     for theme in ('pearOS', 'pearOS-dark'):
         splash = root / 'usr/share/plasma/look-and-feel' / theme / 'contents/splash/images/drawing.svg'
