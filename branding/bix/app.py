@@ -25,33 +25,100 @@ from speech import ASSETS, Model, listen
 
 
 STYLE = b"""
-window.bix { background: transparent; }
-.bix-bar {
-    background-image: linear-gradient(180deg, #17151c, #26232d);
-    border: 1px solid #625b6e;
-    border-radius: 30px;
-    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.56);
-    padding: 5px 8px 5px 12px;
+window.bix, window.bix.background {
+    background: transparent;
+    border-radius: 22px;
 }
-.bix-bar:focus-within { border-color: #9c8ce1; }
-.bix-bar entry {
-    background: transparent; color: #faf8ff;
-    border: 0; outline: none; box-shadow: none; padding: 0 8px;
-    font-size: 15px;
+.bix-panel {
+    background-image:
+        radial-gradient(ellipse at 9% 0%, rgba(116, 101, 224, 0.26), transparent 55%),
+        linear-gradient(155deg, #1d203b, #15192b 58%, #101427);
+    border: 1px solid #5a5e81;
+    border-radius: 22px;
+    color: #f4f4ff;
+    padding: 14px 15px 13px;
 }
-.bix-bar entry:focus, .bix-bar entry text:focus { outline: none; box-shadow: none; }
-.bix-bar entry placeholder { color: #d7d0df; opacity: 1; }
-.bix-bar button {
-    background: #373241; border: 1px solid transparent;
-    border-radius: 22px; color: #f0ebff;
+.bix-mark {
+    min-width: 24px;
+    min-height: 24px;
+    border-radius: 100px;
+    border: 1px solid rgba(220, 228, 255, 0.6);
+    background-image:
+        radial-gradient(circle at 30% 23%, #f1e8ff, transparent 37%),
+        linear-gradient(143deg, #9fbaff, #7969ef 54%, #472f8f);
+    box-shadow: 0 0 14px rgba(145, 128, 255, 0.40);
 }
-.bix-bar button:hover, .bix-bar button:focus-visible { background: #514762; border-color: #baaae8; }
-.bix-bar button.recording { background: #593154; color: #ffe1f8; }
-.bix-answer {
-    background: #211e28; color: #eee9fb;
-    border: 1px solid #60576d; border-radius: 19px;
-    padding: 12px 16px;
+.bix-title { color: #fff; font-size: 1.06em; font-weight: 700; }
+.bix-caption { color: #c0c5de; font-size: 0.89em; }
+.bix-prompt {
+    background: #101528;
+    border: 1px solid #474d73;
+    border-radius: 14px;
+    padding: 4px;
 }
+.bix-prompt:focus-within { border-color: #9c9bfb; }
+.bix-prompt entry {
+    background: transparent;
+    color: #faf8ff;
+    border: 0;
+    box-shadow: none;
+    padding: 0 8px;
+    font-size: 1.04em;
+}
+.bix-prompt entry:focus, .bix-prompt entry text:focus {
+    outline: none;
+    box-shadow: none;
+}
+.bix-prompt entry placeholder { color: #c1c6e1; opacity: 1; }
+.bix-panel button {
+    background: #282e49;
+    border: 1px solid #43496b;
+    border-radius: 9px;
+    color: #f1f1ff;
+    box-shadow: none;
+    min-height: 25px;
+    padding: 2px 9px;
+}
+.bix-panel button:hover { background: #394365; border-color: #737eaf; }
+.bix-panel button:focus-visible { outline: 2px solid #aeb8ff; outline-offset: -2px; }
+.bix-panel button.bix-close {
+    background: transparent;
+    border-color: transparent;
+    color: #d7dcf6;
+    min-width: 26px;
+    padding: 0;
+}
+.bix-panel button.bix-close:hover { background: #394365; }
+.bix-panel button.bix-voice {
+    background-image: linear-gradient(145deg, #7866ec, #5d4acf);
+    border-color: #a293ff;
+    color: #fff;
+    min-height: 38px;
+    padding: 0 11px;
+}
+.bix-panel button.bix-voice:hover { background-image: linear-gradient(145deg, #8b7bff, #644fdd); }
+.bix-panel button.bix-voice.recording {
+    background-image: linear-gradient(145deg, #a63d66, #742345);
+    border-color: #de7da7;
+}
+.bix-response {
+    background: #222940;
+    border: 1px solid #454d72;
+    border-radius: 12px;
+    color: #f4f3ff;
+    padding: 11px 12px;
+}
+.bix-response.busy { background: #292541; border-color: #6a629c; }
+.bix-response.error { background: #3a253c; border-color: #85617f; }
+.bix-indicator {
+    background: #a69aff;
+    border-radius: 100px;
+    min-width: 7px;
+    min-height: 7px;
+    margin-top: 6px;
+}
+.bix-response.busy .bix-indicator { background: #ed9dcc; }
+.bix-response.error .bix-indicator { background: #ffb59f; }
 """
 HELP = 'Di «abre Ajustes», «abre el navegador» o «dime la hora». También puedes escribir «busca documentos».'
 VOICE_PHRASES = (
@@ -133,34 +200,67 @@ class Bix(Gtk.Application):
         self.window.connect('close-request', self.close_window)
         self.configure_wayland()
 
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        root.set_size_request(430, -1)
-        for side in ('start', 'end', 'top', 'bottom'):
-            getattr(root, f'set_margin_{side}')(26)
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=11)
+        root.set_size_request(466, -1)
+        root.add_css_class('bix-panel')
+        self.window.set_child(root)
+
+        header = Gtk.Box(spacing=10)
+        mark = Gtk.Box(valign=Gtk.Align.CENTER)
+        mark.add_css_class('bix-mark')
+        header.append(mark)
+        name = Gtk.Label(label='BIX')
+        name.add_css_class('bix-title')
+        header.append(name)
+        caption = Gtk.Label(label='Asistente local', hexpand=True, xalign=0)
+        caption.add_css_class('bix-caption')
+        header.append(caption)
+        close = Gtk.Button(label='×')
+        close.add_css_class('bix-close')
+        close.set_tooltip_text('Cerrar BIX')
+        close.update_property([Gtk.AccessibleProperty.LABEL], ['Cerrar BIX'])
+        close.connect('clicked', lambda _button: self.window.close())
+        header.append(close)
+        root.append(header)
 
         bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        bar.add_css_class('bix-bar')
-        bar.set_size_request(-1, 53)
+        bar.add_css_class('bix-prompt')
         self.entry = Gtk.Entry(placeholder_text='Busca o pregunta a BIX', hexpand=True)
         self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, 'system-search-symbolic')
         self.entry.set_max_length(160)
+        self.entry.update_property([Gtk.AccessibleProperty.LABEL], ['Busca o pregunta a BIX'])
         self.entry.connect('activate', lambda entry: self.submit(entry.get_text()))
         bar.append(self.entry)
 
         self.mic = Gtk.Button()
-        self.mic.set_size_request(40, 40)
-        self.mic_image = Gtk.Image()
-        self.mic.set_child(self.mic_image)
+        self.mic.add_css_class('bix-voice')
+        voice = Gtk.Box(spacing=7, valign=Gtk.Align.CENTER)
+        self.mic_image = Gtk.Image(pixel_size=16)
+        self.mic_label = Gtk.Label()
+        voice.append(self.mic_image)
+        voice.append(self.mic_label)
+        self.mic.set_child(voice)
         self.update_mic(recording=False)
         self.mic.connect('clicked', self.toggle_mic)
         bar.append(self.mic)
         root.append(bar)
 
-        self.answer = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
-        self.answer.add_css_class('bix-answer')
-        self.answer.set_visible(False)
-        root.append(self.answer)
-        self.window.set_child(root)
+        self.suggestions = Gtk.Box(spacing=7)
+        for label, query in (('Hora', 'dime la hora'), ('Abrir Ajustes', 'abre ajustes'),
+                             ('Abrir Archivos', 'abre archivos')):
+            button = Gtk.Button(label=label)
+            button.connect('clicked', self.choose_suggestion, query)
+            self.suggestions.append(button)
+        root.append(self.suggestions)
+
+        self.response = Gtk.Box(spacing=9, visible=False)
+        self.response.add_css_class('bix-response')
+        indicator = Gtk.Box(valign=Gtk.Align.START)
+        indicator.add_css_class('bix-indicator')
+        self.response.append(indicator)
+        self.answer = Gtk.Label(xalign=0, wrap=True, selectable=True, hexpand=True, max_width_chars=52)
+        self.response.append(self.answer)
+        root.append(self.response)
 
         keyboard = Gtk.EventControllerKey()
         keyboard.connect('key-pressed', self.key_pressed)
@@ -180,9 +280,16 @@ class Bix(Gtk.Application):
             Gtk4LayerShell.set_layer(self.window, Gtk4LayerShell.Layer.OVERLAY)
             Gtk4LayerShell.set_keyboard_mode(self.window, Gtk4LayerShell.KeyboardMode.ON_DEMAND)
 
-    def set_answer(self, message):
+    def choose_suggestion(self, _button, query):
+        self.entry.set_text(query)
+        self.entry.grab_focus()
+        self.submit(query)
+
+    def set_answer(self, message, *, state='answer'):
         self.answer.set_label(message)
-        self.answer.set_visible(bool(message))
+        self.response.set_css_classes(['bix-response', state])
+        self.response.set_visible(bool(message))
+        self.suggestions.set_visible(state != 'busy')
 
     def submit(self, query, *, voice=False):
         if not query.strip() or self.worker:
@@ -195,7 +302,7 @@ class Bix(Gtk.Application):
                               GLib.Variant('(s)', (search[1].strip(),)), None,
                               Gio.DBusCallFlags.NONE, 1000, None)
             except GLib.Error:
-                self.set_answer('No se pudo abrir la búsqueda del escritorio.')
+                self.set_answer('No se pudo abrir la búsqueda del escritorio.', state='error')
             else:
                 self.window.close()
             return
@@ -217,6 +324,7 @@ class Bix(Gtk.Application):
     def update_mic(self, *, recording):
         icon, label = ('stop.png', 'Detener la escucha') if recording else ('microphone.png', 'Hablar con BIX')
         self.mic_image.set_from_file(str(ASSETS / icon))
+        self.mic_label.set_label('Detener' if recording else 'Hablar')
         self.mic.set_tooltip_text(label)
         self.mic.update_property([Gtk.AccessibleProperty.LABEL], [label])
         if recording:
@@ -227,12 +335,14 @@ class Bix(Gtk.Application):
     def toggle_mic(self, _button):
         if self.worker:
             self.stopped.set()
+            self.mic.set_sensitive(False)
+            self.set_answer('Cerrando el micrófono…', state='busy')
             return
         self.stop_speaking()
         self.stopped.clear()
         self.update_mic(recording=True)
         self.entry.set_sensitive(False)
-        self.set_answer('Preparando el micrófono…')
+        self.set_answer('Preparando el micrófono…', state='busy')
         self.worker = threading.Thread(target=self.transcribe)
         self.worker.start()
 
@@ -247,20 +357,24 @@ class Bix(Gtk.Application):
 
     def show_listening(self):
         if self.window and not self.stopped.is_set():
-            self.set_answer('Escuchando…')
+            self.set_answer('Escuchando…', state='busy')
 
     def finish_listening(self, text, error):
         self.worker = None
         if not self.window:
             return
         self.update_mic(recording=False)
+        self.mic.set_sensitive(True)
         self.entry.set_sensitive(True)
         self.entry.grab_focus()
-        if text and '[unk]' not in text.split():
+        if self.stopped.is_set():
+            self.set_answer('')
+        elif text and '[unk]' not in text.split():
             self.entry.set_text(text)
             self.submit(text, voice=True)
         else:
-            self.set_answer(error or 'No he entendido la frase. Puedes intentarlo de nuevo o escribirla.')
+            self.set_answer(error or 'No he entendido la frase. Puedes intentarlo de nuevo o escribirla.',
+                            state='error')
 
     def key_pressed(self, _controller, key, _keycode, _state):
         if key == Gdk.KEY_Escape:

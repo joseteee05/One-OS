@@ -102,8 +102,8 @@ jobs:
 
       - name: Build the native BIX package
         run: |
-          bash scripts/build-bix.sh "$RUNNER_TEMP/oneos-bix_1.0.1_amd64.deb"
-          printf 'ONEOS_BIX_DEB=%s\n' "$RUNNER_TEMP/oneos-bix_1.0.1_amd64.deb" >> "$GITHUB_ENV"
+          bash scripts/build-bix.sh "$RUNNER_TEMP/oneos-bix_1.1.0_amd64.deb"
+          printf 'ONEOS_BIX_DEB=%s\n' "$RUNNER_TEMP/oneos-bix_1.1.0_amd64.deb" >> "$GITHUB_ENV"
 
       - name: Build One OS with the verified Goldwing desktop
         id: assemble

@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source_files="$repo/branding/bix"
-out=$(realpath -m -- "${1:-oneos-bix_1.0.1_amd64.deb}")
+out=$(realpath -m -- "${1:-oneos-bix_1.1.0_amd64.deb}")
 mkdir -p "$(dirname -- "$out")"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -35,7 +35,7 @@ install -Dm644 "$source_files/oneos-bix.desktop" "$root/usr/share/applications/o
 install -m 0644 "$source_files/copyright" "$work/Apache-2.0" "$doc/"
 cat > "$root/DEBIAN/control" <<'EOF'
 Package: oneos-bix
-Version: 1.0.1
+Version: 1.1.0
 Section: utils
 Priority: optional
 Architecture: amd64
