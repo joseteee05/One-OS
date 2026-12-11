@@ -127,7 +127,8 @@ cmp "$work/packages-with-services.txt" "$work/packages-final.txt"
 awk '$2 ~ /^(linux-image|firmware-|intel-microcode|amd64-microcode|network-manager|iwd|wpasupplicant|wireless-regdb|bluez|bluedevil|plasma-nm|libinput|cups|print-manager|pipewire|wireplumber)/ { print }' \
   "$work/packages-final.txt" > "$out/HARDWARE-PACKAGES.txt"
 chroot "$root" gtk-update-icon-cache -f /usr/share/icons/hicolor
-chroot "$root" chown liveuser:liveuser /home/liveuser/Desktop/system_install.desktop
+test -f "$root/home/liveuser/Desktop/system_install.desktop"
+chroot "$root" chown -h liveuser:liveuser /home/liveuser/Desktop/system_install.desktop
 if [[ -d "$root/home/liveuser/.config" ]]; then chroot "$root" chown -hR liveuser:liveuser /home/liveuser/.config; fi
 
 # The kernel and original initramfs contents are kept. An appended cpio archive replaces one PNG.

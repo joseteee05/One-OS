@@ -51,8 +51,8 @@ def open_installer(vm, shortcut, stock):
     left = min(int(word['left']) for word in shortcut)
     right = max(int(word['left']) + int(word['width']) for word in shortcut)
     top = min(int(word['top']) for word in shortcut)
+    bottom = max(int(word['top']) + int(word['height']) for word in shortcut)
     if stock:
-        bottom = max(int(word['top']) + int(word['height']) for word in shortcut)
         vm.click((left + right) / 2, (top + bottom) / 2)
         vm.wait_text([r'^Romanian$'], timeout=60, stage='stock-installer-language')
         width, height = vm.size
@@ -68,8 +68,17 @@ def open_installer(vm, shortcut, stock):
 
     # Exercise the desktop file rather than falling back to the application menu.
     width, height = vm.size
-    vm.click(width * .955, height * .089, count=2)
-    vm.wait_text(installer, timeout=100, stage='calamares-doble-clic')
+    time.sleep(3)
+    # Exercise both the label and the image of the same desktop shortcut.
+    points = [((left + right) / 2, (top + bottom) / 2), (width * .955, height * .089)]
+    for index, (x, y) in enumerate(points):
+        vm.click(x, y, count=2)
+        try:
+            vm.wait_text(installer, timeout=45, stage='calamares-doble-clic')
+            break
+        except RuntimeError:
+            if index == len(points) - 1:
+                raise
     # Focus the installer body and check the global label separately from its title bar.
     vm.click(width * .50, height * .32)
     vm.wait_text([r'One OS Installer'], timeout=35, stage='nombre-instalador-en-barra',

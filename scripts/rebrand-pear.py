@@ -16,6 +16,7 @@ DESKTOP_FIELD = re.compile(r'^(Name|GenericName|Comment|Keywords)(?:\[[^]]+\])?=
 WEB_MIME = ('text/html', 'application/xhtml+xml', 'x-scheme-handler/http', 'x-scheme-handler/https')
 BROWSER = 'com.ione.onebrowser.desktop'
 VERSION = (BRAND / 'oneos-version').read_text().strip()
+INSTALL_APP = 'calamares-install-debian.desktop'
 INSTALL_COMMAND = '/usr/bin/pkexec /usr/local/sbin/oneos-live-installer'
 WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg'
 APPLICATION_ICONS = {
@@ -99,7 +100,7 @@ def desktop_identity(root, art, logo):
     for directory in ('usr/share/applications', 'usr/share/wayland-sessions', 'etc/xdg/autostart',
                       'etc/skel/.config/autostart', 'home/liveuser/.config/autostart', 'home/liveuser/Desktop'):
         for path in (root / directory).glob('*.desktop'):
-            if not path.is_file() or path.is_symlink() or path.name == BROWSER:
+            if not path.is_file() or path.is_symlink() or path.name in (BROWSER, 'system_install.desktop'):
                 continue
             replace_text(path, lambda text: ''.join(visible(line) if DESKTOP_FIELD.match(line) else line
                                                     for line in text.splitlines(keepends=True)))
@@ -107,18 +108,26 @@ def desktop_identity(root, art, logo):
                 set_values(path, 'Desktop Entry', {'Icon': 'oneos-vivid-' + APPLICATION_ICONS[path.name]})
             if path.name == 'org.kde.discover.desktop':
                 set_values(path, 'Desktop Entry', {'Name': 'One Store', 'Name[es]': 'Tienda de One OS'})
-            if path.name in ('system_install.desktop', 'calamares-install-debian.desktop'):
-                set_values(path, 'Desktop Entry', {'Name': 'Install One OS', 'Name[es]': 'Instalar One OS',
-                                                   'Exec': INSTALL_COMMAND,
-                                                   'Icon': '/usr/share/pixmaps/pearos-logo.png'})
-            if path.name == 'system_install.desktop':
-                path.chmod(0o755)
             if re.search(r'(?m)^Exec=pearos-welcome\b', path.read_text()):
                 set_values(path, 'Desktop Entry', {'Hidden': 'true', 'NoDisplay': 'true'})
+    menu_entry = root / 'usr/share/applications' / INSTALL_APP
+    if not menu_entry.is_file():
+        raise RuntimeError('The registered Live installer is missing')
+    set_values(menu_entry, 'Desktop Entry', {
+        'Name': 'Install One OS', 'Name[es]': 'Instalar One OS',
+        'GenericName': 'System Installer', 'GenericName[es]': 'Instalador del sistema',
+        'Comment': 'Install One OS on this computer', 'Comment[es]': 'Instala One OS en este equipo',
+        'Keywords': 'system;installation;installer;', 'Exec': INSTALL_COMMAND,
+        'Icon': '/usr/share/pixmaps/pearos-logo.png',
+    })
+    # Resolve the desktop shortcut to Plasma's trusted, registered launcher.
     desktop_entry = root / 'home/liveuser/Desktop/system_install.desktop'
-    copy(root / 'usr/share/applications/calamares-install-debian.desktop', desktop_entry)
-    desktop_entry.chmod(0o755)
-    set_values(root / 'home/liveuser/.config/kdeglobals', 'KDE', {'SingleClick': 'false'})
+    desktop_entry.parent.mkdir(parents=True, exist_ok=True)
+    desktop_entry.unlink(missing_ok=True)
+    desktop_entry.symlink_to(f'../../../usr/share/applications/{INSTALL_APP}')
+    live_config = root / 'home/liveuser/.config'
+    set_values(live_config / 'kdeglobals', 'KDE', {'SingleClick': 'false'})
+    set_values(live_config / 'autostart/pearos-notch.desktop', 'Desktop Entry', {'Hidden': 'true'})
 
     for destination in ('etc/xdg/mimeapps.list', 'etc/skel/.config/mimeapps.list', 'home/liveuser/.config/mimeapps.list'):
         set_values(root / destination, 'Default Applications', {mime: BROWSER + ';' for mime in WEB_MIME})
