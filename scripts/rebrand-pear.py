@@ -293,6 +293,18 @@ def configure_offline_install(root):
     print('Verified offline installer packages: ' + ', '.join(required), flush=True)
 
 
+def configure_installer_entropy(root):
+    config = root / 'etc/calamares/modules/machineid.conf'
+    lines = config.read_text().splitlines(keepends=True)
+    if not (root / 'var/lib/systemd').is_dir() or not any(
+            line.strip() == '- /var/lib/systemd/random-seed' for line in lines):
+        raise RuntimeError('The systemd entropy destination is missing from the pinned base')
+    # Only systemd consumes a saved seed on this image. The legacy urandom
+    # location is absent in the Live filesystem and can abort machineid.
+    config.write_text(''.join(line for line in lines
+                              if line.strip() != '- /var/lib/urandom/random-seed'))
+
+
 def configure_installed_boot(root):
     defaults = root / 'etc/default/grub'
     settings = defaults.read_text()
@@ -346,6 +358,7 @@ def install_identity(root, logo):
     replace_text(root / 'etc/issue.net', visible)
     (root / 'etc/hostname').write_text('oneos\n')
     replace_text(root / 'etc/hosts', lambda text: text.rstrip() + '\n127.0.1.1\toneos\n')
+    configure_installer_entropy(root)
     configure_installed_boot(root)
     grub_theme = root / 'usr/share/grub/themes/pearOS'
     replace_text(grub_theme / 'theme.txt', visible)

@@ -122,7 +122,8 @@ def install(vm, *, stock=False):
                                 timeout=120, stage='installer-confirm')
     if ' '.join(row['text'] for row in confirmation).lower() == 'install now':
         vm.click_text(r'^Install Now$', 'installer-confirm-erase')
-    failure = r'Package Manager error|Installation Failed|Error del gestor de paquetes|Error de instalaci[oó]n'
+    failure = (r'Package Manager error|Installation Failed|Error del gestor de paquetes|'
+               r'Error de instalaci[oó]n|La instalaci[oó]n ha fallado|Could not create new random file')
     result = vm.wait_text([failure, r'All done', r'Installation is complete', r'Installation complete', r'Restart now'],
                           timeout=1180, stage='07-installation-result', keep_awake=True)
     message = ' '.join(word['text'] for word in result)
