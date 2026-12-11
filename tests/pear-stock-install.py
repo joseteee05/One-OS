@@ -215,19 +215,16 @@ def open_from_launcher(vm, executable):
 
 def verify_bix(vm):
     open_from_launcher(vm, 'oneos-bix')
-    # The low-contrast placeholder is readable in a crop, while full-screen OCR
-    # prioritizes the shell panels. Use the recognized entry to place the click.
-    scale = 3
-    entry = vm.wait_text([r'Busca\s+o+\s+pregunta\s+a\s+BIX'], timeout=70,
-                         stage='bix-barra-wayland', region=(.34, .466, .59, .519),
-                         alternate=(.334, .401, .60, .538), magnification=scale, psm=11)
-    word = entry[len(entry) // 2]
-    vm.click((word['left'] + int(word['width']) / 2) / scale,
-             (word['top'] + int(word['height']) / 2) / scale)
+    # BIX focuses its entry on launch. Confirm the visible title before
+    # typing, since GTK renders the placeholder at a lower contrast.
+    vm.wait_text([r'Asistente local'], timeout=70, stage='bix-barra-wayland',
+                 region=(.35,.372,.58,.435), alternate=(.34,.40,.62,.466),
+                 magnification=3, psm=7)
     vm.text('dime la hora', interval=.1)
     vm.key('ret')
     vm.wait_text([r'Son las'], timeout=25, stage='bix-respuesta-local',
-                 region=(.32, .50, .69, .66), magnification=scale, psm=11)
+                 region=(.32, .50, .69, .66), alternate=(.33,.51,.66,.587),
+                 magnification=3, psm=11)
     vm.key('esc')
 
 
