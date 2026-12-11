@@ -93,13 +93,13 @@ def desktop_identity(root, art, logo):
         directory = root / config
         for path in directory.glob('*appletsrc'):
             text = path.read_text()
-            if config.startswith('home/'):
-                # The optional weather widget remains available to add from Plasma.
-                sections = re.split(r'(?m)(?=^\[)', text)
-                weather = [entry.partition('\n')[0] for entry in sections
-                           if re.search(r'(?m)^plugin=PearWeather$', entry)]
-                text = ''.join(entry for entry in sections if not any(
-                    entry.startswith(group + '\n') or entry.startswith(group + '[') for group in weather))
+            # Apply the same defaults to the Live and newly created user sessions.
+            # The weather widget remains available to add from Plasma.
+            sections = re.split(r'(?m)(?=^\[)', text)
+            weather = [entry.partition('\n')[0] for entry in sections
+                       if re.search(r'(?m)^plugin=PearWeather$', entry)]
+            text = ''.join(entry for entry in sections if not any(
+                entry.startswith(group + '\n') or entry.startswith(group + '[') for group in weather))
             text = re.sub(r'(?m)^(Image|PreviewImage)=(?:file://)?/usr/share/(?:extras/wallpapers|wallpapers)/.+$',
                           lambda match: f'{match[1]}={WALLPAPER}', text)
             text = re.sub(r'(?m)^launchers=.*$', lambda match: match[0].replace(
@@ -113,10 +113,11 @@ def desktop_identity(root, art, logo):
             set_values(directory / toolkit / 'settings.ini', 'Settings',
                        {'gtk-decoration-layout': ':minimize,maximize,close'})
 
-    # Stock acceleration stays enabled. Use KWin's native blur for the glass surfaces.
+    # Use the same compositor defaults in both sessions and avoid the effects on translucent menus.
     for config in ('etc/xdg', 'etc/skel/.config', 'home/liveuser/.config'):
         set_values(root / config / 'kwinrc', 'Plugins', {
-            'blurEnabled': 'true', 'forceblurEnabled': 'false',
+            'blurEnabled': 'false', 'contrastEnabled': 'false', 'forceblurEnabled': 'false',
+            'translucencyEnabled': 'false',
             'kwin4_effect_pearostinterEnabled': 'false', 'libkwin4_effect_pearostinterEnabled': 'false',
         })
 
@@ -142,6 +143,15 @@ def desktop_identity(root, art, logo):
     plasmoids = root / 'usr/share/plasma/plasmoids'
     replace_text(plasmoids / 'PearAppTitle/contents/config/main.xml',
                  lambda text: text.replace('<default>Pinder</default>', '<default>ONE OS</default>'))
+    app_title = plasmoids / 'PearAppTitle/contents/ui/main.qml'
+    replace_text(app_title, lambda text: text.replace('Tools.getText()', '''
+        {
+            const label = String(Tools.getText() || "")
+            const app = activeTaskItem ? activeTaskItem.appName : ""
+            if (/^calamares(?:\\.desktop)?$/i.test(app) || /^calamares$/i.test(label.trim()))
+                return Qt.locale().name.startsWith("es") ? "Instalador de One OS" : "One OS Installer"
+            return label
+        }'''.strip(), 1))
     menu = plasmoids / 'xyz.pearos.pearmenu/contents'
     replace_text(menu / 'config/main.xml', lambda text: text
                  .replace('<default>system-overview</default>', '<default>/usr/bin/oneos-settings</default>')
@@ -313,6 +323,9 @@ def install_identity(root, logo):
     replace_text(grub_theme / 'theme.txt', visible)
     copy(logo.with_name('oneos-boot.png'), grub_theme / 'background.png')
 
+    replace_text(root / 'etc/calamares/modules/shellprocess-pearos-autouser.conf',
+                 lambda text: text.replace('Configure pearOS default user', 'Prepare One OS setup')
+                 .replace('Name=pearOS Post Install', 'Name=One OS Setup'))
     branding = root / 'etc/calamares/branding/pearOS'
     replace_text(branding / 'branding.desc', lambda text: re.sub(
         r'(?m)^(\s*(?:version|shortVersion):)[^\n]*$', rf'\g<1> "{VERSION}"', re.sub(

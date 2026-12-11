@@ -80,6 +80,10 @@ def open_installer(vm, shortcut, stock):
         vm.text('konsole --hold -e /usr/bin/pkexec /usr/local/sbin/oneos-live-installer')
         vm.key('ret')
         vm.wait_text(installer, timeout=70, stage='calamares-with-console')
+    # Focus the installer body and check the global label separately from its title bar.
+    vm.click(width * .50, height * .32)
+    vm.wait_text([r'One OS Installer'], timeout=35, stage='nombre-instalador-en-barra',
+                 region=(.025, 0, .34, .058), psm=11)
 
 
 def next_installer_page(vm, marker, stage):
@@ -127,7 +131,7 @@ def install(vm, *, stock=False):
     vm.command('quit')
 
 
-def verify_first_disk_boot(vm, evidence, complete_setup=False):
+def verify_first_disk_boot(vm, evidence, complete_setup=False, *, filename='arranque-desde-disco.png'):
     first = vm.wait_text([FIRST_SETUP, r'^Continue$'], timeout=250,
                          stage='installed-first-setup', alternate=SETUP_BUTTON)
     if not re.search(FIRST_SETUP, ' '.join(word['text'] for word in first), re.I):
@@ -135,7 +139,7 @@ def verify_first_disk_boot(vm, evidence, complete_setup=False):
         vm.wait_text([FIRST_SETUP], timeout=70, stage='installed-country-or-language')
     vm.command('screendump', filename=str(vm.image))
     with Image.open(vm.image) as screen:
-        screen.save(evidence / 'arranque-desde-disco.png')
+        screen.save(evidence / filename)
     if not complete_setup:
         vm.command('quit')
 
@@ -381,6 +385,11 @@ def main():
             return
         install_and_start_setup(tools, directory, disk, iso, firmware, stock=args.stock,
                                 complete_setup=args.complete_setup, offline_usb=args.offline_usb)
+        if args.offline_usb and not args.complete_setup:
+            fallback_firmware = tools.uefi_options(directory, 'OVMF_VARS-fallback.fd')
+            with tools.Qemu(directory, disk, '-boot', 'order=c', *fallback_firmware) as vm:
+                verify_first_disk_boot(vm, tools.EVIDENCE, filename='arranque-efi-sin-entrada-previa.png')
+            print('PASS: The internal disk started with fresh UEFI variables and no keyboard input.', flush=True)
         if args.complete_setup:
             # The first disk boot used the firmware that ran Calamares. Fresh
             # variables also exercise the fallback for firmware that loses boot entries.
