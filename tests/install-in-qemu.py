@@ -102,14 +102,15 @@ class Qemu:
         self.command('input-send-event', events=move)
         time.sleep(0.15)
 
-    def click(self, x, y):
+    def click(self, x, y, *, count=1):
         press = {'type': 'btn', 'data': {'down': True, 'button': 'left'}}
         release = {'type': 'btn', 'data': {'down': False, 'button': 'left'}}
         self.move(x, y)
-        self.command('input-send-event', events=[press])
-        time.sleep(0.1)
-        self.command('input-send-event', events=[release])
-        time.sleep(0.15)
+        for _ in range(count):
+            self.command('input-send-event', events=[press])
+            time.sleep(0.08)
+            self.command('input-send-event', events=[release])
+            time.sleep(0.08)
 
     def screen_text(self, *, raw=False, region=None, magnification=2, psm=None):
         self.command('screendump', filename=str(self.image))

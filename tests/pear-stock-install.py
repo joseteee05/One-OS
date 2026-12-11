@@ -15,7 +15,7 @@ from PIL import Image
 DESKTOP_SHORTCUT = r'(?:Install|Instalar)\W+(?:One\W+OS|pear\W*OS)'
 LIVE_ENTRY = r'(?:One OS|pear\s*OS) Live'
 FIRST_SETUP = r'(?:Select|Choose) Your (?:Country|Language)|Written and Spoken|Choose a language'
-SETUP_BUTTON = (.40, .86, .61, .97)
+SETUP_BUTTON = (.23, .54, .77, .98)
 INSTALL_SHORTCUT_AREA = (.88, .105, 1, .205)
 
 
@@ -66,20 +66,10 @@ def open_installer(vm, shortcut, stock):
         vm.wait_text(installer, timeout=100, stage='stock-calamares-open')
         return
 
-    # The label may be split by OCR, but this branded shortcut occupies the
-    # top-right desktop corner. Enter also works when the desktop uses double-click.
+    # Exercise the desktop file rather than falling back to the application menu.
     width, height = vm.size
-    vm.click(width * .955, height * .089)
-    vm.key('ret')
-    try:
-        vm.wait_text(installer, timeout=55, stage='calamares-open')
-    except RuntimeError:
-        # Goldwing assigns Alt+Space to its application launcher and Alt+F2 to KRunner.
-        vm.key('alt', 'f2')
-        time.sleep(2)
-        vm.text('konsole --hold -e /usr/bin/pkexec /usr/local/sbin/oneos-live-installer')
-        vm.key('ret')
-        vm.wait_text(installer, timeout=70, stage='calamares-with-console')
+    vm.click(width * .955, height * .089, count=2)
+    vm.wait_text(installer, timeout=100, stage='calamares-doble-clic')
     # Focus the installer body and check the global label separately from its title bar.
     vm.click(width * .50, height * .32)
     vm.wait_text([r'One OS Installer'], timeout=35, stage='nombre-instalador-en-barra',
@@ -133,7 +123,7 @@ def install(vm, *, stock=False):
 
 
 def verify_first_disk_boot(vm, evidence, complete_setup=False, *, filename='arranque-desde-disco.png'):
-    first = vm.wait_text([FIRST_SETUP, r'^Continue$'], timeout=250,
+    first = vm.wait_text([FIRST_SETUP, r'Welcome to One OS', r'^Continue$'], timeout=250,
                          stage='installed-first-setup', alternate=SETUP_BUTTON)
     if not re.search(FIRST_SETUP, ' '.join(word['text'] for word in first), re.I):
         vm.click_text(r'^Continue$', 'installed-start-setup', timeout=35, region=SETUP_BUTTON)
@@ -415,6 +405,12 @@ def main():
             fallback_firmware = tools.uefi_options(directory, 'OVMF_VARS-fallback.fd')
             with tools.Qemu(directory, disk, '-boot', 'order=c', *fallback_firmware, network=True) as vm:
                 sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
+                open_from_launcher(vm, 'konsole')
+                vm.wait_text([r'Konsole'], timeout=60, stage='terminal-visual')
+                vm.text('kreadconfig6 --file kwinrc --group Windows --key Placement')
+                vm.key('ret')
+                vm.wait_text([r'^Centered$'], timeout=60, stage='posicion-centrada')
+                vm.key('alt', 'f4')
                 verify_apps(vm, 'instalado')
                 vm.key('meta_l', 'l')
                 time.sleep(2)

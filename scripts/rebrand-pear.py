@@ -63,6 +63,35 @@ def replace_text(path, function):
             path.write_text(updated)
 
 
+def installed_visual_defaults(root):
+    profile = root / 'etc/skel/.config'
+    set_values(profile / 'kwinrc', 'Windows', {'Placement': 'Centered'})
+    effects = ('macsimize6', 'truely-maximized', 'magiclamp', 'sheet', 'pearos-busywatcher')
+    set_values(profile / 'kwinrc', 'Plugins', {name + 'Enabled': 'false' for name in effects})
+    set_values(profile / 'kdeglobals', 'KDE', {'AnimationDurationFactor': '0.65'})
+    set_values(profile / 'autostart/pearos-notch.desktop', 'Desktop Entry', {'Hidden': 'true'})
+
+    layout = profile / 'plasma-org.kde.plasma.desktop-appletsrc'
+    dock = re.search(r'(?m)^\[(Containments\]\[\d+\]\[Applets\]\[\d+)\]\n[^\[]*?^plugin=PearDock$',
+                     layout.read_text())
+    if not dock:
+        raise RuntimeError('The installed desktop dock configuration is missing')
+    set_values(layout, dock[1] + '][Configuration][General', {'skinBlur': 'false'})
+
+    dock_qml = root / 'usr/share/plasma/plasmoids/PearDock/contents/ui/main.qml'
+    source = dock_qml.read_text()
+    for setting in ('blur', 'liquidGelEffect'):
+        original = f'{setting}: config.{setting},'
+        if source.count(original) != 1:
+            raise RuntimeError(f'The dock {setting} option has changed')
+        source = source.replace(original, f'{setting}: Plasmoid.configuration.skinBlur && config.{setting},')
+    if 'function onSkinNameChanged()' not in source:
+        raise RuntimeError('The dock skin change handler has changed')
+    source = source.replace('function onSkinNameChanged()', 'function onSkinBlurChanged() { loadSkinConfig(); }\n'
+                            '            function onSkinNameChanged()', 1)
+    dock_qml.write_text(source)
+
+
 def desktop_identity(root, art, logo):
     apps = root / 'usr/share/icons/hicolor/256x256/apps'
     for image in sorted(art.glob('*.png')):
@@ -86,6 +115,11 @@ def desktop_identity(root, art, logo):
                 path.chmod(0o755)
             if re.search(r'(?m)^Exec=pearos-welcome\b', path.read_text()):
                 set_values(path, 'Desktop Entry', {'Hidden': 'true', 'NoDisplay': 'true'})
+    desktop_entry = root / 'home/liveuser/Desktop/system_install.desktop'
+    copy(root / 'usr/share/applications/calamares-install-debian.desktop', desktop_entry)
+    desktop_entry.chmod(0o755)
+    set_values(root / 'home/liveuser/.config/kdeglobals', 'KDE', {'SingleClick': 'false'})
+
     for destination in ('etc/xdg/mimeapps.list', 'etc/skel/.config/mimeapps.list', 'home/liveuser/.config/mimeapps.list'):
         set_values(root / destination, 'Default Applications', {mime: BROWSER + ';' for mime in WEB_MIME})
 
@@ -120,6 +154,8 @@ def desktop_identity(root, art, logo):
             'translucencyEnabled': 'false',
             'kwin4_effect_pearostinterEnabled': 'false', 'libkwin4_effect_pearostinterEnabled': 'false',
         })
+
+    installed_visual_defaults(root)
 
     for theme in ('pearOS', 'pearOS-dark'):
         splash = root / 'usr/share/plasma/look-and-feel' / theme / 'contents/splash/images/drawing.svg'
@@ -234,8 +270,176 @@ def oneos_apps(root):
     (root / 'etc/oneos-plasma-release').write_text(VERSION + '\n')
 
 
+def first_setup_rendering(setup):
+    wizard = setup / 'gtkapp'
+    main = wizard / '__main__.py'
+    source, renderer = re.subn(
+        r'(?s)# Gsk\.GLShader.*?(?=\nimport gi)',
+        '# Match the physical and virtual first-run renderer before GTK initializes.\n'
+        'os.environ["GSK_RENDERER"] = "cairo"\n', main.read_text(), count=1)
+    if renderer != 1:
+        raise RuntimeError('The expected first-setup renderer initialization is missing')
+    source = source.replace('from .pages.hello import HelloPage', 'from .pages.oneos_welcome import HelloPage, WelcomePage')
+    source = source.replace('        from .pages.welcome import WelcomePage\n', '')
+    source = source.replace('Gtk.StackTransitionType.CROSSFADE', 'Gtk.StackTransitionType.NONE')
+    source = source.replace('        self.i18n = I18n("en_US")', '''        requested = next((os.environ[key] for key in ("LC_ALL", "LC_MESSAGES", "LANG")
+                          if os.environ.get(key)), "en_US").split(".")[0]
+        if requested not in {language["code"] for language in list_languages()}:
+            requested = "en_US"
+        self.i18n = I18n(requested)
+        self.state.lng = requested''')
+    source = source.replace('from .i18n import I18n', 'from .i18n import I18n, list_languages')
+    main.write_text(source)
+    copy(BRAND / 'oneos-first-setup-welcome.py', wizard / 'pages/oneos_welcome.py')
+
+    style = wizard / 'style.css'
+    style.write_text(style.read_text() + '\n' + (BRAND / 'oneos-first-setup.css').read_text())
+    strings = {
+        'continue': 'Continuar', 'welcome': 'Bienvenido a One OS',
+        'startDescription': 'Configura tu equipo en unos pasos.',
+        'finishDescription': 'Tu cuenta está lista. Termina de preparar el escritorio.',
+        'country': 'Elige tu país o región', 'wifi': 'Selecciona una red Wi‑Fi',
+        'scanning': 'Buscando redes…', 'noNetworks': 'Puedes continuar sin conectarte a una red Wi‑Fi.',
+        'chooseNetwork': 'Elige una red o continúa sin conectarte.', 'password': 'Contraseña',
+        'join': 'Conectar', 'connected': 'Conectado', 'connecting': 'Conectando a ',
+        'connectFailed': 'No se pudo conectar: ', 'unspecifiedError': 'error desconocido',
+    }
+    for language in ('es_ES', 'es_MX'):
+        translation = setup / 'app/i18n' / (language + '.json')
+        data = json.loads(translation.read_text())
+        data['oneosSetup'] = strings
+        translation.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+
+    widgets = wizard / 'widgets.py'
+    source = widgets.read_text()
+    anchor = '        card.set_size_request(800, 600)'
+    compact = '''        monitors = Gdk.Display.get_default().get_monitors()
+        geometry = monitors.get_item(0).get_geometry() if monitors.get_n_items() else None
+        if geometry and (geometry.height < 680 or geometry.width < 848):
+            card.set_size_request(min(800, max(320, geometry.width - 36)),
+                                  min(600, max(300, geometry.height - 70)))
+            scroller = Gtk.ScrolledWindow()
+            scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+            scroller.set_margin_bottom(60)
+            scroller.set_hexpand(True)
+            scroller.set_vexpand(True)
+            scroller.set_child(content)
+            card.append(scroller)
+        else:
+            card.set_size_request(800, 600)
+            card.append(content)'''
+    if source.count(anchor) != 1 or source.count('        card.append(content)\n') != 1:
+        raise RuntimeError('The expected first-setup card layout is missing')
+    source = source.replace('        card.append(content)\n', '').replace(anchor, compact)
+    source = source.replace('from gi.repository import Gtk', 'from gi.repository import Gdk, GLib, Gtk')
+    start = source.index('def make_accessibility_footer():')
+    end = source.index('def page_root(', start)
+    source = source[:start] + '''def make_accessibility_footer():
+    spanish = GLib.get_language_names()[0].lower().startswith("es")
+    text = ("Usa Tabulador para moverte y Intro para activar un control."
+            if spanish else "Use Tab to move and Enter to activate a control.")
+    footer = Gtk.Label(label=text, wrap=True, justify=Gtk.Justification.CENTER)
+    footer.add_css_class("accessibility-footer-label")
+    footer.set_halign(Gtk.Align.CENTER)
+    footer.set_margin_top(14)
+    return footer
+
+
+''' + source[end:]
+    widgets.write_text(source)
+
+    country = wizard / 'pages/country.py'
+    source = country.read_text()
+    start = source.index('    def on_show(self):')
+    end = source.index('    def _on_back(self):', start)
+    source = source[:start] + '''    def on_show(self):
+        if self.app.state.country:
+            self.select_list.select_value(self.app.state.country)
+            return
+        if self._suggestions_applied:
+            return
+        self._suggestions_applied = True
+        locale = self.app.i18n.lng
+        region = locale.split("_")[-1].upper()
+        guess = _LOCALE_REGION_TO_COUNTRY.get(region)
+        if guess in COUNTRIES:
+            items = [(guess, guess), (SEPARATOR, None)]
+            items.extend((country, country) for country in COUNTRIES if country != guess)
+            self.select_list.set_items(items)
+            self.select_list.select_value(guess)
+
+''' + source[end:]
+    source = source.replace('import threading\n', '').replace('from .. import network_backend as netbackend\n', '')
+    source = source.replace('make_title("Select Your Country or Region")',
+                            'make_title(app.t("oneosSetup.country", "Select Your Country or Region"))')
+    source = source.replace('forward_label="Continue"', 'forward_label=app.t("oneosSetup.continue", "Continue")')
+    country.write_text(source)
+    replace_text(wizard / 'pages/common.py',
+                 lambda text: text.replace('scroller.set_margin_top(50)', 'scroller.set_margin_top(22)'))
+
+    wifi = wizard / 'pages/wifi.py'
+    source = wifi.read_text().replace('from gi.repository import Gtk, GLib', 'from gi.repository import Gtk, GLib, Pango')
+    source = source.replace('make_title("Select a Wi-Fi Network")',
+                            'make_title(app.t("oneosSetup.wifi", "Select a Wi-Fi Network"))\n'
+                            '        self.title.add_css_class("oneos-wifi-title")')
+    source = source.replace('make_description("Scanning for networks...")',
+                            'make_description(app.t("oneosSetup.scanning", "Scanning for networks…"))\n'
+                            '        self.status.add_css_class("oneos-wifi-status")')
+    source = source.replace('        self.listbox.add_css_class("wizard-list")\n', '')
+    source = source.replace('        scroller.set_child(self.listbox)',
+                            '        scroller.add_css_class("wizard-list")\n'
+                            '        scroller.set_child(self.listbox)\n'
+                            '        scroller.set_overflow(Gtk.Overflow.HIDDEN)')
+    source = source.replace('scroller.set_propagate_natural_width(False)', 'scroller.set_propagate_natural_width(True)')
+    source = source.replace('scroller.set_min_content_width(520)', 'scroller.set_min_content_width(410)')
+    source = source.replace('scroller.set_max_content_width(520)', 'scroller.set_max_content_width(490)\n'
+                            '        scroller.set_size_request(410, 200)')
+    source = source.replace('scroller.set_min_content_height(180)', 'scroller.set_min_content_height(200)')
+    source = source.replace('scroller.set_max_content_height(180)', 'scroller.set_max_content_height(200)')
+    source = source.replace('placeholder_text="Password"', 'placeholder_text=app.t("oneosSetup.password", "Password")')
+    source = source.replace('Gtk.Button(label="Join")', 'Gtk.Button(label=app.t("oneosSetup.join", "Join"))')
+    source = source.replace('forward_label="Continue"', 'forward_label=app.t("oneosSetup.continue", "Continue")')
+    source = source.replace('self.status.set_label("Scanning for networks...")',
+                            'self.status.set_label(self.app.t("oneosSetup.scanning", "Scanning for networks…"))')
+    source = source.replace('self.status.set_label("No networks found. You can continue without Wi-Fi.")',
+                            'self.status.set_label(self.app.t("oneosSetup.noNetworks", "You can continue without Wi-Fi."))')
+    source = source.replace('self.status.set_label("Select a network to join, or skip for now.")',
+                            'self.status.set_label(self.app.t("oneosSetup.chooseNetwork", "Choose a network or continue without one."))')
+    start = source.index('            label_text = net["ssid"]')
+    end = source.index('            self.listbox.append(row)', start)
+    source = source[:start] + '''            row.ssid = net["ssid"]
+            row.secured = bool(net["security"] and net["security"] != "--")
+            connected = self.app.t("oneosSetup.connected", "Connected")
+            label_text = row.ssid + (" · " + connected if net["active"] else "")
+            label = Gtk.Label(label=label_text, xalign=0, hexpand=True)
+            label.set_ellipsize(Pango.EllipsizeMode.END)
+            label.set_max_width_chars(32)
+            label.set_tooltip_text(label_text)
+            box.append(label)
+            if row.secured:
+                box.append(Gtk.Image.new_from_icon_name("changes-prevent-symbolic"))
+            meta = Gtk.Label(label=f'{net["signal"]}%')
+            meta.set_margin_end(10)
+            box.append(meta)
+            row.set_child(box)
+''' + source[end:]
+    source = source.replace('        self._selected_ssid = row.ssid',
+                            '        if self._selected_ssid != row.ssid:\n'
+                            '            self.password_entry.set_text("")\n'
+                            '        self._selected_ssid = row.ssid')
+    source = source.replace('self.status.set_label("Connecting to " + self._selected_ssid + "...")',
+                            'self.status.set_label(self.app.t("oneosSetup.connecting", "Connecting to ") + self._selected_ssid + "…")')
+    source = source.replace('self.status.set_label("Connected.")',
+                            'self.status.set_label(self.app.t("oneosSetup.connected", "Connected."))')
+    source = source.replace('self.status.set_label("Could not connect: " + (error or "unknown error"))',
+                            'self.status.set_label(self.app.t("oneosSetup.connectFailed", "Could not connect: ") +\n'
+                            '                                  (error or self.app.t("oneosSetup.unspecifiedError", "unknown error")))')
+    wifi.write_text(source)
+
+
 def local_first_setup(root):
     setup = root / 'usr/share/pearOS-installer/post-install'
+    first_setup_rendering(setup)
     main = setup / 'gtkapp/__main__.py'
     contents = main.read_text()
     anchor = '        self.stack.set_visible_child_name(name)\n'
@@ -268,7 +472,13 @@ def local_first_setup(root):
     contents = contents.replace('Current=pearOS', 'Current=oneos')
     contents = contents.replace('purge -y electron npm plasma-sdk discover pearos-livecd-desktop',
                                 'purge -y pearos-livecd-desktop')
+    contents = contents.replace('# Log on desktop (default user when post-install runs after first boot)',
+                                '# Keep the privileged setup log separate from the desktop.')
+    contents = contents.replace('LOG_DIR="/home/default/Desktop"\nmkdir -p "$LOG_DIR"',
+                                'LOG_DIR="/var/log/oneos"\ninstall -d -m0700 "$LOG_DIR"')
     finalizer.write_text(contents)
+    replace_text(finish, lambda text: text.replace('/home/default/Desktop/post-install.log',
+                                                   '/var/log/oneos/post-install.log'))
 
 
 def configure_offline_install(root):

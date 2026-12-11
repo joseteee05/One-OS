@@ -1,0 +1,58 @@
+.oneos-setup-welcome {
+  padding: 37px;
+  border-radius: 24px;
+  background: #172342;
+}
+.oneos-setup-welcome .oneos-welcome-title {
+  color: #ffffff;
+  font-size: 32px;
+  font-weight: 700;
+}
+.oneos-setup-welcome .oneos-welcome-subtitle {
+  color: #d7e4ff;
+  font-size: 16px;
+}
+.oneos-setup-welcome .nav-button {
+  background: #3156bc;
+  color: #ffffff;
+  font-weight: 700;
+}
+.oneos-setup-welcome .nav-button:hover {
+  background: #3b63cf;
+}
+
+.wizard-list {
+  border: 1px solid #9aaccd;
+  border-radius: 10px;
+}
+.wizard-list:focus-within {
+  border-width: 1px;
+  border-color: #3b68c7;
+}
+.wizard-list row {
+  min-height: 29px;
+}
+.wizard-list label {
+  color: #1b2944;
+  font-size: 15px;
+}
+window.dark-mode .wizard-list label {
+  color: #f0f3ff;
+}
+.wizard-list row:selected label {
+  color: #ffffff;
+}
+window.dark-mode .wizard-list row:selected label {
+  color: #ffffff;
+}
+
+.oneos-wifi-title {
+  font-size: 21px;
+}
+.oneos-wifi-status {
+  color: #475576;
+  font-size: 15px;
+}
+window.dark-mode .oneos-wifi-status {
+  color: #c4d2ec;
+}
