@@ -1,4 +1,4 @@
-name: ONE OS 12.0.1
+name: ONE OS 12.0.2
 
 on:
   push:
@@ -36,7 +36,7 @@ jobs:
   live:
     if: >-
       github.ref == 'refs/heads/one-os-12.0-pear' ||
-      (github.ref == 'refs/heads/one-os-installed-fixes' && github.event_name == 'workflow_dispatch' && inputs.preview)
+      (github.ref == 'refs/heads/one-os-bix-interface' && github.event_name == 'workflow_dispatch' && inputs.preview)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -114,18 +114,18 @@ jobs:
       - name: Verify the native desktop, Settings and NetworkManager in Live
         id: live
         if: ${{ !inputs.preview }}
-        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.1-x86_64.iso --live-only --evidence evidence/live
+        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.2-x86_64.iso --live-only --evidence evidence/live
 
       - name: Verify that the private preview boots to its Live desktop
         id: preview-live
         if: ${{ inputs.preview }}
-        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.1-x86_64.iso --firmware uefi --verify-bix --evidence evidence/live
+        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.2-x86_64.iso --firmware uefi --verify-bix --evidence evidence/live
 
       - name: Retain Live screenshots before installation testing
         if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-Live-capturas
+          name: ONE-OS-12.0.2-Live-capturas
           path: evidence/live/
           if-no-files-found: ignore
           retention-days: 7
@@ -133,7 +133,7 @@ jobs:
       - name: Install the preview offline from USB and boot from disk
         id: preview-install
         if: ${{ inputs.preview && !cancelled() && steps.assemble.outcome == 'success' }}
-        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.1-x86_64.iso --offline-usb --evidence evidence/installed
+        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.2-x86_64.iso --offline-usb --evidence evidence/installed
 
       - name: Verify the signature of the in-place update test package
         id: signed
@@ -152,33 +152,33 @@ jobs:
       - name: Install, boot from disk, and verify updates and recovery
         if: ${{ !cancelled() && steps.signed.outcome == 'success' }}
         run: |
-          /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.1-x86_64.iso \
+          /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.2-x86_64.iso \
             --offline-usb --complete-setup --update "$RUNNER_TEMP/oneos-update.iso" --evidence evidence/installed
 
       - name: Retain installed-system screenshots and verification logs
         if: ${{ !cancelled() && steps.signed.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-instalacion-pruebas
+          name: ONE-OS-12.0.2-instalacion-pruebas
           path: evidence/installed/
           if-no-files-found: ignore
           retention-days: 7
 
       - name: Verify the legacy BIOS Live path
         if: ${{ !inputs.preview && !cancelled() && steps.assemble.outcome == 'success' }}
-        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.1-x86_64.iso --firmware bios --evidence evidence/bios
+        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.2-x86_64.iso --firmware bios --evidence evidence/bios
 
       - name: Check Secure Boot independently
         id: secureboot
         if: ${{ !inputs.preview && !cancelled() && steps.assemble.outcome == 'success' }}
         continue-on-error: true
-        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.1-x86_64.iso --firmware secureboot --evidence evidence/secureboot
+        run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.2-x86_64.iso --firmware secureboot --evidence evidence/secureboot
 
       - name: Upload virtual machine screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-capturas
+          name: ONE-OS-12.0.2-capturas
           path: |
             evidence/
             dist/BUILD-REPORT.txt
@@ -197,7 +197,7 @@ jobs:
           set -o pipefail
           ( cd dist; sha256sum --check SHA256SUMS.txt )
           mkdir relay
-          age --encrypt --recipient "$ONEOS_ISO_RECIPIENT" dist/ONE-OS-12.0.1-x86_64.iso |
+          age --encrypt --recipient "$ONEOS_ISO_RECIPIENT" dist/ONE-OS-12.0.2-x86_64.iso |
             split -b 384M -d -a 2 - relay/part-
           parts=$(find relay -maxdepth 1 -name 'part-[0-9][0-9]' | wc -l)
           (( parts >= 1 && parts <= 16 ))
@@ -213,7 +213,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-envio
+          name: ONE-OS-12.0.2-envio
           path: |
             relay/transfer.txt
             dist/BUILD-REPORT.txt
@@ -223,7 +223,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 0 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-00
+          name: ONE-OS-12.0.2-part-00
           path: relay/part-00
           if-no-files-found: error
           compression-level: 0
@@ -232,7 +232,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 1 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-01
+          name: ONE-OS-12.0.2-part-01
           path: relay/part-01
           if-no-files-found: error
           compression-level: 0
@@ -241,7 +241,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 2 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-02
+          name: ONE-OS-12.0.2-part-02
           path: relay/part-02
           if-no-files-found: error
           compression-level: 0
@@ -250,7 +250,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 3 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-03
+          name: ONE-OS-12.0.2-part-03
           path: relay/part-03
           if-no-files-found: error
           compression-level: 0
@@ -259,7 +259,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 4 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-04
+          name: ONE-OS-12.0.2-part-04
           path: relay/part-04
           if-no-files-found: error
           compression-level: 0
@@ -268,7 +268,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 5 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-05
+          name: ONE-OS-12.0.2-part-05
           path: relay/part-05
           if-no-files-found: error
           compression-level: 0
@@ -277,7 +277,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 6 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-06
+          name: ONE-OS-12.0.2-part-06
           path: relay/part-06
           if-no-files-found: error
           compression-level: 0
@@ -286,7 +286,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 7 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-07
+          name: ONE-OS-12.0.2-part-07
           path: relay/part-07
           if-no-files-found: error
           compression-level: 0
@@ -295,7 +295,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 8 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-08
+          name: ONE-OS-12.0.2-part-08
           path: relay/part-08
           if-no-files-found: error
           compression-level: 0
@@ -304,7 +304,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 9 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-09
+          name: ONE-OS-12.0.2-part-09
           path: relay/part-09
           if-no-files-found: error
           compression-level: 0
@@ -313,7 +313,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 10 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-10
+          name: ONE-OS-12.0.2-part-10
           path: relay/part-10
           if-no-files-found: error
           compression-level: 0
@@ -322,7 +322,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 11 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-11
+          name: ONE-OS-12.0.2-part-11
           path: relay/part-11
           if-no-files-found: error
           compression-level: 0
@@ -331,7 +331,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 12 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-12
+          name: ONE-OS-12.0.2-part-12
           path: relay/part-12
           if-no-files-found: error
           compression-level: 0
@@ -340,7 +340,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 13 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-13
+          name: ONE-OS-12.0.2-part-13
           path: relay/part-13
           if-no-files-found: error
           compression-level: 0
@@ -349,7 +349,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 14 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-14
+          name: ONE-OS-12.0.2-part-14
           path: relay/part-14
           if-no-files-found: error
           compression-level: 0
@@ -358,7 +358,7 @@ jobs:
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' && fromJSON(steps.transfer.outputs.parts || '0') > 15 }}
         uses: actions/upload-artifact@v4
         with:
-          name: ONE-OS-12.0.1-part-15
+          name: ONE-OS-12.0.2-part-15
           path: relay/part-15
           if-no-files-found: error
           compression-level: 0

@@ -219,15 +219,15 @@ def verify_bix(vm):
     # prioritizes the shell panels. Use the recognized entry to place the click.
     scale = 3
     entry = vm.wait_text([r'Busca\s+o+\s+pregunta\s+a\s+BIX'], timeout=70,
-                         stage='bix-barra-wayland', region=(.346, .447, .623, .489),
-                         alternate=(.34, .431, .626, .493), magnification=scale, psm=7)
+                         stage='bix-barra-wayland', region=(.34, .466, .59, .519),
+                         alternate=(.334, .401, .60, .538), magnification=scale, psm=11)
     word = entry[len(entry) // 2]
     vm.click((word['left'] + int(word['width']) / 2) / scale,
              (word['top'] + int(word['height']) / 2) / scale)
     vm.text('dime la hora', interval=.1)
     vm.key('ret')
     vm.wait_text([r'Son las'], timeout=25, stage='bix-respuesta-local',
-                 region=(.32, .46, .69, .60), magnification=scale, psm=11)
+                 region=(.32, .50, .69, .66), magnification=scale, psm=11)
     vm.key('esc')
 
 

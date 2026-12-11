@@ -293,6 +293,36 @@ def configure_offline_install(root):
     print('Verified offline installer packages: ' + ', '.join(required), flush=True)
 
 
+def configure_installed_boot(root):
+    defaults = root / 'etc/default/grub'
+    settings = defaults.read_text()
+    settings = re.sub(r'(?m)^GRUB_DISTRIBUTOR=.*$', 'GRUB_DISTRIBUTOR="One OS"', settings)
+    settings = re.sub(r'(?m)^GRUB_TIMEOUT_STYLE=.*\n', '', settings)
+    settings = re.sub(r'(?m)^GRUB_TIMEOUT=\d+$', 'GRUB_TIMEOUT_STYLE=hidden\nGRUB_TIMEOUT=2', settings)
+
+    # These options apply only to normal Linux entries. GRUB still makes its
+    # diagnostic and recovery entries available through Advanced options.
+    arguments = ('quiet', 'splash', 'loglevel=3', 'systemd.show_status=error',
+                 'rd.systemd.show_status=error', 'vt.global_cursor_default=0')
+
+    def default_arguments(match):
+        flags = tuple(flag for flag in match[1].split()
+                      if flag.partition('=')[0] not in {arg.partition('=')[0] for arg in arguments})
+        return f'GRUB_CMDLINE_LINUX_DEFAULT="{" ".join(flags + arguments)}"'
+
+    settings, count = re.subn(r'(?m)^GRUB_CMDLINE_LINUX_DEFAULT="([^"]*)"$', default_arguments, settings)
+    if count != 1:
+        raise RuntimeError('Unexpected default GRUB command line in the pinned base')
+    defaults.write_text(settings)
+
+    # The Debian generator has a separate switch for its own loading messages.
+    generator = root / 'etc/grub.d/10_linux'
+    script, count = re.subn(r'(?m)^quiet_boot="[01]"$', 'quiet_boot="1"', generator.read_text())
+    if count != 1:
+        raise RuntimeError('Unexpected quiet boot setting in the pinned GRUB generator')
+    generator.write_text(script)
+
+
 def install_identity(root, logo):
     installer = root / 'usr/local/sbin/oneos-live-installer'
     copy(BRAND / 'oneos-live-installer', installer)
@@ -316,9 +346,7 @@ def install_identity(root, logo):
     replace_text(root / 'etc/issue.net', visible)
     (root / 'etc/hostname').write_text('oneos\n')
     replace_text(root / 'etc/hosts', lambda text: text.rstrip() + '\n127.0.1.1\toneos\n')
-    replace_text(root / 'etc/default/grub', lambda text: re.sub(
-        r'(?m)^GRUB_TIMEOUT=\d+$', 'GRUB_TIMEOUT_STYLE=hidden\nGRUB_TIMEOUT=2',
-        re.sub(r'(?m)^GRUB_DISTRIBUTOR=.*$', 'GRUB_DISTRIBUTOR="One OS"', text)))
+    configure_installed_boot(root)
     grub_theme = root / 'usr/share/grub/themes/pearOS'
     replace_text(grub_theme / 'theme.txt', visible)
     copy(logo.with_name('oneos-boot.png'), grub_theme / 'background.png')
