@@ -215,12 +215,19 @@ def open_from_launcher(vm, executable):
 
 def verify_bix(vm):
     open_from_launcher(vm, 'oneos-bix')
-    vm.wait_text([r'Busca o pregunta a BIX'], timeout=70, stage='bix-barra-wayland', psm=11)
-    width, height = vm.size
-    vm.click(width * .46, height * .50)
+    # The low-contrast placeholder is readable in a crop, while full-screen OCR
+    # prioritizes the shell panels. Use the recognized entry to place the click.
+    scale = 3
+    entry = vm.wait_text([r'Busca\s+o+\s+pregunta\s+a\s+BIX'], timeout=70,
+                         stage='bix-barra-wayland', region=(.346, .447, .623, .489),
+                         alternate=(.34, .431, .626, .493), magnification=scale, psm=7)
+    word = entry[len(entry) // 2]
+    vm.click((word['left'] + word['width'] / 2) / scale,
+             (word['top'] + word['height'] / 2) / scale)
     vm.text('dime la hora', interval=.1)
     vm.key('ret')
-    vm.wait_text([r'Son las'], timeout=25, stage='bix-respuesta-local')
+    vm.wait_text([r'Son las'], timeout=25, stage='bix-respuesta-local',
+                 region=(.32, .46, .69, .60), magnification=scale, psm=11)
     vm.key('esc')
 
 
