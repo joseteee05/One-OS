@@ -16,6 +16,7 @@ DESKTOP_SHORTCUT = r'(?:Install|Instalar)\W+(?:One\W+OS|pear\W*OS)'
 LIVE_ENTRY = r'(?:One OS|pear\s*OS) Live'
 FIRST_SETUP = r'(?:Select|Choose) Your (?:Country|Language)|Written and Spoken|Choose a language'
 SETUP_BUTTON = (.23, .54, .77, .98)
+WELCOME_BUTTON = (.445, .604, .555, .69)
 INSTALL_SHORTCUT_AREA = (.88, .105, 1, .205)
 
 
@@ -134,8 +135,10 @@ def install(vm, *, stock=False):
 def verify_first_disk_boot(vm, evidence, complete_setup=False, *, filename='arranque-desde-disco.png'):
     first = vm.wait_text([FIRST_SETUP, r'Welcome to One OS', r'^Continue$'], timeout=250,
                          stage='installed-first-setup', alternate=SETUP_BUTTON)
-    if not re.search(FIRST_SETUP, ' '.join(word['text'] for word in first), re.I):
-        vm.click_text(r'^Continue$', 'installed-start-setup', timeout=35, region=SETUP_BUTTON)
+    title = ' '.join(word['text'] for word in first)
+    if not re.search(FIRST_SETUP, title, re.I):
+        region, mode = (WELCOME_BUTTON, 7) if re.search(r'Welcome to One OS', title, re.I) else (SETUP_BUTTON, None)
+        vm.click_text(r'^Continue$', 'installed-start-setup', timeout=35, region=region, psm=mode)
         vm.wait_text([FIRST_SETUP], timeout=70, stage='installed-country-or-language')
     vm.command('screendump', filename=str(vm.image))
     with Image.open(vm.image) as screen:
@@ -170,6 +173,12 @@ def finish_first_setup(vm, account, password):
             registered = True
         finished = registered and re.search(r'Welcome to (?:One\s*OS|pear\s*OS)', current, re.I)
         vm.move(15, 35)
+        if finished and re.search(r'Welcome to One\s*OS', current, re.I):
+            vm.click_text(r'^Continue$', 'finish-local-setup', timeout=35, region=WELCOME_BUTTON, psm=7)
+            vm.process.wait(timeout=240)
+            if vm.process.returncode != 0:
+                raise RuntimeError('The installed system did not finish its setup reboot')
+            return
         try:
             choice = vm.wait_text(buttons, timeout=70, stage=f'setup-{step + 1:02d}',
                                   region=(.64, .72, .90, .96), alternate=(.18, .46, .84, .99))

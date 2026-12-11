@@ -14,6 +14,8 @@
 }
 .oneos-setup-welcome .nav-button {
   background: #3156bc;
+}
+.oneos-setup-welcome .nav-button label {
   color: #ffffff;
   font-weight: 700;
 }

@@ -164,8 +164,8 @@ class Qemu:
             screen.save(EVIDENCE / f'{stage}-timeout.png')
         raise RuntimeError(f'{stage}: screen did not show an expected control. Text: {matches}')
 
-    def click_text(self, pattern, stage, timeout=100, *, region=None):
-        line = self.wait_text([pattern], timeout, stage=stage, region=region)
+    def click_text(self, pattern, stage, timeout=100, *, region=None, psm=None):
+        line = self.wait_text([pattern], timeout, stage=stage, region=region, psm=psm)
         left = min(int(row['left']) for row in line)
         right = max(int(row['left']) + int(row['width']) for row in line)
         top = min(int(row['top']) for row in line)
