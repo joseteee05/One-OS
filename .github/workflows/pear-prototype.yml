@@ -33,7 +33,9 @@ concurrency:
 
 jobs:
   live:
-    if: github.ref == 'refs/heads/one-os-12.0-pear'
+    if: >-
+      github.ref == 'refs/heads/one-os-12.0-pear' ||
+      (github.ref == 'refs/heads/one-os-installed-fixes' && github.event_name == 'workflow_dispatch' && inputs.preview)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -178,7 +180,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Stage the single ISO for private delivery
-        if: ${{ success() && steps.assemble.outcome == 'success' }}
+        if: ${{ success() && steps.assemble.outcome == 'success' && github.ref == 'refs/heads/one-os-12.0-pear' }}
         id: transfer
         env:
           ONEOS_PREVIEW: ${{ inputs.preview && 'yes' || 'no' }}
