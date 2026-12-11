@@ -17,6 +17,7 @@ LIVE_ENTRY = r'(?:One OS|pear\s*OS) Live'
 FIRST_SETUP = r'(?:Select|Choose) Your (?:Country|Language)|Written and Spoken|Choose a language'
 SETUP_BUTTON = (.23, .54, .77, .98)
 WELCOME_BUTTON = (.445, .604, .555, .69)
+SETUP_CONTINUE = r'^\W*Continue\W*$'
 INSTALL_SHORTCUT_AREA = (.88, .105, 1, .205)
 
 
@@ -133,12 +134,12 @@ def install(vm, *, stock=False):
 
 
 def verify_first_disk_boot(vm, evidence, complete_setup=False, *, filename='arranque-desde-disco.png'):
-    first = vm.wait_text([FIRST_SETUP, r'Welcome to One OS', r'^Continue$'], timeout=250,
+    first = vm.wait_text([FIRST_SETUP, r'Welcome to One OS', SETUP_CONTINUE], timeout=250,
                          stage='installed-first-setup', alternate=SETUP_BUTTON)
     title = ' '.join(word['text'] for word in first)
     if not re.search(FIRST_SETUP, title, re.I):
         region, mode = (WELCOME_BUTTON, 7) if re.search(r'Welcome to One OS', title, re.I) else (SETUP_BUTTON, None)
-        vm.click_text(r'^Continue$', 'installed-start-setup', timeout=35, region=region, psm=mode)
+        vm.click_text(SETUP_CONTINUE, 'installed-start-setup', timeout=35, region=region, psm=mode)
         vm.wait_text([FIRST_SETUP], timeout=70, stage='installed-country-or-language')
     vm.command('screendump', filename=str(vm.image))
     with Image.open(vm.image) as screen:
@@ -149,8 +150,8 @@ def verify_first_disk_boot(vm, evidence, complete_setup=False, *, filename='arra
 
 def finish_first_setup(vm, account, password):
     registered = False
-    buttons = [r'^(?:Not Now|Set Up Later(?: in Settings)?|Skip)$', r'^Agree$',
-               r'^(?:Continue|Get Started|Use Defaults)$']
+    buttons = [r'^\W*(?:Not Now|Set Up Later(?: in Settings)?|Skip)\W*$', r'^\W*Agree\W*$',
+               r'^\W*(?:Continue|Get Started|Use Defaults)\W*$']
     for step in range(28):
         if vm.process.poll() is not None:
             if registered and vm.process.returncode == 0:
@@ -163,8 +164,8 @@ def finish_first_setup(vm, account, password):
             # The placeholders on this verified setup screen are too faint for OCR.
             # Click their inputs after recognizing the account page heading.
             width, height = vm.size
-            fields = ((.40, .414, account), (.40, .461, account),
-                      (.40, .544, password), (.58, .544, password))
+            fields = ((.40, .425, account), (.40, .475, account),
+                      (.40, .566, password), (.60, .566, password))
             for x, y, value in fields:
                 vm.click(width * x, height * y)
                 vm.key('ctrl', 'a')
@@ -174,14 +175,14 @@ def finish_first_setup(vm, account, password):
         finished = registered and re.search(r'Welcome to (?:One\s*OS|pear\s*OS)', current, re.I)
         vm.move(15, 35)
         if finished and re.search(r'Welcome to One\s*OS', current, re.I):
-            vm.click_text(r'^Continue$', 'finish-local-setup', timeout=35, region=WELCOME_BUTTON, psm=7)
+            vm.click_text(SETUP_CONTINUE, 'finish-local-setup', timeout=35, region=WELCOME_BUTTON, psm=7)
             vm.process.wait(timeout=240)
             if vm.process.returncode != 0:
                 raise RuntimeError('The installed system did not finish its setup reboot')
             return
         try:
             choice = vm.wait_text(buttons, timeout=70, stage=f'setup-{step + 1:02d}',
-                                  region=(.64, .72, .90, .96), alternate=(.18, .46, .84, .99))
+                                  region=(.72, .75, .90, .94), alternate=(.18, .46, .84, .99))
         except (OSError, RuntimeError):
             if registered and vm.process.poll() == 0:
                 # The subsequent disk login still has to verify the new account.
@@ -202,9 +203,14 @@ def finish_first_setup(vm, account, password):
 
 
 def sign_in_to_installed_system(vm, account, password):
-    vm.wait_text([r'Sign in to ONE OS|Password'], timeout=250, stage='installed-login', keep_awake=True)
-    width, height = vm.size
-    vm.click(width * .45, height * .526)
+    heading = vm.wait_text([r'Sign in to ONE OS', r'^\W*Password\W*$'], timeout=250,
+                           stage='installed-login', keep_awake=True, region=(.30, .28, .70, .72), psm=11)
+    label = ' '.join(word['text'] for word in heading)
+    bottom = max(int(word['top']) + int(word['height']) for word in heading) / 2
+    top = min(int(word['top']) for word in heading) / 2
+    # The login card moves vertically when the desktop session selector is visible.
+    field_y = (top + bottom) / 2 - 50 if re.fullmatch(r'\W*Password\W*', label, re.I) else bottom + 30
+    vm.click(vm.size[0] * .45, field_y)
     vm.key('ctrl', 'a')
     vm.text(account)
     vm.key('ret')
