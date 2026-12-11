@@ -66,7 +66,7 @@ def open_installer(vm, shortcut, stock):
         vm.wait_text(installer, timeout=100, stage='stock-calamares-open')
         return
 
-    # Exercise the desktop file rather than falling back to the application menu.
+    # Exercise the native installer shortcut from the desktop.
     width, height = vm.size
     time.sleep(3)
     # Exercise both the label and the image of the same desktop shortcut.

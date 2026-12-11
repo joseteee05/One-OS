@@ -1,0 +1,11 @@
+{
+  "KPlugin": {
+    "Id": "io.oneos.liveinstaller",
+    "Name": "Install One OS",
+    "Name[es]": "Instalar One OS",
+    "Icon": "oneos-logo",
+    "License": "LicenseRef-OneOS-Proprietary"
+  },
+  "NoDisplay": true,
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

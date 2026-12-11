@@ -17,6 +17,7 @@ WEB_MIME = ('text/html', 'application/xhtml+xml', 'x-scheme-handler/http', 'x-sc
 BROWSER = 'com.ione.onebrowser.desktop'
 VERSION = (BRAND / 'oneos-version').read_text().strip()
 INSTALL_APP = 'calamares-install-debian.desktop'
+LIVE_INSTALLER_APPLET = 'io.oneos.liveinstaller'
 INSTALL_COMMAND = '/usr/bin/pkexec /usr/local/sbin/oneos-live-installer'
 WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg'
 APPLICATION_ICONS = {
@@ -93,6 +94,37 @@ def installed_visual_defaults(root):
     dock_qml.write_text(source)
 
 
+def add_live_installer_applet(root, layout):
+    package = BRAND / 'live-installer-applet'
+    target = root / 'usr/share/plasma/plasmoids' / LIVE_INSTALLER_APPLET
+    for name in ('metadata.json', 'contents/ui/main.qml'):
+        copy(package / name, target / name)
+
+    text = layout.read_text()
+    desktop = re.search(r'(?m)^\[Containments\]\[(\d+)\]\n(?=[^\[]*^lastScreen=0$)'
+                        r'[^\[]*?^plugin=org.kde.plasma.folder$', text)
+    if not desktop:
+        raise RuntimeError('The primary Live desktop containment is missing')
+    desktop_section = f'Containments][{desktop[1]}'
+    existing_ids = [int(value) for value in re.findall(r'(?m)^\[Containments\]\[\d+\]\[Applets\]\[(\d+)\]', text)]
+    applet = max(existing_ids) + 1
+    set_values(layout, f'{desktop_section}][Applets][{applet}',
+               {'immutability': '1', 'plugin': LIVE_INSTALLER_APPLET})
+
+    placement = {}
+    section = text[desktop.start():].partition('\n[')[0]
+    for key in re.findall(r'(?m)^(ItemGeometries[^=]*)=', section):
+        previous = re.search(rf'(?m)^{re.escape(key)}=(.*)$', section)[1]
+        width = re.search(r'-(\d+)x', key)
+        x = int(width[1]) - 126 if width else 248
+        placement[key] = f'{previous.rstrip(";")};Applet-{applet}:{x},8,112,88,0;'
+    for width, height in ((1024, 600), (1280, 800), (1366, 768), (1600, 900), (1920, 1080)):
+        key = f'ItemGeometries-{width}x{height}'
+        if key not in placement:
+            placement[key] = f'Applet-{applet}:{width - 126},8,112,88,0;'
+    set_values(layout, desktop_section, placement)
+
+
 def desktop_identity(root, art, logo):
     apps = root / 'usr/share/icons/hicolor/256x256/apps'
     for image in sorted(art.glob('*.png')):
@@ -120,14 +152,10 @@ def desktop_identity(root, art, logo):
         'Keywords': 'system;installation;installer;', 'Exec': INSTALL_COMMAND,
         'Icon': '/usr/share/pixmaps/pearos-logo.png',
     })
-    # Resolve the desktop shortcut to Plasma's trusted, registered launcher.
-    desktop_entry = root / 'home/liveuser/Desktop/system_install.desktop'
-    desktop_entry.parent.mkdir(parents=True, exist_ok=True)
-    desktop_entry.unlink(missing_ok=True)
-    desktop_entry.symlink_to(f'../../../usr/share/applications/{INSTALL_APP}')
+    (root / 'home/liveuser/Desktop/system_install.desktop').unlink(missing_ok=True)
     live_config = root / 'home/liveuser/.config'
-    set_values(live_config / 'kdeglobals', 'KDE', {'SingleClick': 'false'})
     set_values(live_config / 'autostart/pearos-notch.desktop', 'Desktop Entry', {'Hidden': 'true'})
+    add_live_installer_applet(root, live_config / 'plasma-org.kde.plasma.desktop-appletsrc')
 
     for destination in ('etc/xdg/mimeapps.list', 'etc/skel/.config/mimeapps.list', 'home/liveuser/.config/mimeapps.list'):
         set_values(root / destination, 'Default Applications', {mime: BROWSER + ';' for mime in WEB_MIME})
