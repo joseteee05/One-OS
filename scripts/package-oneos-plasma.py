@@ -39,7 +39,10 @@ def build(root, output, version):
             target = stage / source.relative_to(root)
             target.parent.mkdir(parents=True, exist_ok=True)
             if source.is_dir():
-                shutil.copytree(source, target, symlinks=True, ignore=shutil.ignore_patterns('__pycache__'))
+                ignored = ['__pycache__']
+                if source.relative_to(root) == Path('usr/lib/oneos'):
+                    ignored.append('bix')  # Owned by the independent oneos-bix package.
+                shutil.copytree(source, target, symlinks=True, ignore=shutil.ignore_patterns(*ignored))
             else:
                 shutil.copy2(source, target)
         (stage / 'etc/oneos-plasma-release').write_text(version + '\n')

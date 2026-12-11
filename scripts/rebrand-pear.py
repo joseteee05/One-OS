@@ -15,7 +15,7 @@ PRODUCT = re.compile(r'(?<![\w/.-])pear\s*os(?![\w/.-])(?:\s+(?:Goldwing|NiceC0r
 DESKTOP_FIELD = re.compile(r'^(Name|GenericName|Comment|Keywords)(?:\[[^]]+\])?=')
 WEB_MIME = ('text/html', 'application/xhtml+xml', 'x-scheme-handler/http', 'x-scheme-handler/https')
 BROWSER = 'com.ione.onebrowser.desktop'
-VERSION = '12.0'
+VERSION = (BRAND / 'oneos-version').read_text().strip()
 INSTALL_COMMAND = '/usr/bin/pkexec /usr/local/sbin/oneos-live-installer'
 WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg'
 APPLICATION_ICONS = {

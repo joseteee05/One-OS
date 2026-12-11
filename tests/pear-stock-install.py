@@ -213,6 +213,17 @@ def open_from_launcher(vm, executable):
     vm.key('ret')
 
 
+def verify_bix(vm):
+    open_from_launcher(vm, 'oneos-bix')
+    vm.wait_text([r'Busca o pregunta a BIX'], timeout=70, stage='bix-barra-wayland', psm=11)
+    width, height = vm.size
+    vm.click(width * .46, height * .50)
+    vm.text('dime la hora', interval=.1)
+    vm.key('ret')
+    vm.wait_text([r'Son las'], timeout=25, stage='bix-respuesta-local')
+    vm.key('esc')
+
+
 def verify_apps(vm, mode, switch_theme=False):
     settings = [r'System storage|System information|Almacenamiento del sistema']
     if switch_theme:
@@ -340,6 +351,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('iso', type=Path)
     parser.add_argument('--stock', action='store_true', help='exercise the untouched upstream image')
+    parser.add_argument('--verify-bix', action='store_true', help='verify the installed BIX app in the Live desktop')
     parser.add_argument('--live-only', action='store_true', help='verify the desktop and networking in the Live session')
     parser.add_argument('--offline-usb', action='store_true', help='install from a USB image with no network adapter')
     parser.add_argument('--complete-setup', action='store_true', help='create a disposable local account and verify the installed session')
@@ -368,6 +380,8 @@ def main():
                     '-drive', f'if=pflash,format=raw,file={variables}')
             with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware) as vm:
                 boot_to_desktop(vm, firmware=args.firmware)
+                if args.verify_bix:
+                    verify_bix(vm)
                 if args.firmware == 'secureboot':
                     open_from_launcher(vm, 'konsole')
                     vm.wait_text([r'Konsole'], timeout=50, stage='secure-boot-terminal')

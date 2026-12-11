@@ -5,7 +5,8 @@ trap 'printf "Goldwing image assembly failed at line %s\n" "$LINENO" >&2' ERR
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source "$repo/scripts/pear-base.conf"
-image=ONE-OS-12.0-x86_64.iso
+version=$(<"$repo/branding/oneos-version")
+image=ONE-OS-${version}-x86_64.iso
 out="$repo/dist"
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/oneos-pear.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
@@ -14,6 +15,7 @@ base=${ONEOS_PEAR_BASE:-"$work/$base_name"}
 browser=${ONEOS_BROWSER_DEB:?One Browser package is required}
 vivid=${ONEOS_ICON_ART:?The supplied Vivid icon pack is required}
 settings=${ONEOS_SETTINGS_BINARY:?The native One OS Settings executable is required}
+bix=${ONEOS_BIX_DEB:?The BIX package is required}
 cosign=${ONEOS_COSIGN_BINARY:?The verified Cosign executable is required}
 read -r browser_hash < "$repo/branding/one-browser.sha256"
 printf '%s  %s\n' "$browser_hash" "$browser" | sha256sum --check --status
@@ -40,6 +42,7 @@ chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} 
   printf '#!/bin/sh\nexit 101\n' > "$policy"
   chmod 755 "$policy"
   mkdir -p "$root/tmp/oneos-apt/lists"
+  install -m 0644 "$bix" "$root/tmp/oneos-apt/oneos-bix.deb"
   cat > "$root/tmp/oneos-apt/forky.sources" <<'EOF'
 Types: deb
 URIs: https://snapshot.debian.org/archive/debian/20261101T000000Z/
@@ -56,7 +59,7 @@ EOF
   "${apt[@]}" install --yes --no-install-recommends --no-upgrade --no-remove \
     wpasupplicant wireless-regdb iw cups avahi-daemon kclock plasma-discover \
     libkf6kcmutils-bin systemsettings kinfocenter kde-config-screenlocker plasma-firewall ufw \
-    intel-microcode amd64-microcode
+    intel-microcode amd64-microcode /tmp/oneos-apt/oneos-bix.deb
   "${apt[@]}" clean
 )
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' | sort > "$work/packages-with-services.txt"
@@ -66,7 +69,7 @@ if [[ -s "$work/changed-upstream-packages.txt" ]]; then
   exit 1
 fi
 comm -13 "$work/packages-before.txt" "$work/packages-with-services.txt" > "$out/ADDED-PACKAGES.txt"
-for executable in /usr/sbin/wpa_supplicant /usr/sbin/cupsd /usr/bin/kclock /usr/bin/plasma-discover; do
+for executable in /usr/sbin/wpa_supplicant /usr/sbin/cupsd /usr/bin/kclock /usr/bin/plasma-discover /usr/bin/oneos-bix /usr/bin/pw-record; do
   chroot "$root" test -x "$executable"
 done
 python3 - "$root" "$repo/branding/settings/sections.json" <<'PY'
@@ -114,10 +117,10 @@ rsvg-convert --width=304 --output "$work/oneos-wordmark.png" "$repo/branding/one
 rsvg-convert --output "$work/oneos-boot.png" "$repo/branding/oneos-12-boot.svg"
 python3 "$repo/scripts/rebrand-pear.py" "$root" "$media" "$vivid" "$work/oneos-logo.png"
 install -Dm755 "$cosign" "$root/usr/lib/oneos/cosign"
-/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$root/tmp/oneos-desktop-plasma.deb"
+/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$root/tmp/oneos-desktop-plasma.deb" --version "$version"
 chroot "$root" dpkg --install /tmp/oneos-desktop-plasma.deb
 rm "$root/tmp/oneos-desktop-plasma.deb"
-/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$out/oneos-plasma-qa-update.deb" --version 12.0.1
+/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$out/oneos-plasma-qa-update.deb" --version 12.0.2
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' |
   sed -E '/^ii  (one-browser|oneos-desktop-plasma):amd64 /d' | sort > "$work/packages-final.txt"
 cmp "$work/packages-with-services.txt" "$work/packages-final.txt"
@@ -151,6 +154,6 @@ grep -Eq 'El Torito boot img.*BIOS' "$out/boot-layout.txt"
 grep -Eq 'El Torito boot img.*UEFI' "$out/boot-layout.txt"
 mv "$work/oneos.iso" "$out/$image"
 (cd "$out"; sha256sum "$image" > SHA256SUMS.txt)
-printf 'ONE OS 12.0\nBase: %s\nSHA-256: %s\nUpstream source: https://github.com/Pear-Project/iso\n' \
-  "$base_name" "$base_sha" > "$out/BUILD-REPORT.txt"
+printf 'ONE OS %s\nBase: %s\nSHA-256: %s\nUpstream source: https://github.com/Pear-Project/iso\n' \
+  "$version" "$base_name" "$base_sha" > "$out/BUILD-REPORT.txt"
 printf 'Commit: %s\n' "$(git -c safe.directory="$repo" -C "$repo" rev-parse HEAD)" >> "$out/BUILD-REPORT.txt"
