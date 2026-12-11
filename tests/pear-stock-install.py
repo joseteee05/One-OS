@@ -222,8 +222,8 @@ def verify_bix(vm):
                          stage='bix-barra-wayland', region=(.346, .447, .623, .489),
                          alternate=(.34, .431, .626, .493), magnification=scale, psm=7)
     word = entry[len(entry) // 2]
-    vm.click((word['left'] + word['width'] / 2) / scale,
-             (word['top'] + word['height'] / 2) / scale)
+    vm.click((word['left'] + int(word['width']) / 2) / scale,
+             (word['top'] + int(word['height']) / 2) / scale)
     vm.text('dime la hora', interval=.1)
     vm.key('ret')
     vm.wait_text([r'Son las'], timeout=25, stage='bix-respuesta-local',
