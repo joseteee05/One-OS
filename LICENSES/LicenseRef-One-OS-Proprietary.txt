@@ -1,0 +1,14 @@
+ONE OS — Aviso de licencia propietaria
+
+© 2026 titulares de los derechos sobre los aportes de ONE OS.
+Todos los derechos reservados.
+
+Este aviso se aplica a los aportes nuevos que sean propiedad de ONE OS
+y que lleven el identificador SPDX LicenseRef-One-OS-Proprietary.
+
+La copia, la modificación y la redistribución del código cubierto
+requieren autorización expresa de su titular, salvo los permisos
+previstos en la legislación o los términos aplicables.
+
+El código publicado bajo MIT conserva esa licencia y su aviso de
+copyright. Los componentes de terceros conservan sus licencias.
