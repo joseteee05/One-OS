@@ -131,11 +131,11 @@ awk '$2 ~ /^(linux-image|firmware-|intel-microcode|amd64-microcode|network-manag
 chroot "$root" gtk-update-icon-cache -f /usr/share/icons/hicolor
 if [[ -d "$root/home/liveuser/.config" ]]; then chroot "$root" chown -hR liveuser:liveuser /home/liveuser/.config; fi
 
-# The kernel and original initramfs contents are kept. An appended cpio archive replaces one PNG.
+# Add the branded Plymouth logo and its immediate-display setting to the media initramfs.
 plymouth=usr/share/plymouth/themes/pear-plymouth/boot.png
 lsinitramfs "$media/live/initrd" > "$work/live-initrd.list"
 grep -Fxq "$plymouth" "$work/live-initrd.list"
-( cd "$root"; printf '%s\0' "$plymouth" | cpio --null -o -H newc --owner 0:0 --quiet | gzip -n ) > "$work/plymouth-logo.cpio.gz"
+( cd "$root"; printf '%s\0' "$plymouth" etc/plymouth/plymouthd.conf | cpio --null -o -H newc --owner 0:0 --quiet | gzip -n ) > "$work/plymouth-logo.cpio.gz"
 cat "$work/plymouth-logo.cpio.gz" >> "$media/live/initrd"
 cp "$media/live/initrd" "$media/EFI/BOOT/initrd"
 efi="$media/boot/efi.img"

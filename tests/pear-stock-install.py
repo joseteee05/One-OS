@@ -96,12 +96,18 @@ def boot_to_installer(vm):
 
 
 def next_installer_page(vm, marker, stage):
-    line = vm.wait_text([r'\bNext\b'], timeout=45, stage=f'{stage}-next',
-                        region=(.20, .68, .99, .99), psm=11)
-    button = next(word for word in line if re.search(r'\bNext\b', word['text'], re.I))
-    vm.click((int(button['left']) + int(button['width']) / 2) / 2,
-             (int(button['top']) + int(button['height']) / 2) / 2)
-    vm.wait_text([marker], timeout=45, stage=stage)
+    # The centered Calamares window keeps the navigation on the same row.
+    # Check the destination screen after clicking the actual button at 1280x800.
+    width, height = vm.size
+    for attempt in range(3):
+        vm.click(width * .80, height * .81)
+        vm.move(15, 35)
+        try:
+            vm.wait_text([marker], timeout=16, stage=stage)
+            return
+        except RuntimeError:
+            if attempt == 2:
+                raise
 
 
 def enter_installer_account(vm, account, password):

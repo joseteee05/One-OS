@@ -31,7 +31,8 @@ case "$phase" in
             "$root/usr/share/xsessions/oneos-installer.desktop" \
             "$root/usr/local/bin/oneos-installer-session" \
             "$root/usr/local/sbin/oneos-live-installer" \
-            "$root/usr/share/oneos/installer/openbox.xml" ;;
+            "$root/usr/share/oneos/installer/openbox.xml" \
+            "$root/usr/share/themes/OneOS-Installer/openbox-3/themerc" ;;
     verify)
         chroot "$root" /usr/bin/sudo --version >/dev/null
         chroot "$root" /usr/bin/sha256sum --check /usr/share/oneos/installer/critical-files.sha256

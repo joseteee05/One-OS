@@ -307,6 +307,7 @@ def configure_direct_installer(root):
         ('session', session), ('target', target),
         ('session.desktop', root / 'usr/share/xsessions/oneos-installer.desktop'),
         ('openbox.xml', packages / 'openbox.xml'),
+        ('themerc', root / 'usr/share/themes/OneOS-Installer/openbox-3/themerc'),
     ):
         copy(BRAND / 'installer' / component, destination)
     session.chmod(0o755)
@@ -513,6 +514,7 @@ def boot_identity(root, media, logo):
     copy(logo.with_name('oneos-boot.png'), media / 'syslinux/splash.png')
     copy(logo.with_name('oneos-boot.png'), uefi / 'theme/oneos-banner.png')
     copy(logo, uefi / 'theme/icons/os_pearos.png')
+    set_values(root / 'etc/plymouth/plymouthd.conf', 'Daemon', {'ShowDelay': '0'})
     copy(logo.with_name('oneos-wordmark.png'), root / 'usr/share/plymouth/themes/pear-plymouth/boot.png')
 
 
