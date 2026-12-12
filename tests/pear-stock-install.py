@@ -139,7 +139,8 @@ def install(vm, account, password, *, stock=False):
     else:
         next_installer_page(vm, r'What is your name|What name do you want to use', 'installer-account')
         enter_installer_account(vm, account, password)
-        next_installer_page(vm, r'Erase disk.*vda|Installation Summary', 'installer-summary')
+        next_installer_page(vm, r'This is an overview of what will happen', 'installer-summary')
+        vm.wait_text([r'Erase disk.*vda'], timeout=20, stage='installer-summary-disk')
     vm.key('alt', 'i')
     confirmation = vm.wait_text([r'^Install Now$', r'Toggle log', r'Filling up filesystems',
                                  r'The rest of the installation is automated', r'All done'],

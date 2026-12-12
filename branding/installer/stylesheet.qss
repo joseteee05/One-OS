@@ -1,4 +1,5 @@
 QWidget {
+    background-color: #19233b;
     color: #eef3ff;
     font-family: "Noto Sans";
     font-size: 15px;
@@ -6,16 +7,12 @@ QWidget {
     selection-color: #111a30;
 }
 
-#mainApp, QDialog {
-    background-color: #19233b;
-}
-
 #sidebarApp {
     background-color: #111a30;
     border-right: 1px solid #344463;
 }
 
-#sidebarApp QAbstractItemView {
+#sidebarApp QAbstractItemView, #sidebarApp #qt_scrollarea_viewport, #logoApp {
     background-color: #111a30;
     border: 0;
 }
@@ -56,7 +53,8 @@ QAbstractItemView {
 }
 
 /* Partition choices use a scroll area's base palette. */
-#m_itemsScrollArea, #m_itemsScrollArea #qt_scrollarea_viewport, #scrollAreaWidgetContents {
+#m_itemsScrollArea, #m_itemsScrollArea #qt_scrollarea_viewport, #scrollAreaWidgetContents,
+#summaryItemBody {
     background-color: #202c46;
 }
 
