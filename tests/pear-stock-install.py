@@ -49,7 +49,7 @@ def boot_to_desktop(vm, *, stock=False, firmware=None):
 
 
 def open_installer(vm, shortcut, stock):
-    installer = [r'Welcome to the .*installer', r'One OS Installer', r'Bienvenido.*instalad']
+    installer = [r'Welcome to the .*installer', r'One OS Installer', r'bienvenid[oa].*instalad']
     left = min(int(word['left']) for word in shortcut)
     right = max(int(word['left']) + int(word['width']) for word in shortcut)
     top = min(int(word['top']) for word in shortcut)
@@ -88,7 +88,7 @@ def open_installer(vm, shortcut, stock):
 
 
 def boot_to_installer(vm):
-    controls = [r'Welcome to the One OS(?: [0-9.]+)?', r'Bienvenido.*instalad']
+    controls = [r'Welcome to the One OS(?: [0-9.]+)?', r'bienvenid[oa].*instalad']
     result = vm.wait_text([r'Access Denied|Security Violation', *controls], timeout=270,
                           stage='instalador-automatico')
     if re.search(r'Access Denied|Security Violation', ' '.join(word['text'] for word in result), re.I):
@@ -96,10 +96,11 @@ def boot_to_installer(vm):
 
 
 def next_installer_page(vm, marker, stage):
-    # The English installer exposes Next through its native mnemonic.
-    # This follows the actual control when the window changes size.
+    # Click the primary button in the centered 1280x800 installer.
+    # A click is harmless while requirements are still enabling the button.
+    width, height = vm.size
     for attempt in range(3):
-        vm.key('alt', 'n')
+        vm.click(width * .75, height * .86)
         vm.move(15, 35)
         try:
             vm.wait_text([marker], timeout=16, stage=stage)

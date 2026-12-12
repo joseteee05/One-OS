@@ -55,6 +55,25 @@ QAbstractItemView {
     alternate-background-color: #1b2843;
 }
 
+/* Partition choices use a scroll area's base palette. */
+#m_itemsScrollArea, #m_itemsScrollArea #qt_scrollarea_viewport, #scrollAreaWidgetContents {
+    background-color: #202c46;
+}
+
+#m_itemsScrollArea {
+    border: 1px solid #405274;
+    border-radius: 8px;
+}
+
+BootInfoWidget, DeviceInfoWidget, BootInfoWidget QLabel, DeviceInfoWidget QLabel {
+    background-color: #263757;
+}
+
+/* Calamares paints this diagram's labels with fixed dark colors. */
+PartitionLabelsView {
+    background-color: #f5f7fc;
+}
+
 QHeaderView::section {
     background-color: #273655;
     color: #eef3ff;
