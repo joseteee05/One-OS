@@ -100,7 +100,7 @@ def next_installer_page(vm, marker, stage):
     # A click is harmless while requirements are still enabling the button.
     width, height = vm.size
     for attempt in range(3):
-        vm.click(width * .75, height * .86)
+        vm.click(width * .75, height * .83)
         vm.move(15, 35)
         try:
             vm.wait_text([marker], timeout=16, stage=stage)

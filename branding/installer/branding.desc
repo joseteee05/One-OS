@@ -4,7 +4,7 @@ componentName: oneos
 welcomeStyleCalamares: false
 
 windowExpanding: normal
-windowSize: 1060px,620px
+windowSize: 1060px,570px
 windowPlacement: center
 
 sidebar: widget
