@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+if [ "$#" -ne 2 ] || [ "$(id -u)" -ne 0 ] ||
+    ! grep -Eq '(^| )boot=live( |$)' /proc/cmdline; then
+    exit 64
+fi
+phase=$1
+root=$2
+case "$root" in
+    /*) ;;
+    *) exit 64 ;;
+esac
+if [ "$(realpath -e -- "$root")" = / ] || ! mountpoint -q -- "$root"; then
+    printf '%s\n' 'The One OS installation target is not a mounted system.' >&2
+    exit 1
+fi
+
+case "$phase" in
+    prepare)
+        if chroot "$root" getent passwd liveuser >/dev/null; then
+            chroot "$root" deluser --remove-home liveuser
+        fi
+        rm -f -- "$root/etc/sddm.conf.d/autologin.conf" \
+            "$root/etc/skel/.config/autostart/xyz.pearos-post-install.desktop" \
+            "$root/etc/sudoers.d/010-pearos-default-nopasswd" \
+            "$root/etc/polkit-1/rules.d/49-oneos-live-installer.rules" \
+            "$root/usr/share/polkit-1/actions/io.oneos.live-installer.policy" \
+            "$root/usr/share/xsessions/oneos-installer.desktop" \
+            "$root/usr/local/bin/oneos-installer-session" \
+            "$root/usr/local/sbin/oneos-live-installer" \
+            "$root/usr/share/oneos/installer/openbox.xml" ;;
+    verify)
+        chroot "$root" /usr/bin/sudo --version >/dev/null
+        chroot "$root" /usr/bin/sha256sum --check /usr/share/oneos/installer/critical-files.sha256
+        sync -f -- "$root"
+        ;;
+    *) exit 64 ;;
+esac

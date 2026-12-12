@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=One OS Installer
+Name[es]=Instalador de One OS
+Exec=/usr/local/bin/oneos-installer-session
+TryExec=/usr/local/bin/oneos-installer-session

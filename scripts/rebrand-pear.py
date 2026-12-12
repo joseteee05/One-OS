@@ -17,8 +17,10 @@ WEB_MIME = ('text/html', 'application/xhtml+xml', 'x-scheme-handler/http', 'x-sc
 BROWSER = 'com.ione.onebrowser.desktop'
 VERSION = (BRAND / 'oneos-version').read_text().strip()
 INSTALL_APP = 'calamares-install-debian.desktop'
-LIVE_INSTALLER_APPLET = 'io.oneos.liveinstaller'
 INSTALL_COMMAND = '/usr/bin/pkexec /usr/local/sbin/oneos-live-installer'
+COMPATIBLE_GRAPHICS = ('nomodeset', 'module_blacklist=nvidia,nvidia_modeset,nvidia_uvm,nvidia_drm')
+QUIET_BOOT = ('quiet', 'splash', 'loglevel=3', 'systemd.show_status=error',
+              'rd.systemd.show_status=error', 'vt.global_cursor_default=0', 'plymouth.use-simpledrm=1')
 WALLPAPER = '/usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg'
 APPLICATION_ICONS = {
     'org.gnome.Nautilus.desktop': 'files', 'org.kde.kmail2.desktop': 'mail',
@@ -94,37 +96,6 @@ def installed_visual_defaults(root):
     dock_qml.write_text(source)
 
 
-def add_live_installer_applet(root, layout):
-    package = BRAND / 'live-installer-applet'
-    target = root / 'usr/share/plasma/plasmoids' / LIVE_INSTALLER_APPLET
-    for name in ('metadata.json', 'contents/ui/main.qml'):
-        copy(package / name, target / name)
-
-    text = layout.read_text()
-    desktop = re.search(r'(?m)^\[Containments\]\[(\d+)\]\n(?=[^\[]*^lastScreen=0$)'
-                        r'[^\[]*?^plugin=org.kde.plasma.folder$', text)
-    if not desktop:
-        raise RuntimeError('The primary Live desktop containment is missing')
-    desktop_section = f'Containments][{desktop[1]}'
-    existing_ids = [int(value) for value in re.findall(r'(?m)^\[Containments\]\[\d+\]\[Applets\]\[(\d+)\]', text)]
-    applet = max(existing_ids) + 1
-    set_values(layout, f'{desktop_section}][Applets][{applet}',
-               {'immutability': '1', 'plugin': LIVE_INSTALLER_APPLET})
-
-    placement = {}
-    section = text[desktop.start():].partition('\n[')[0]
-    for key in re.findall(r'(?m)^(ItemGeometries[^=]*)=', section):
-        previous = re.search(rf'(?m)^{re.escape(key)}=(.*)$', section)[1]
-        width = re.search(r'-(\d+)x', key)
-        x = int(width[1]) - 126 if width else 248
-        placement[key] = f'{previous.rstrip(";")};Applet-{applet}:{x},8,112,88,0;'
-    for width, height in ((1024, 600), (1280, 800), (1366, 768), (1600, 900), (1920, 1080)):
-        key = f'ItemGeometries-{width}x{height}'
-        if key not in placement:
-            placement[key] = f'Applet-{applet}:{width - 126},8,112,88,0;'
-    set_values(layout, desktop_section, placement)
-
-
 def remove_legacy_assistant_popup(root):
     privacy = root / 'usr/share/plasma/plasmoids/PearPrivacy/contents/ui/main.qml'
     source = privacy.read_text()
@@ -176,7 +147,6 @@ def desktop_identity(root, art, logo):
     (root / 'home/liveuser/Desktop/system_install.desktop').unlink(missing_ok=True)
     live_config = root / 'home/liveuser/.config'
     set_values(live_config / 'autostart/pearos-notch.desktop', 'Desktop Entry', {'Hidden': 'true'})
-    add_live_installer_applet(root, live_config / 'plasma-org.kde.plasma.desktop-appletsrc')
 
     for destination in ('etc/xdg/mimeapps.list', 'etc/skel/.config/mimeapps.list', 'home/liveuser/.config/mimeapps.list'):
         set_values(root / destination, 'Default Applications', {mime: BROWSER + ';' for mime in WEB_MIME})
@@ -329,215 +299,57 @@ def oneos_apps(root):
     (root / 'etc/oneos-plasma-release').write_text(VERSION + '\n')
 
 
-def first_setup_rendering(setup):
-    wizard = setup / 'gtkapp'
-    main = wizard / '__main__.py'
-    source, renderer = re.subn(
-        r'(?s)# Gsk\.GLShader.*?(?=\nimport gi)',
-        '# Match the physical and virtual first-run renderer before GTK initializes.\n'
-        'os.environ["GSK_RENDERER"] = "cairo"\n', main.read_text(), count=1)
-    if renderer != 1:
-        raise RuntimeError('The expected first-setup renderer initialization is missing')
-    source = source.replace('from .pages.hello import HelloPage', 'from .pages.oneos_welcome import HelloPage, WelcomePage')
-    source = source.replace('        from .pages.welcome import WelcomePage\n', '')
-    source = source.replace('Gtk.StackTransitionType.CROSSFADE', 'Gtk.StackTransitionType.NONE')
-    source = source.replace('        self.i18n = I18n("en_US")', '''        requested = next((os.environ[key] for key in ("LC_ALL", "LC_MESSAGES", "LANG")
-                          if os.environ.get(key)), "en_US").split(".")[0]
-        if requested not in {language["code"] for language in list_languages()}:
-            requested = "en_US"
-        self.i18n = I18n(requested)
-        self.state.lng = requested''')
-    source = source.replace('from .i18n import I18n', 'from .i18n import I18n, list_languages')
-    main.write_text(source)
-    copy(BRAND / 'oneos-first-setup-welcome.py', wizard / 'pages/oneos_welcome.py')
+def configure_direct_installer(root):
+    packages = root / 'usr/share/oneos/installer'
+    session = root / 'usr/local/bin/oneos-installer-session'
+    target = root / 'usr/local/lib/oneos/installer-target'
+    for component, destination in (
+        ('session', session), ('target', target),
+        ('session.desktop', root / 'usr/share/xsessions/oneos-installer.desktop'),
+        ('openbox.xml', packages / 'openbox.xml'),
+    ):
+        copy(BRAND / 'installer' / component, destination)
+    session.chmod(0o755)
+    target.chmod(0o755)
+    set_values(root / 'etc/sddm.conf.d/autologin.conf', 'Autologin',
+               {'User': 'liveuser', 'Session': 'oneos-installer.desktop'})
+    set_values(root / 'etc/sddm.conf.d/90-oneos-theme.conf', 'General', {'DisplayServer': 'x11'})
 
-    style = wizard / 'style.css'
-    style.write_text(style.read_text() + '\n' + (BRAND / 'oneos-first-setup.css').read_text())
-    strings = {
-        'continue': 'Continuar', 'welcome': 'Bienvenido a One OS',
-        'startDescription': 'Configura tu equipo en unos pasos.',
-        'finishDescription': 'Tu cuenta está lista. Termina de preparar el escritorio.',
-        'country': 'Elige tu país o región', 'wifi': 'Selecciona una red Wi‑Fi',
-        'scanning': 'Buscando redes…', 'noNetworks': 'Puedes continuar sin conectarte a una red Wi‑Fi.',
-        'chooseNetwork': 'Elige una red o continúa sin conectarte.', 'password': 'Contraseña',
-        'join': 'Conectar', 'connected': 'Conectado', 'connecting': 'Conectando a ',
-        'connectFailed': 'No se pudo conectar: ', 'unspecifiedError': 'error desconocido',
-    }
-    for language in ('es_ES', 'es_MX'):
-        translation = setup / 'app/i18n' / (language + '.json')
-        data = json.loads(translation.read_text())
-        data['oneosSetup'] = strings
-        translation.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+    calamares = root / 'etc/calamares'
+    settings = calamares / 'settings.conf'
+    text = settings.read_text()
+    text, count = re.subn(r'(?ms)^instances:\n.*?(?=^sequence:)', '''instances:
+- id: oneos-prepare
+  module: shellprocess
+  config: shellprocess-oneos-prepare.conf
+- id: oneos-verify
+  module: shellprocess
+  config: shellprocess-oneos-verify.conf
 
-    widgets = wizard / 'widgets.py'
-    source = widgets.read_text()
-    anchor = '        card.set_size_request(800, 600)'
-    compact = '''        monitors = Gdk.Display.get_default().get_monitors()
-        geometry = monitors.get_item(0).get_geometry() if monitors.get_n_items() else None
-        if geometry and (geometry.height < 680 or geometry.width < 848):
-            card.set_size_request(min(800, max(320, geometry.width - 36)),
-                                  min(600, max(300, geometry.height - 70)))
-            scroller = Gtk.ScrolledWindow()
-            scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-            scroller.set_margin_bottom(60)
-            scroller.set_hexpand(True)
-            scroller.set_vexpand(True)
-            scroller.set_child(content)
-            card.append(scroller)
-        else:
-            card.set_size_request(800, 600)
-            card.append(content)'''
-    if source.count(anchor) != 1 or source.count('        card.append(content)\n') != 1:
-        raise RuntimeError('The expected first-setup card layout is missing')
-    source = source.replace('        card.append(content)\n', '').replace(anchor, compact)
-    source = source.replace('from gi.repository import Gtk', 'from gi.repository import Gdk, GLib, Gtk')
-    start = source.index('def make_accessibility_footer():')
-    end = source.index('def page_root(', start)
-    source = source[:start] + '''def make_accessibility_footer():
-    spanish = GLib.get_language_names()[0].lower().startswith("es")
-    text = ("Usa Tabulador para moverte y Intro para activar un control."
-            if spanish else "Use Tab to move and Enter to activate a control.")
-    footer = Gtk.Label(label=text, wrap=True, justify=Gtk.Justification.CENTER)
-    footer.add_css_class("accessibility-footer-label")
-    footer.set_halign(Gtk.Align.CENTER)
-    footer.set_margin_top(14)
-    return footer
-
-
-''' + source[end:]
-    widgets.write_text(source)
-
-    country = wizard / 'pages/country.py'
-    source = country.read_text()
-    start = source.index('    def on_show(self):')
-    end = source.index('    def _on_back(self):', start)
-    source = source[:start] + '''    def on_show(self):
-        if self.app.state.country:
-            self.select_list.select_value(self.app.state.country)
-            return
-        if self._suggestions_applied:
-            return
-        self._suggestions_applied = True
-        locale = self.app.i18n.lng
-        region = locale.split("_")[-1].upper()
-        guess = _LOCALE_REGION_TO_COUNTRY.get(region)
-        if guess in COUNTRIES:
-            items = [(guess, guess), (SEPARATOR, None)]
-            items.extend((country, country) for country in COUNTRIES if country != guess)
-            self.select_list.set_items(items)
-            self.select_list.select_value(guess)
-
-''' + source[end:]
-    source = source.replace('import threading\n', '').replace('from .. import network_backend as netbackend\n', '')
-    source = source.replace('make_title("Select Your Country or Region")',
-                            'make_title(app.t("oneosSetup.country", "Select Your Country or Region"))')
-    source = source.replace('forward_label="Continue"', 'forward_label=app.t("oneosSetup.continue", "Continue")')
-    country.write_text(source)
-    replace_text(wizard / 'pages/common.py',
-                 lambda text: text.replace('scroller.set_margin_top(50)', 'scroller.set_margin_top(22)'))
-
-    wifi = wizard / 'pages/wifi.py'
-    source = wifi.read_text().replace('from gi.repository import Gtk, GLib', 'from gi.repository import Gtk, GLib, Pango')
-    source = source.replace('make_title("Select a Wi-Fi Network")',
-                            'make_title(app.t("oneosSetup.wifi", "Select a Wi-Fi Network"))\n'
-                            '        self.title.add_css_class("oneos-wifi-title")')
-    source = source.replace('make_description("Scanning for networks...")',
-                            'make_description(app.t("oneosSetup.scanning", "Scanning for networks…"))\n'
-                            '        self.status.add_css_class("oneos-wifi-status")')
-    source = source.replace('        self.listbox.add_css_class("wizard-list")\n', '')
-    source = source.replace('        scroller.set_child(self.listbox)',
-                            '        scroller.add_css_class("wizard-list")\n'
-                            '        scroller.set_child(self.listbox)\n'
-                            '        scroller.set_overflow(Gtk.Overflow.HIDDEN)')
-    source = source.replace('scroller.set_propagate_natural_width(False)', 'scroller.set_propagate_natural_width(True)')
-    source = source.replace('scroller.set_min_content_width(520)', 'scroller.set_min_content_width(410)')
-    source = source.replace('scroller.set_max_content_width(520)', 'scroller.set_max_content_width(490)\n'
-                            '        scroller.set_size_request(410, 200)')
-    source = source.replace('scroller.set_min_content_height(180)', 'scroller.set_min_content_height(200)')
-    source = source.replace('scroller.set_max_content_height(180)', 'scroller.set_max_content_height(200)')
-    source = source.replace('placeholder_text="Password"', 'placeholder_text=app.t("oneosSetup.password", "Password")')
-    source = source.replace('Gtk.Button(label="Join")', 'Gtk.Button(label=app.t("oneosSetup.join", "Join"))')
-    source = source.replace('forward_label="Continue"', 'forward_label=app.t("oneosSetup.continue", "Continue")')
-    source = source.replace('self.status.set_label("Scanning for networks...")',
-                            'self.status.set_label(self.app.t("oneosSetup.scanning", "Scanning for networks…"))')
-    source = source.replace('self.status.set_label("No networks found. You can continue without Wi-Fi.")',
-                            'self.status.set_label(self.app.t("oneosSetup.noNetworks", "You can continue without Wi-Fi."))')
-    source = source.replace('self.status.set_label("Select a network to join, or skip for now.")',
-                            'self.status.set_label(self.app.t("oneosSetup.chooseNetwork", "Choose a network or continue without one."))')
-    start = source.index('            label_text = net["ssid"]')
-    end = source.index('            self.listbox.append(row)', start)
-    source = source[:start] + '''            row.ssid = net["ssid"]
-            row.secured = bool(net["security"] and net["security"] != "--")
-            connected = self.app.t("oneosSetup.connected", "Connected")
-            label_text = row.ssid + (" · " + connected if net["active"] else "")
-            label = Gtk.Label(label=label_text, xalign=0, hexpand=True)
-            label.set_ellipsize(Pango.EllipsizeMode.END)
-            label.set_max_width_chars(32)
-            label.set_tooltip_text(label_text)
-            box.append(label)
-            if row.secured:
-                box.append(Gtk.Image.new_from_icon_name("changes-prevent-symbolic"))
-            meta = Gtk.Label(label=f'{net["signal"]}%')
-            meta.set_margin_end(10)
-            box.append(meta)
-            row.set_child(box)
-''' + source[end:]
-    source = source.replace('        self._selected_ssid = row.ssid',
-                            '        if self._selected_ssid != row.ssid:\n'
-                            '            self.password_entry.set_text("")\n'
-                            '        self._selected_ssid = row.ssid')
-    source = source.replace('self.status.set_label("Connecting to " + self._selected_ssid + "...")',
-                            'self.status.set_label(self.app.t("oneosSetup.connecting", "Connecting to ") + self._selected_ssid + "…")')
-    source = source.replace('self.status.set_label("Connected.")',
-                            'self.status.set_label(self.app.t("oneosSetup.connected", "Connected."))')
-    source = source.replace('self.status.set_label("Could not connect: " + (error or "unknown error"))',
-                            'self.status.set_label(self.app.t("oneosSetup.connectFailed", "Could not connect: ") +\n'
-                            '                                  (error or self.app.t("oneosSetup.unspecifiedError", "unknown error")))')
-    wifi.write_text(source)
-
-
-def local_first_setup(root):
-    setup = root / 'usr/share/pearOS-installer/post-install'
-    first_setup_rendering(setup)
-    main = setup / 'gtkapp/__main__.py'
-    contents = main.read_text()
-    anchor = '        self.stack.set_visible_child_name(name)\n'
-    if contents.count(anchor) != 1:
-        raise ValueError('The verified Goldwing setup navigation has changed')
-    routing = (
-        '        local_only = {"pearid", "analytics", "piri"}\n'
-        '        if name in local_only:\n'
-        '            current = self.stack.get_visible_child_name()\n'
-        '            position = PAGE_ORDER.index(name)\n'
-        '            backwards = current in PAGE_ORDER and PAGE_ORDER.index(current) > position\n'
-        '            while name in local_only:\n'
-        '                position += -1 if backwards else 1\n'
-        '                name = PAGE_ORDER[position]\n'
-    )
-    main.write_text(contents.replace(anchor, routing + anchor))
-
-    finish = setup / 'gtkapp/pages/finish.py'
-    contents = finish.read_text()
-    upload = '        threading.Thread(\n            target=self._upload_log_and_show, args=(upload_text,), daemon=True\n        ).start()'
-    if contents.count(upload) != 1:
-        raise ValueError('The verified Goldwing setup error handler has changed')
-    finish.write_text(contents.replace(upload, '        uploading_label.set_label("See the setup log on this computer.")'))
-
-    finalizer = setup / 'post_setup'
-    contents = finalizer.read_text()
-    start = contents.index('# Liquid Gel: requires internet to download source and packages')
-    end = contents.index('echo "=== pearOS Installation Script Completed:', start)
-    contents = contents[:start] + contents[end:]
-    contents = contents.replace('Current=pearOS', 'Current=oneos')
-    contents = contents.replace('purge -y electron npm plasma-sdk discover pearos-livecd-desktop',
-                                'purge -y pearos-livecd-desktop')
-    contents = contents.replace('# Log on desktop (default user when post-install runs after first boot)',
-                                '# Keep the privileged setup log separate from the desktop.')
-    contents = contents.replace('LOG_DIR="/home/default/Desktop"\nmkdir -p "$LOG_DIR"',
-                                'LOG_DIR="/var/log/oneos"\ninstall -d -m0700 "$LOG_DIR"')
-    finalizer.write_text(contents)
-    replace_text(finish, lambda text: text.replace('/home/default/Desktop/post-install.log',
-                                                   '/var/log/oneos/post-install.log'))
+''', text)
+    if count != 1 or text.count('  - shellprocess@pearosautouser\n') != 1:
+        raise RuntimeError('Unexpected Calamares setup sequence in the pinned base')
+    text = text.replace('  - partition\n  - summary', '  - partition\n  - users\n  - summary')
+    text = text.replace('  - shellprocess@pearosautouser\n', '  - shellprocess@oneos-prepare\n  - users\n')
+    text = text.replace('  - umount\n', '  - shellprocess@oneos-verify\n  - umount\n')
+    text = text.replace('prompt-install: false', 'prompt-install: true')
+    settings.write_text(text)
+    for phase, label in (('prepare', 'Prepare user login'), ('verify', 'Verify installed system files')):
+        (calamares / f'modules/shellprocess-oneos-{phase}.conf').write_text(
+            f'---\ni18n:\n    name: "{label}"\ndontChroot: true\ntimeout: 180\n'
+            f"script:\n    - command: '/usr/local/lib/oneos/installer-target {phase} \"${{ROOT}}\"'\n"
+        )
+    (calamares / 'modules/shellprocess-pearos-autouser.conf').unlink(missing_ok=True)
+    (calamares / 'modules/users.conf').write_text('''---
+setRootPassword: false
+doAutologin: false
+sudoersGroup: sudo
+defaultGroups:
+    - sudo
+    - users
+    - lpadmin
+userShell: /bin/bash
+''')
 
 
 def configure_offline_install(root):
@@ -581,10 +393,7 @@ def configure_installed_boot(root):
     settings = re.sub(r'(?m)^GRUB_TIMEOUT_STYLE=.*\n', '', settings)
     settings = re.sub(r'(?m)^GRUB_TIMEOUT=\d+$', 'GRUB_TIMEOUT_STYLE=hidden\nGRUB_TIMEOUT=2', settings)
 
-    # These options apply only to normal Linux entries. GRUB still makes its
-    # diagnostic and recovery entries available through Advanced options.
-    arguments = ('quiet', 'splash', 'loglevel=3', 'systemd.show_status=error',
-                 'rd.systemd.show_status=error', 'vt.global_cursor_default=0')
+    arguments = QUIET_BOOT + COMPATIBLE_GRAPHICS
 
     def default_arguments(match):
         flags = tuple(flag for flag in match[1].split()
@@ -601,6 +410,20 @@ def configure_installed_boot(root):
     script, count = re.subn(r'(?m)^quiet_boot="[01]"$', 'quiet_boot="1"', generator.read_text())
     if count != 1:
         raise RuntimeError('Unexpected quiet boot setting in the pinned GRUB generator')
+    recovery_case = '\n\t  recovery)'
+    if script.count(recovery_case) != 1:
+        raise RuntimeError('Unexpected GRUB entry title logic')
+    script = script.replace(recovery_case, '\n\t  accelerated)\n'
+                            '                title="${os}, Linux ${version} (accelerated graphics)" ;;'
+                            + recovery_case)
+    advanced = ('  linux_entry "${OS}" "${version}" advanced ' + chr(92) + '\n'
+                '              "${GRUB_CMDLINE_LINUX} ${GRUB_CMDLINE_LINUX_DEFAULT}"')
+    if script.count(advanced) != 1:
+        raise RuntimeError('Unexpected GRUB advanced entries')
+    strip = " ".join(f"-e 's/ {arg} / /g'" for arg in COMPATIBLE_GRAPHICS)
+    script = script.replace(advanced, advanced + '\n' +
+                            '  accelerated_args=$(printf " %s " "$GRUB_CMDLINE_LINUX_DEFAULT" | sed ' + strip + ')\n' +
+                            '  linux_entry "${OS}" "${version}" accelerated "${GRUB_CMDLINE_LINUX} ${accelerated_args}"')
     generator.write_text(script)
 
 
@@ -633,9 +456,6 @@ def install_identity(root, logo):
     replace_text(grub_theme / 'theme.txt', visible)
     copy(logo.with_name('oneos-boot.png'), grub_theme / 'background.png')
 
-    replace_text(root / 'etc/calamares/modules/shellprocess-pearos-autouser.conf',
-                 lambda text: text.replace('Configure pearOS default user', 'Prepare One OS setup')
-                 .replace('Name=pearOS Post Install', 'Name=One OS Setup'))
     branding = root / 'etc/calamares/branding/pearOS'
     replace_text(branding / 'branding.desc', lambda text: re.sub(
         r'(?m)^(\s*(?:version|shortVersion):)[^\n]*$', rf'\g<1> "{VERSION}"', re.sub(
@@ -664,9 +484,32 @@ def install_identity(root, logo):
 
 def boot_identity(root, media, logo):
     uefi = media / 'EFI/BOOT'
-    replace_text(media / 'syslinux/syslinux.cfg', visible)
-    # The selector matches the display title. All options, paths and entry order stay intact.
-    replace_text(uefi / 'ploader.conf', lambda text: 'banner /EFI/BOOT/theme/oneos-banner.png\n' + visible(text))
+    base = ('boot=live', 'components', 'username=liveuser', 'autologin',
+            'cow_spacesize=4G', 'nvme_load=yes', 'noprompt')
+    options = (
+        ('install', 'Install One OS (Compatible Graphics)', base + COMPATIBLE_GRAPHICS + QUIET_BOOT),
+        ('accelerated', 'Install One OS (Accelerated Graphics)', base + QUIET_BOOT),
+    )
+    uefi_config = [
+        'banner /EFI/BOOT/theme/oneos-banner.png', 'timeout 3', 'silent_menu false',
+        'scanfor manual', f'default_selection "{options[0][1]}"',
+    ]
+    syslinux = media / 'syslinux/syslinux.cfg'
+    existing = syslinux.read_text()
+    bios_config = [visible(existing[:existing.index('LABEL live\n')].rstrip()),
+                   'DEFAULT install', 'ONTIMEOUT install', 'TIMEOUT 30']
+    for entry, title, arguments in options:
+        args = ' '.join(arguments) + ' --'
+        uefi_config.append(f'menuentry "{title}" {{\n'
+                           '    icon /EFI/BOOT/theme/icons/os_pearos.png\n'
+                           '    loader /EFI/BOOT/vmlinuz\n'
+                           '    initrd /EFI/BOOT/initrd\n'
+                           f'    options "{args}"\n}}')
+        bios_config.append(f'LABEL {entry}\nMENU LABEL {title}\n'
+                           'LINUX /live/vmlinuz\nINITRD /live/initrd\n'
+                           f'APPEND {args}')
+    (uefi / 'ploader.conf').write_text('\n\n'.join(uefi_config) + '\n')
+    syslinux.write_text('\n\n'.join(bios_config) + '\n')
     copy(logo.with_name('oneos-boot.png'), media / 'syslinux/splash.png')
     copy(logo.with_name('oneos-boot.png'), uefi / 'theme/oneos-banner.png')
     copy(logo, uefi / 'theme/icons/os_pearos.png')
@@ -682,7 +525,7 @@ def main():
     desktop_identity(args.root, args.vivid, args.logo)
     install_identity(args.root, args.logo)
     oneos_apps(args.root)
-    local_first_setup(args.root)
+    configure_direct_installer(args.root)
     boot_identity(args.root, args.media, args.logo)
 
 

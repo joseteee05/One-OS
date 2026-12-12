@@ -1,10 +1,29 @@
 #!/bin/sh
 set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
 
 if [ "$#" -ne 0 ] || [ "$(id -u)" -ne 0 ]; then
     exit 64
 fi
-case " $(cat /proc/cmdline) " in
-    *' boot=live '*) exec /usr/bin/calamares-install-debian ;;
-    *) printf '%s\n' 'The installer is available only in the One OS Live session.' >&2; exit 1 ;;
-esac
+if ! grep -Eq '(^| )boot=live( |$)' /proc/cmdline; then
+    printf '%s\n' 'The installer is available only on the One OS installation media.' >&2
+    exit 1
+fi
+
+exec 9>/run/oneos-installer.lock
+flock -n 9 || exit 1
+backup=/run/oneos-installer.fstab
+restore_fstab() {
+    if [ -e "$backup" ]; then
+        mv -f -- "$backup" /etc/fstab
+    fi
+}
+trap restore_fstab EXIT
+trap 'exit 1' HUP INT TERM
+# Ignore the synthetic media fstab while Calamares enumerates target disks.
+if [ -e /etc/fstab ] && [ ! -e "$backup" ]; then
+    mv -- /etc/fstab "$backup"
+fi
+export QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software
+/usr/bin/calamares

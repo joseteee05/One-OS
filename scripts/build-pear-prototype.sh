@@ -59,7 +59,7 @@ EOF
   "${apt[@]}" install --yes --no-install-recommends --no-upgrade --no-remove \
     wpasupplicant wireless-regdb iw cups avahi-daemon kclock plasma-discover \
     libkf6kcmutils-bin systemsettings kinfocenter kde-config-screenlocker plasma-firewall ufw \
-    intel-microcode amd64-microcode /tmp/oneos-apt/oneos-bix.deb
+    intel-microcode amd64-microcode openbox /tmp/oneos-apt/oneos-bix.deb
   "${apt[@]}" clean
 )
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' | sort > "$work/packages-with-services.txt"
@@ -69,7 +69,7 @@ if [[ -s "$work/changed-upstream-packages.txt" ]]; then
   exit 1
 fi
 comm -13 "$work/packages-before.txt" "$work/packages-with-services.txt" > "$out/ADDED-PACKAGES.txt"
-for executable in /usr/sbin/wpa_supplicant /usr/sbin/cupsd /usr/bin/kclock /usr/bin/plasma-discover /usr/bin/oneos-bix /usr/bin/pw-record; do
+for executable in /usr/bin/openbox /usr/bin/xmessage /usr/bin/xsetroot /usr/sbin/wpa_supplicant /usr/sbin/cupsd /usr/bin/kclock /usr/bin/plasma-discover /usr/bin/oneos-bix /usr/bin/pw-record; do
   chroot "$root" test -x "$executable"
 done
 python3 - "$root" "$repo/branding/settings/sections.json" <<'PY'
@@ -116,11 +116,13 @@ rsvg-convert --output "$work/oneos-logo.png" "$repo/branding/oneos-12-badge.svg"
 rsvg-convert --width=304 --output "$work/oneos-wordmark.png" "$repo/branding/oneos-12-wordmark.svg"
 rsvg-convert --output "$work/oneos-boot.png" "$repo/branding/oneos-12-boot.svg"
 python3 "$repo/scripts/rebrand-pear.py" "$root" "$media" "$vivid" "$work/oneos-logo.png"
+chroot "$root" sha256sum /usr/bin/sudo /usr/bin/bash /usr/bin/sddm /usr/bin/kwin_wayland \
+  > "$root/usr/share/oneos/installer/critical-files.sha256"
 install -Dm755 "$cosign" "$root/usr/lib/oneos/cosign"
 /usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$root/tmp/oneos-desktop-plasma.deb" --version "$version"
 chroot "$root" dpkg --install /tmp/oneos-desktop-plasma.deb
 rm "$root/tmp/oneos-desktop-plasma.deb"
-/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$out/oneos-plasma-qa-update.deb" --version 12.0.5
+/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$out/oneos-plasma-qa-update.deb" --version 12.0.6
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' |
   sed -E '/^ii  (one-browser|oneos-desktop-plasma):amd64 /d' | sort > "$work/packages-final.txt"
 cmp "$work/packages-with-services.txt" "$work/packages-final.txt"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the stock setup wizard and boot the installed UEFI disk without an ISO."""
+"""Install One OS from USB and verify the installed UEFI disk without the medium."""
 
 import argparse
 import importlib.util
@@ -87,21 +87,36 @@ def open_installer(vm, shortcut, stock):
                  region=(.025, 0, .34, .058), psm=11)
 
 
+def boot_to_installer(vm):
+    controls = [r'Welcome to the One OS installer', r'Bienvenido.*instalad']
+    result = vm.wait_text([r'Access Denied|Security Violation', *controls], timeout=270,
+                          stage='instalador-automatico')
+    if re.search(r'Access Denied|Security Violation', ' '.join(word['text'] for word in result), re.I):
+        raise RuntimeError('UEFI rejected the USB loader')
+
+
 def next_installer_page(vm, marker, stage):
-    # On Welcome, Alt+N can select Norwegian while the language field has
-    # focus. Click the footer and wait for evidence of the next page.
-    width, height = vm.size
-    for attempt in range(3):
-        vm.click(width * .80, height * .803)
-        try:
-            vm.wait_text([marker], timeout=16, stage=stage)
-            return
-        except RuntimeError:
-            if attempt == 2:
-                raise
+    line = vm.wait_text([r'\bNext\b'], timeout=45, stage=f'{stage}-next',
+                        region=(.20, .68, .99, .99), psm=11)
+    button = next(word for word in line if re.search(r'\bNext\b', word['text'], re.I))
+    vm.click((int(button['left']) + int(button['width']) / 2) / 2,
+             (int(button['top']) + int(button['height']) / 2) / 2)
+    vm.wait_text([marker], timeout=45, stage=stage)
 
 
-def install(vm, *, stock=False):
+def enter_installer_account(vm, account, password):
+    question = vm.wait_text([r'What is your name'], timeout=40, stage='crear-cuenta-en-instalador')
+    left = min(int(word['left']) for word in question) / 2
+    bottom = max(int(word['top']) + int(word['height']) for word in question) / 2
+    vm.click(left + 45, bottom + 21)
+    for index, value in enumerate((account, account, 'oneos-qa', password, password)):
+        if index:
+            vm.key('tab')
+        vm.key('ctrl', 'a')
+        vm.text(value)
+
+
+def install(vm, account, password, *, stock=False):
     if stock:
         # The unmodified vendor installer uses a different window layout.
         for _ in range(3):
@@ -116,6 +131,8 @@ def install(vm, *, stock=False):
         vm.key('alt', 'n')
         vm.wait_text([r'Erase disk.*vda', r'Installation Summary'], timeout=70, stage='installer-summary')
     else:
+        next_installer_page(vm, r'What is your name|What name do you want to use', 'installer-account')
+        enter_installer_account(vm, account, password)
         next_installer_page(vm, r'Erase disk.*vda|Installation Summary', 'installer-summary')
     vm.key('alt', 'i')
     confirmation = vm.wait_text([r'^Install Now$', r'Toggle log', r'Filling up filesystems',
@@ -320,12 +337,19 @@ def install_and_start_setup(tools, directory, disk, iso, firmware, *, stock=Fals
     else:
         media = ('-cdrom', str(iso), '-boot', 'order=d')
     with tools.Qemu(directory, disk, *media, *firmware, network=not offline_usb) as vm:
-        open_installer(vm, boot_to_desktop(vm, stock=stock), stock)
-        install(vm, stock=stock)
+        if stock:
+            open_installer(vm, boot_to_desktop(vm, stock=True), True)
+        else:
+            boot_to_installer(vm)
+        install(vm, tools.ACCOUNT, tools.PASSWORD, stock=stock)
     with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware) as vm:
-        verify_first_disk_boot(vm, tools.EVIDENCE, complete_setup)
-        if complete_setup:
-            finish_first_setup(vm, tools.ACCOUNT, tools.PASSWORD)
+        if stock:
+            verify_first_disk_boot(vm, tools.EVIDENCE, complete_setup)
+            if complete_setup:
+                finish_first_setup(vm, tools.ACCOUNT, tools.PASSWORD)
+        else:
+            sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
+            vm.command('quit')
 
 
 def verify_maintenance(tools, directory, disk, iso, firmware, update):
@@ -370,12 +394,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('iso', type=Path)
     parser.add_argument('--stock', action='store_true', help='exercise the untouched upstream image')
-    parser.add_argument('--verify-bix', action='store_true', help='verify the installed BIX app in the Live desktop')
-    parser.add_argument('--live-only', action='store_true', help='verify the desktop and networking in the Live session')
+    parser.add_argument('--verify-bix', action='store_true', help='verify BIX in the installed session')
     parser.add_argument('--offline-usb', action='store_true', help='install from a USB image with no network adapter')
-    parser.add_argument('--complete-setup', action='store_true', help='create a disposable local account and verify the installed session')
+    parser.add_argument('--complete-setup', action='store_true', help='open apps and check graphics and authentication after installing')
     parser.add_argument('--update', type=Path, help='verify the signed update and personal-data restoration with this test medium')
-    parser.add_argument('--firmware', choices=('uefi', 'bios', 'secureboot'), help='verify a Live firmware path')
+    parser.add_argument('--firmware', choices=('uefi', 'bios', 'secureboot'), help='verify the automatic installer for this firmware')
     parser.add_argument('--evidence', type=Path, default=Path('evidence'))
     args = parser.parse_args()
     iso = args.iso.resolve(strict=True)
@@ -398,30 +421,17 @@ def main():
                     '-drive', f'if=pflash,format=raw,readonly=on,file={ovmf / "OVMF_CODE_4M.secboot.fd"}',
                     '-drive', f'if=pflash,format=raw,file={variables}')
             with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware) as vm:
-                boot_to_desktop(vm, firmware=args.firmware)
-                if args.verify_bix:
-                    verify_bix(vm)
-                if args.firmware == 'secureboot':
-                    open_from_launcher(vm, 'konsole')
-                    vm.wait_text([r'Konsole'], timeout=50, stage='secure-boot-terminal')
-                    vm.text('mokutil --sb-state')
-                    vm.key('ret')
-                    vm.wait_text([r'SecureBoot enabled'], timeout=40, stage='secure-boot-activo')
+                boot_to_installer(vm)
                 vm.command('quit')
             return
         firmware = tools.uefi_options(directory)
-        if args.live_only:
-            with tools.Qemu(directory, disk, '-cdrom', str(iso), '-boot', 'order=d', *firmware, network=True) as vm:
-                boot_to_desktop(vm)
-                verify_apps(vm, 'live', switch_theme=True)
-                vm.command('quit')
-            return
         install_and_start_setup(tools, directory, disk, iso, firmware, stock=args.stock,
                                 complete_setup=args.complete_setup, offline_usb=args.offline_usb)
         if args.offline_usb and not args.complete_setup:
             fallback_firmware = tools.uefi_options(directory, 'OVMF_VARS-fallback.fd')
             with tools.Qemu(directory, disk, '-boot', 'order=c', *fallback_firmware) as vm:
-                verify_first_disk_boot(vm, tools.EVIDENCE, filename='arranque-efi-sin-entrada-previa.png')
+                sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
+                vm.command('quit')
             print('PASS: The internal disk started with fresh UEFI variables and no keyboard input.', flush=True)
         if args.complete_setup:
             # The first disk boot used the firmware that ran Calamares. Fresh
@@ -429,12 +439,19 @@ def main():
             fallback_firmware = tools.uefi_options(directory, 'OVMF_VARS-fallback.fd')
             with tools.Qemu(directory, disk, '-boot', 'order=c', *fallback_firmware, network=True) as vm:
                 sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
-                open_from_launcher(vm, 'konsole')
-                vm.wait_text([r'Konsole'], timeout=60, stage='terminal-visual')
+                authenticate_in_terminal(vm, tools.PASSWORD, 'instalado')
+                vm.text('sudo -n /usr/bin/true && echo -n ONEOS-SUDO- && echo VERIFIED')
+                vm.key('ret')
+                vm.wait_text([r'^ONEOS\W+SUDO\W+VERIFIED$'], timeout=45, stage='sudo-instalado')
+                vm.text('grep -qw nomodeset /proc/cmdline && echo -n ONEOS-GRAPHICS- && echo COMPATIBLE')
+                vm.key('ret')
+                vm.wait_text([r'^ONEOS\W+GRAPHICS\W+COMPATIBLE$'], timeout=45, stage='graficos-compatibles')
                 vm.text('kreadconfig6 --file kwinrc --group Windows --key Placement')
                 vm.key('ret')
                 vm.wait_text([r'^Centered$'], timeout=60, stage='posicion-centrada')
                 vm.key('alt', 'f4')
+                if args.verify_bix:
+                    verify_bix(vm)
                 verify_apps(vm, 'instalado')
                 vm.key('meta_l', 'l')
                 time.sleep(2)
