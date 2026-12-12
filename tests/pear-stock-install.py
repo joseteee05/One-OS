@@ -88,7 +88,7 @@ def open_installer(vm, shortcut, stock):
 
 
 def boot_to_installer(vm):
-    controls = [r'Welcome to the One OS installer', r'Bienvenido.*instalad']
+    controls = [r'Welcome to the One OS(?: [0-9.]+)? installer', r'Bienvenido.*instalad']
     result = vm.wait_text([r'Access Denied|Security Violation', *controls], timeout=270,
                           stage='instalador-automatico')
     if re.search(r'Access Denied|Security Violation', ' '.join(word['text'] for word in result), re.I):
@@ -96,11 +96,10 @@ def boot_to_installer(vm):
 
 
 def next_installer_page(vm, marker, stage):
-    # The centered Calamares window keeps the navigation on the same row.
-    # Check the destination screen after clicking the actual button at 1280x800.
-    width, height = vm.size
+    navigation = (.42, .65, .99, .99)
     for attempt in range(3):
-        vm.click(width * .80, height * .81)
+        vm.move(15, 35)
+        vm.click_text(r'\bNext\b', f'{stage}-next', timeout=20, region=navigation, psm=11)
         vm.move(15, 35)
         try:
             vm.wait_text([marker], timeout=16, stage=stage)
@@ -146,6 +145,9 @@ def install(vm, account, password, *, stock=False):
                                 timeout=120, stage='installer-confirm')
     if ' '.join(row['text'] for row in confirmation).lower() == 'install now':
         vm.click_text(r'^Install Now$', 'installer-confirm-erase')
+    if not stock:
+        vm.wait_text([r'Toggle log|Show log|Filling up filesystems|The rest of the installation is automated'],
+                     timeout=60, stage='installer-progress')
     failure = (r'Package Manager error|Installation Failed|Error del gestor de paquetes|'
                r'Error de instalaci[oó]n|La instalaci[oó]n ha fallado|Could not create new random file')
     result = vm.wait_text([failure, r'All done', r'Installation is complete', r'Installation complete', r'Restart now'],

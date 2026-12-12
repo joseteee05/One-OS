@@ -1,0 +1,34 @@
+---
+componentName: oneos
+
+welcomeStyleCalamares: false
+
+windowExpanding: normal
+windowSize: 1060px,620px
+windowPlacement: center
+
+sidebar: widget
+navigation: widget
+
+strings:
+    productName: One OS
+    shortProductName: One OS
+    version: "@VERSION@"
+    shortVersion: "@VERSION@"
+    versionedName: "One OS @VERSION@"
+    shortVersionedName: "One OS @VERSION@"
+    bootloaderEntryName: One OS
+
+images:
+    productLogo: logo.png
+    productIcon: logo.png
+    productBanner: wordmark.png
+
+style:
+    SidebarBackground: "#111a30"
+    SidebarText: "#c5d0e7"
+    SidebarTextCurrent: "#ffffff"
+    SidebarBackgroundCurrent: "#334478"
+
+slideshow: progress.qml
+slideshowAPI: 2

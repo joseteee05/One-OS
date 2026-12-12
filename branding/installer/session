@@ -2,7 +2,7 @@
 set -eu
 
 # SDDM supplies a local X11 session for the installer, even in graphics compatibility mode.
-/usr/bin/xsetroot -solid '#142341'
+/usr/bin/xsetroot -solid '#0b1020'
 /usr/bin/openbox --config-file /usr/share/oneos/installer/openbox.xml &
 wm=$!
 trap 'kill "$wm" 2>/dev/null || true' EXIT

@@ -1,0 +1,135 @@
+QWidget {
+    color: #eef3ff;
+    font-family: "Noto Sans";
+    font-size: 15px;
+    selection-background-color: #849eff;
+    selection-color: #111a30;
+}
+
+#mainApp, QDialog {
+    background-color: #19233b;
+}
+
+#sidebarApp {
+    background-color: #111a30;
+    border-right: 1px solid #344463;
+}
+
+#sidebarApp QAbstractItemView {
+    background-color: #111a30;
+    border: 0;
+}
+
+WelcomePage QLabel#mainText, FinishedPage QLabel#mainText {
+    font-size: 21px;
+    font-weight: 600;
+}
+
+QLineEdit, QComboBox, QSpinBox, QAbstractItemView, QPlainTextEdit, QTextEdit, QTextBrowser {
+    background-color: #111a30;
+    border: 1px solid #526382;
+    border-radius: 7px;
+}
+
+QLineEdit, QComboBox, QSpinBox {
+    min-height: 23px;
+    padding: 5px 9px;
+}
+
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QAbstractItemView:focus {
+    border-color: #a4baff;
+}
+
+QComboBox::drop-down {
+    width: 23px;
+    border-left: 1px solid #526382;
+}
+
+QComboBox::down-arrow {
+    width: 12px;
+    height: 8px;
+    image: url(/etc/calamares/branding/oneos/chevron.svg);
+}
+
+QAbstractItemView {
+    alternate-background-color: #1b2843;
+}
+
+QHeaderView::section {
+    background-color: #273655;
+    color: #eef3ff;
+    border: 0;
+    padding: 5px 8px;
+}
+
+QPushButton, QToolButton {
+    background-color: #283756;
+    border: 1px solid #526382;
+    border-radius: 8px;
+    min-height: 22px;
+    padding: 6px 12px;
+}
+
+QPushButton:hover, QToolButton:hover {
+    background-color: #344875;
+}
+
+QPushButton:pressed, QToolButton:pressed {
+    background-color: #202e4c;
+}
+
+QPushButton:focus, QToolButton:focus, QCheckBox:focus, QRadioButton:focus {
+    outline: none;
+    border: 1px solid #b5c5ff;
+}
+
+QPushButton#view-button-back, QPushButton#view-button-next, QPushButton#view-button-cancel {
+    min-width: 90px;
+    min-height: 24px;
+    margin: 4px 5px 8px 0;
+}
+
+QPushButton#view-button-next:enabled, QPushButton:default:enabled {
+    background-color: #a4b8ff;
+    border-color: #b7c8ff;
+    color: #121b33;
+    font-weight: 600;
+}
+
+QPushButton#view-button-next:hover, QPushButton:default:hover {
+    background-color: #beccff;
+}
+
+QPushButton#view-button-next:pressed, QPushButton:default:pressed {
+    background-color: #839cf5;
+}
+
+QPushButton#view-button-next:focus, QPushButton:default:focus {
+    border-color: #ffffff;
+}
+
+QPushButton:disabled, QToolButton:disabled {
+    background-color: #202b42;
+    border-color: #3b4860;
+    color: #8290aa;
+}
+
+QProgressBar {
+    background-color: #111a30;
+    color: #ffffff;
+    border: 1px solid #526382;
+    border-radius: 5px;
+    min-height: 14px;
+    text-align: center;
+}
+
+QProgressBar::chunk {
+    background-color: #566ec9;
+    border-radius: 4px;
+}
+
+QToolTip {
+    background-color: #111a30;
+    border: 1px solid #526382;
+    padding: 5px;
+}

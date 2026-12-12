@@ -301,7 +301,7 @@ def oneos_apps(root):
     (root / 'etc/oneos-plasma-release').write_text(VERSION + '\n')
 
 
-def configure_direct_installer(root):
+def configure_direct_installer(root, logo):
     packages = root / 'usr/share/oneos/installer'
     session = root / 'usr/local/bin/oneos-installer-session'
     target = root / 'usr/local/lib/oneos/installer-target'
@@ -320,6 +320,14 @@ def configure_direct_installer(root):
 
     calamares = root / 'etc/calamares'
     settings = calamares / 'settings.conf'
+    style = BRAND / 'installer'
+    branding = calamares / 'branding/oneos'
+    copy(style / 'branding.desc', branding / 'branding.desc')
+    replace_text(branding / 'branding.desc', lambda text: text.replace('@VERSION@', VERSION))
+    for filename in ('stylesheet.qss', 'progress.qml', 'chevron.svg'):
+        copy(style / filename, branding / filename)
+    copy(logo, branding / 'logo.png')
+    copy(logo.with_name('oneos-wordmark.png'), branding / 'wordmark.png')
     displaymanager = calamares / 'modules/displaymanager.conf'
     displaymanager.write_text(displaymanager.read_text().rstrip() +
                               '\ndefaultDesktopEnvironment:\n'
@@ -340,6 +348,7 @@ def configure_direct_installer(root):
     text = text.replace('  - partition\n  - summary', '  - partition\n  - users\n  - summary')
     text = text.replace('  - shellprocess@pearosautouser\n', '  - shellprocess@oneos-prepare\n  - users\n')
     text = text.replace('  - umount\n', '  - shellprocess@oneos-verify\n  - umount\n')
+    text = text.replace('branding: pearOS', 'branding: oneos')
     text = text.replace('prompt-install: false', 'prompt-install: true')
     settings.write_text(text)
     for phase, label in (('prepare', 'Prepare user login'), ('verify', 'Verify installed system files')):
@@ -464,15 +473,6 @@ def install_identity(root, logo):
     replace_text(grub_theme / 'theme.txt', visible)
     copy(logo.with_name('oneos-boot.png'), grub_theme / 'background.png')
 
-    branding = root / 'etc/calamares/branding/pearOS'
-    replace_text(branding / 'branding.desc', lambda text: re.sub(
-        r'(?m)^(\s*(?:version|shortVersion):)[^\n]*$', rf'\g<1> "{VERSION}"', re.sub(
-            r'(?m)^(\s*(?:productName|shortProductName|versionedName|shortVersionedName|bootloaderEntryName):[^\n]*)$',
-            lambda match: visible(match[0]), text)))
-    copy(logo, branding / 'logo.png')
-    copy(logo, branding / 'icon.png')
-    copy(logo.with_name('oneos-boot.png'), branding / 'welcome.png')
-    copy(logo.with_name('oneos-boot.png'), branding / 'slide1.png')
     for stage in ('system_install', 'post-install'):
         app = root / 'usr/share/pearOS-installer' / stage
         for path in (app / 'gtkapp').rglob('*.py'):
@@ -534,7 +534,7 @@ def main():
     desktop_identity(args.root, args.vivid, args.logo)
     install_identity(args.root, args.logo)
     oneos_apps(args.root)
-    configure_direct_installer(args.root)
+    configure_direct_installer(args.root, args.logo)
     boot_identity(args.root, args.media, args.logo)
 
 

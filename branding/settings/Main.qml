@@ -394,7 +394,7 @@ ApplicationWindow {
                     }
 
                     Label {
-                        text: "ONE OS 12.0.5"
+                        text: "ONE OS 12.0.6"
                         color: screen.secondary
                         font.pixelSize: 12
                         Layout.leftMargin: 8
