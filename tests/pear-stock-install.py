@@ -88,7 +88,7 @@ def open_installer(vm, shortcut, stock):
 
 
 def boot_to_installer(vm):
-    controls = [r'Welcome to the One OS(?: [0-9.]+)? installer', r'Bienvenido.*instalad']
+    controls = [r'Welcome to the One OS(?: [0-9.]+)?', r'Bienvenido.*instalad']
     result = vm.wait_text([r'Access Denied|Security Violation', *controls], timeout=270,
                           stage='instalador-automatico')
     if re.search(r'Access Denied|Security Violation', ' '.join(word['text'] for word in result), re.I):
@@ -96,10 +96,10 @@ def boot_to_installer(vm):
 
 
 def next_installer_page(vm, marker, stage):
-    navigation = (.42, .65, .99, .99)
+    # The English installer exposes Next through its native mnemonic.
+    # This follows the actual control when the window changes size.
     for attempt in range(3):
-        vm.move(15, 35)
-        vm.click_text(r'\bNext\b', f'{stage}-next', timeout=20, region=navigation, psm=11)
+        vm.key('alt', 'n')
         vm.move(15, 35)
         try:
             vm.wait_text([marker], timeout=16, stage=stage)

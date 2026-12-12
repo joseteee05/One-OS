@@ -20,6 +20,10 @@ window.inactive.button.unpressed.image.color: #9aa8ca
 window.active.button.hover.bg: flat solid
 window.active.button.hover.bg.color: #344673
 window.active.button.hover.image.color: #ffffff
+window.active.client.color: #19233b
+window.inactive.client.color: #19233b
+window.client.padding.width: 0
+window.client.padding.height: 0
 border.width: 1
 window.handle.width: 1
 padding.width: 5

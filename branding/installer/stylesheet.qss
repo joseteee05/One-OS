@@ -21,7 +21,7 @@ QWidget {
 }
 
 WelcomePage QLabel#mainText, FinishedPage QLabel#mainText {
-    font-size: 21px;
+    font-size: 16px;
     font-weight: 600;
 }
 
