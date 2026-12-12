@@ -161,13 +161,13 @@ def finish_first_setup(vm, account, password):
         if step == 0 and re.search(r'Country or Region', current, re.I) and 'United States' in current:
             vm.click_text(r'^United States$', 'setup-country-selection', timeout=20)
         if not registered and re.search(r'Create a Computer Account|Full Name.*Account Name', current, re.I):
-            # The placeholders on this verified setup screen are too faint for OCR.
-            # Click their inputs after recognizing the account page heading.
+            # The field heights vary with font metrics. Focus the first input
+            # and follow the setup form's keyboard order for the remaining fields.
             width, height = vm.size
-            fields = ((.40, .425, account), (.40, .475, account),
-                      (.40, .566, password), (.60, .566, password))
-            for x, y, value in fields:
-                vm.click(width * x, height * y)
+            vm.click(width * .40, height * .415)
+            for index, value in enumerate((account, account, password, password)):
+                if index:
+                    vm.key('tab')
                 vm.key('ctrl', 'a')
                 vm.text(value, interval=.18)
                 time.sleep(.5)
