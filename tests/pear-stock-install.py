@@ -142,10 +142,14 @@ def install(vm, account, password, *, stock=False):
         next_installer_page(vm, r'This is an overview of what will happen', 'installer-summary')
         vm.wait_text([r'Erase disk.*vda'], timeout=20, stage='installer-summary-disk')
     vm.key('alt', 'i')
-    confirmation = vm.wait_text([r'^Install Now$', r'Toggle log', r'Filling up filesystems',
+    confirmation_warning = r'You will not be able to undo these changes'
+    confirmation = vm.wait_text([confirmation_warning, r'^Install Now$', r'Toggle log', r'Filling up filesystems',
                                  r'The rest of the installation is automated', r'All done'],
                                 timeout=120, stage='installer-confirm')
-    if ' '.join(row['text'] for row in confirmation).lower() == 'install now':
+    confirmation_text = ' '.join(row['text'] for row in confirmation)
+    if re.search(confirmation_warning, confirmation_text, re.I):
+        vm.key('alt', 'i')
+    elif confirmation_text.lower() == 'install now':
         vm.click_text(r'^Install Now$', 'installer-confirm-erase')
     if not stock:
         vm.wait_text([r'Toggle log|Show log|Filling up filesystems|The rest of the installation is automated'],
