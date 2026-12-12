@@ -282,7 +282,9 @@ def oneos_apps(root):
         copy(BRAND / 'sddm/oneos' / name, theme / name)
     (theme / 'theme.conf').write_text(f'[General]\nbackground={WALLPAPER}\n'
                                     'logo=/usr/share/pixmaps/pearos-logo.png\n')
-    set_values(root / 'etc/sddm.conf.d/90-oneos-theme.conf', 'Theme', {'Current': 'oneos'})
+    # SDDM reads drop-ins in name order. Update the base's later theme.conf too.
+    for name in ('90-oneos-theme.conf', 'theme.conf'):
+        set_values(root / 'etc/sddm.conf.d' / name, 'Theme', {'Current': 'oneos'})
     for name in ('.face', '.face.icon'):
         copy(root / 'usr/share/pixmaps/pearos-logo.png', root / 'etc/skel' / name)
     copy(BRAND / 'oneos-icon.svg', root / 'usr/share/icons/hicolor/scalable/apps/oneos-logo.svg')
@@ -318,6 +320,11 @@ def configure_direct_installer(root):
 
     calamares = root / 'etc/calamares'
     settings = calamares / 'settings.conf'
+    displaymanager = calamares / 'modules/displaymanager.conf'
+    displaymanager.write_text(displaymanager.read_text().rstrip() +
+                              '\ndefaultDesktopEnvironment:\n'
+                              '    executable: startplasma-wayland\n'
+                              '    desktopFile: plasma\n')
     text = settings.read_text()
     text, count = re.subn(r'(?ms)^instances:\n.*?(?=^sequence:)', '''instances:
 - id: oneos-prepare

@@ -34,6 +34,8 @@ case "$phase" in
             "$root/usr/share/oneos/installer/openbox.xml" \
             "$root/usr/share/themes/OneOS-Installer/openbox-3/themerc" ;;
     verify)
+        # The display-manager job can write the higher-priority SDDM configuration.
+        chroot "$root" /usr/bin/kwriteconfig6 --file /etc/sddm.conf --group Theme --key Current oneos
         chroot "$root" /usr/bin/sudo --version >/dev/null
         chroot "$root" /usr/bin/sha256sum --check /usr/share/oneos/installer/critical-files.sha256
         sync -f -- "$root"
