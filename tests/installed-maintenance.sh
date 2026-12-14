@@ -120,4 +120,25 @@ if [[ -f "$updates/test-rollback" ]]; then
   printf '%s\n' "$before" > "$checkpoint/version"
   touch "$checkpoint/rollback"
 fi
+if [[ "$package" == oneos-desktop-plasma ]]; then
+  cat > "$checkpoint/verify.sh" <<'CHECK'
+#!/bin/bash
+set -euo pipefail
+checkpoint=/var/tmp/oneos-qa-persistence
+exec > /dev/virtio-ports/org.ione.maintenance 2>&1
+sha256sum --quiet --check "$checkpoint/files.sha256"
+getent passwd oneosqa oneosqa-alt | cmp - "$checkpoint/accounts"
+dpkg-query -W -f='${Version}\n' oneos-desktop-plasma | cmp - "$checkpoint/version"
+grep -Fxq "VERSION_ID=\"$(cat "$checkpoint/version")\"" /etc/os-release
+if [[ -f "$checkpoint/rollback" ]]; then
+  grep -qw oneos.rollback /proc/cmdline
+  systemctl is-active --quiet oneos-rollback.service
+fi
+printf 'one os data and accounts verified after reboot\n'
+CHECK
+  chmod 0700 "$checkpoint/verify.sh"
+  umount "$backup"
+  trap - EXIT
+  systemd-run --quiet --unit=oneos-qa-reboot --on-active=20s /usr/bin/systemctl --check-inhibitors=no reboot
+fi
 printf 'one os update verified\n'

@@ -6,6 +6,7 @@ import importlib.util
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 import time
 
@@ -406,24 +407,18 @@ def verify_maintenance(tools, directory, disk, iso, firmware, update, *, wireles
             vm.key('ret')
         tools.run_guest_fixture(vm, 'installed-maintenance.sh')
         vm.wait_report(report, 'one os update verified', timeout=490, stage='actualizacion-firmada')
-        vm.text('sudo reboot')
-        vm.key('ret')
-        vm.process.wait(timeout=110)
+        try:
+            vm.process.wait(timeout=150)
+        except subprocess.TimeoutExpired:
+            vm.command('screendump', filename=str(vm.image))
+            with Image.open(vm.image) as screen:
+                screen.save(tools.EVIDENCE / 'reinicio-de-actualizacion-fallido.png')
+            raise
     persisted = tools.EVIDENCE / 'datos-despues-de-reiniciar.log'
     with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware, *tools.report_port(persisted)) as vm:
         sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
         authenticate_in_terminal(vm, tools.PASSWORD, 'reinicio')
-        check = (
-            'p=/var/tmp/oneos-qa-persistence; '
-            'sha256sum --quiet --check "$p/files.sha256" && '
-            'getent passwd oneosqa oneosqa-alt | cmp - "$p/accounts" && '
-            'dpkg-query -W oneos-desktop-plasma | cut -f2 | cmp - "$p/version" && '
-            'grep -Fxq "VERSION_ID=\\"$(cat "$p/version")\\"" /etc/os-release && '
-            'if test -f "$p/rollback"; then '
-            'grep -qw oneos.rollback /proc/cmdline && systemctl is-active --quiet oneos-rollback.service; '
-            'else true; fi && echo "one os data and accounts verified after reboot"'
-        )
-        vm.text(f"sudo sh -c '{check}' | sudo tee /dev/virtio-ports/{tools.MAINTENANCE_PORT}")
+        vm.text('sudo /bin/bash /var/tmp/oneos-qa-persistence/verify.sh')
         vm.key('ret')
         vm.wait_report(persisted, 'one os data and accounts verified after reboot', stage='datos-personales-conservados')
         vm.command('quit')
