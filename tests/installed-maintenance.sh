@@ -69,13 +69,10 @@ fi
 [[ "$(sha256sum "${files[@]}")" == "$original" ]]
 
 if [[ -f "$updates/test-rollback" ]]; then
-  /usr/lib/oneos/maintain rollback
-  [[ "$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package")" == "installed $before" ]]
-  [[ "$(getent passwd "$account" "$second_account")" == "$accounts_before" ]]
-  [[ "$(sha256sum "${files[@]}")" == "$original" ]]
-  printf 'one os rollback verified\n'
   /usr/lib/oneos/maintain repair-boot-menu
   grep -Fq 'oneos.rollback' /boot/grub/grub.cfg
+  /usr/lib/oneos/maintain rollback-once
+  grep -Fq 'oneos-rollback' <(grub-editenv /boot/grub/grubenv list)
 fi
 
 runuser -u "$account" -- /usr/bin/python3 /usr/lib/oneos/file_history.py track "$home_dir/Documents/keep-me.txt"
@@ -110,5 +107,14 @@ if [[ -f "$updates/store-transaction.py" ]]; then
   runuser -u "$account" -- dbus-run-session -- env QT_QPA_PLATFORM=offscreen \
     ONEOS_TEST_DISPOSABLE_APT=1 ONEOS_STORE_MODULES=/usr/lib/oneos \
     /usr/bin/python3 "$updates/store-transaction.py" --flatpak
+fi
+checkpoint=/var/tmp/oneos-qa-persistence
+install -d -m 700 "$checkpoint"
+printf '%s\n' "$original" > "$checkpoint/files.sha256"
+printf '%s\n' "$accounts_before" > "$checkpoint/accounts"
+printf '%s\n' "$next" > "$checkpoint/version"
+if [[ -f "$updates/test-rollback" ]]; then
+  printf '%s\n' "$before" > "$checkpoint/version"
+  touch "$checkpoint/rollback"
 fi
 printf 'one os update verified\n'

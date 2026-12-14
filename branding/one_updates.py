@@ -256,17 +256,21 @@ def rollback():
         record(event['version'], previous, 'rolled-back')
 
 
-def graphics_once():
+def set_boot_entry_once(operation):
     require_installed()
-    # Use an immutable generated entry ID. Names could contain translated text.
-    ids = re.findall(r"['\"](gnulinux-[^'\"]+-accelerated-([^'\"]+))['\"]", BOOT_CONFIG.read_text())
-    if not ids:
-        raise ValueError('No accelerated graphics entry is available on this bootloader')
-    entry, device_id = ids[0]
-    run('/usr/sbin/grub-reboot', f'gnulinux-advanced-{device_id}>{entry}', timeout=30)
+    if operation not in {'accelerated', 'oneos-rollback'}:
+        raise ValueError('Unknown One OS boot operation')
+    # Use the generated entry ID because a translated title is not stable.
+    matching = re.findall(r"['\"](gnulinux-[^'\"]+-" + operation + r"-([^'\"]+))['\"]",
+                          BOOT_CONFIG.read_text())
+    if not matching:
+        raise ValueError('This One OS boot entry is unavailable')
+    entry, device_id = matching[0]
+    selection = f'gnulinux-advanced-{device_id}>{entry}'
+    run('/usr/sbin/grub-reboot', selection, timeout=30)
     pending = run('/usr/bin/grub-editenv', '/boot/grub/grubenv', 'list', capture=True, timeout=15).stdout
-    if f'next_entry=gnulinux-advanced-{device_id}>{entry}' not in pending.splitlines():
-        raise ValueError('The bootloader did not persist the one-time graphics selection')
+    if f'next_entry={selection}' not in pending.splitlines():
+        raise ValueError('The bootloader did not persist the one-time selection')
 
 
 def repair_boot_menu():
@@ -395,6 +399,7 @@ def main():
     commands.add_parser('repair')
     commands.add_parser('rollback')
     commands.add_parser('graphics-once')
+    commands.add_parser('rollback-once')
     commands.add_parser('repair-boot-menu')
     check = commands.add_parser('check')
     check.add_argument('--channel', choices=('beta', 'stable'), default='beta')
@@ -410,7 +415,11 @@ def main():
         elif args.operation == 'rollback':
             rollback()
         elif args.operation == 'graphics-once':
-            graphics_once()
+            set_boot_entry_once('accelerated')
+        elif args.operation == 'rollback-once':
+            if not rollback_candidate():
+                raise ValueError('There is no One OS package update to undo')
+            set_boot_entry_once('oneos-rollback')
         elif args.operation == 'repair-boot-menu':
             repair_boot_menu()
         elif args.operation == 'check':

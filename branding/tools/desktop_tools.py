@@ -185,7 +185,7 @@ def workspaces():
         ('session', tr('Restore the Plasma session on login', 'Restaurar la sesión de Plasma al entrar')),
     ))
     if option == 'session':
-        launch('kcmshell6', 'kcm_desktop_session')
+        launch('kcmshell6', 'kcm_smserver')
     elif option == 'save':
         selected = dialog('--separate-output', '--checklist', tr('Applications', 'Aplicaciones'),
                           *(value for exe, label in apps for value in (exe, label, 'off')))
@@ -325,6 +325,27 @@ def voice(action, value):
         raise ValueError('Unknown voice action')
 
 
+def migrate_shortcut():
+    storage = Path(os.environ.get('XDG_DATA_HOME') or HOME / '.local/share') / 'oneos/legacy-shortcuts'
+    result = command('xdg-user-dir', 'DESKTOP', check=False)
+    if result.returncode or not result.stdout.strip():
+        return
+    desktop = Path(result.stdout.strip()).resolve()
+    home = HOME.resolve()
+    if desktop == home or not desktop.is_relative_to(home):
+        return
+    for shortcut in desktop.glob('*.desktop'):
+        if shortcut.is_symlink() or not shortcut.is_file() or shortcut.stat().st_size > 65536:
+            continue
+        text = read(shortcut)
+        if re.search(r'(?im)^Name=Install PearOS(?: NiceC0re| Goldwing)?$', text) and re.search(
+                r'(?im)^Exec=.*(?:calamares|pearOS-installer|system_install)', text):
+            storage.mkdir(mode=0o700, parents=True, exist_ok=True)
+            saved = storage / shortcut.name
+            if not saved.exists():
+                shutil.move(shortcut, saved)
+
+
 def main():
     if len(sys.argv) >= 2 and sys.argv[1] == 'voice':
         voice(sys.argv[2], int(sys.argv[3]))
@@ -336,6 +357,9 @@ def main():
         return
     if action == 'media-record':
         media_record()
+        return
+    if action == 'migrate-shortcut':
+        migrate_shortcut()
         return
     if action in APP_ACTIONS:
         for arguments in APP_ACTIONS[action]:

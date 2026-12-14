@@ -148,8 +148,8 @@ def open_app(app_id):
 
 NUMBERS = {'uno': 1, 'dos': 2, 'tres': 3, 'cinco': 5, 'diez': 10, 'quince': 15,
            'veinte': 20, 'treinta': 30, 'cuarenta': 40, 'cincuenta': 50, 'setenta': 70, 'cien': 100}
-SETTINGS = {'sonido': 'kcm_pulseaudio', 'wifi': 'kcm_networkmanagement',
-            'wi fi': 'kcm_networkmanagement', 'pantalla': 'kcm_kscreen', 'bateria': 'kcm_powerdevilprofilesconfig'}
+SETTINGS = {'sonido': 'sound', 'wifi': 'wifi', 'wi fi': 'wifi',
+            'pantalla': 'displays', 'bateria': 'energy'}
 
 
 def system_action(command):
@@ -172,7 +172,7 @@ def system_action(command):
                     else f'Temporizador de {value} minutos iniciado.')
         prefix = 'abre los ajustes de '
         if command.startswith(prefix) and (module := SETTINGS.get(command.removeprefix(prefix))):
-            subprocess.Popen(('/usr/bin/kcmshell6', module), start_new_session=True,
+            subprocess.Popen(('/usr/bin/oneos-settings', module), start_new_session=True,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return 'Abriendo el ajuste solicitado.'
     except (OSError, subprocess.SubprocessError):

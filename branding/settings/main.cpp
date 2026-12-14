@@ -27,6 +27,7 @@ class DesktopSettings : public QObject
     Q_OBJECT
     Q_PROPERTY(bool dark READ dark NOTIFY appearanceChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY appearanceChanged)
+    Q_PROPERTY(int glassStrength READ glassStrength NOTIFY glassStrengthChanged)
     Q_PROPERTY(bool wifiAvailable READ wifiAvailable NOTIFY wifiChanged)
     Q_PROPERTY(bool wifiHardwareEnabled READ wifiHardwareEnabled NOTIFY wifiChanged)
     Q_PROPERTY(bool wifiEnabled READ wifiEnabled NOTIFY wifiChanged)
@@ -75,6 +76,16 @@ public:
     }
 
     bool dark() const { return m_dark; }
+    int glassStrength() const { return std::clamp(m_appearance.value(QStringLiteral("GlassStrength"), 0).toInt(), 0, 60); }
+
+    Q_INVOKABLE void setGlassStrength(int strength)
+    {
+        const auto level = std::clamp(strength, 0, 60);
+        if (level != glassStrength()) {
+            m_appearance.setValue(QStringLiteral("GlassStrength"), level);
+            emit glassStrengthChanged();
+        }
+    }
     bool busy() const { return m_apply.state() != QProcess::NotRunning; }
     bool wifiAvailable() const { return !m_radios.isEmpty(); }
     bool wifiHardwareEnabled() const { return NetworkManager::isWirelessHardwareEnabled(); }
@@ -216,8 +227,10 @@ Q_SIGNALS:
     void appearanceChanged();
     void appearanceApplied(bool success);
     void wifiChanged();
+    void glassStrengthChanged();
 
 private:
+    QSettings m_appearance{QStringLiteral("One OS"), QStringLiteral("Appearance")};
     QSet<QString> m_modules;
     QProcess m_apply;
     QList<NetworkManager::WirelessDevice::Ptr> m_radios;
@@ -249,6 +262,7 @@ int main(int argc, char **argv)
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("desktopSettings"), &desktop);
     engine.rootContext()->setContextProperty(QStringLiteral("sections"), sections.toVariantList());
+    engine.rootContext()->setContextProperty(QStringLiteral("requestedSection"), app.arguments().value(1));
     engine.rootContext()->setContextProperty(QStringLiteral("iconsDir"),
         QStringLiteral("file:///usr/share/icons/hicolor/256x256/apps/"));
     engine.rootContext()->setContextProperty(QStringLiteral("browserIconUrl"),

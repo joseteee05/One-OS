@@ -59,7 +59,7 @@ EOF
   "${apt[@]}" install --yes --no-install-recommends --no-upgrade --no-remove \
     wpasupplicant wireless-regdb iw cups avahi-daemon kclock plasma-discover \
     libkf6kcmutils-bin systemsettings kinfocenter kde-config-screenlocker plasma-firewall ufw \
-    intel-microcode amd64-microcode openbox brightnessctl gamemode mangohud skanpage plasma-systemmonitor kdeconnect \
+    intel-microcode amd64-microcode openbox kdialog brightnessctl gamemode mangohud skanpage plasma-systemmonitor kdeconnect \
     /tmp/oneos-apt/oneos-bix.deb
   "${apt[@]}" clean
 )
@@ -123,6 +123,7 @@ install -Dm755 "$cosign" "$root/usr/lib/oneos/cosign"
 /usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$root/tmp/oneos-desktop-plasma.deb" --version "$version"
 chroot "$root" dpkg --install /tmp/oneos-desktop-plasma.deb
 install -Dm644 "$root/tmp/oneos-desktop-plasma.deb" "$root/usr/share/oneos-release/initial-package.deb"
+install -m 0644 "$root/tmp/oneos-desktop-plasma.deb" "$out/oneos-desktop-plasma_${version}_amd64.deb"
 rm "$root/tmp/oneos-desktop-plasma.deb"
 /usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$out/oneos-plasma-qa-update.deb" --version 12.0.8
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' |

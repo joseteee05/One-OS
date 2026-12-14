@@ -24,6 +24,11 @@ on:
         required: false
         type: boolean
         default: false
+      previous:
+        description: Rebuild the verified 12.0.6 revision and test upgrading it
+        required: false
+        type: boolean
+        default: false
       recipient:
         description: Optional age public key for this private ISO transfer
         required: false
@@ -98,7 +103,7 @@ jobs:
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
               build-essential cmake extra-cmake-modules qt6-base-dev qt6-declarative-dev \
-              libkf6networkmanagerqt-dev libkf6windowsystem-dev
+              libkf6networkmanagerqt-dev
             cmake -S /oneos/branding/settings -B /tmp/oneos-settings -DCMAKE_BUILD_TYPE=Release
             cmake --build /tmp/oneos-settings --parallel 4
             install -m 755 /tmp/oneos-settings/oneos-settings /out/oneos-settings
@@ -123,7 +128,7 @@ jobs:
 
       - name: Install from USB, complete setup and open apps in the installed session
         id: preview-install
-        if: ${{ inputs.preview && !cancelled() && steps.assemble.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' }}
         run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.7-x86_64.iso --offline-usb --complete-setup --verify-bix --evidence evidence/installed
 
       - name: Verify the signature of the in-place update test package
@@ -149,6 +154,59 @@ jobs:
         run: |
           /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.7-x86_64.iso \
             --offline-usb --update-only --update "$RUNNER_TEMP/oneos-update.iso" --evidence evidence/maintenance
+
+      - name: Prepare the signed 12.0.7 release package
+        id: signed_release
+        if: ${{ !cancelled() && steps.assemble.outcome == 'success' && (!inputs.preview || inputs.previous) }}
+        run: |
+          package=dist/oneos-desktop-plasma_12.0.7_amd64.deb
+          cosign sign-blob --yes --bundle "$package.sigstore.json" "$package"
+          cosign verify-blob --bundle "$package.sigstore.json" \
+            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$package"
+
+      - name: Rebuild the verified One OS 12.0.6 revision
+        if: ${{ !cancelled() && steps.signed_release.outcome == 'success' }}
+        id: legacy
+        env:
+          ONEOS_PEAR_BASE: ${{ runner.temp }}/oneos-pear-cache/base.iso
+        run: |
+          revision=213bb41b6b38a3b74842b983a3efbe35a1bba7ad
+          previous="$RUNNER_TEMP/oneos-previous"
+          git fetch --depth=1 origin "$revision"
+          git worktree add --detach "$previous" "$revision"
+          mkdir "$RUNNER_TEMP/oneos-previous-tools"
+          docker run --rm -v "$previous:/oneos:ro" -v "$RUNNER_TEMP/oneos-previous-tools:/out" debian:trixie bash -c '
+            set -e
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              build-essential cmake extra-cmake-modules qt6-base-dev qt6-declarative-dev \
+              libkf6networkmanagerqt-dev libkf6windowsystem-dev
+            cmake -S /oneos/branding/settings -B /tmp/oneos-settings -DCMAKE_BUILD_TYPE=Release
+            cmake --build /tmp/oneos-settings --parallel 4
+            install -m 755 /tmp/oneos-settings/oneos-settings /out/oneos-settings
+          '
+          bash "$previous/scripts/build-bix.sh" "$RUNNER_TEMP/oneos-previous-tools/bix.deb"
+          export ONEOS_SETTINGS_BINARY="$RUNNER_TEMP/oneos-previous-tools/oneos-settings"
+          export ONEOS_BIX_DEB="$RUNNER_TEMP/oneos-previous-tools/bix.deb"
+          sudo --preserve-env=ONEOS_BROWSER_DEB,ONEOS_ICON_ART,ONEOS_PEAR_BASE,ONEOS_SETTINGS_BINARY,ONEOS_COSIGN_BINARY,ONEOS_BIX_DEB,RUNNER_TEMP \
+            bash "$previous/scripts/build-pear-prototype.sh"
+
+      - name: Upgrade 12.0.6, preserve two accounts and reboot without the USB
+        id: migration
+        if: ${{ !cancelled() && steps.legacy.outcome == 'success' }}
+        run: |
+          fixture="$RUNNER_TEMP/oneos-migration"
+          mkdir "$fixture"
+          cp dist/oneos-desktop-plasma_12.0.7_amd64.deb "$fixture/update.deb"
+          cp dist/oneos-desktop-plasma_12.0.7_amd64.deb.sigstore.json "$fixture/update.deb.sigstore.json"
+          cp tests/installed-maintenance.sh "$fixture/"
+          if [[ '${{ inputs.preview }}' == 'true' ]]; then
+            printf '%s\n' "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" > "$fixture/preview-identity.txt"
+          fi
+          xorriso -as mkisofs -r -J -V ONEOS_TEST_UPDATE -o "$RUNNER_TEMP/oneos-migration.iso" "$fixture"
+          /usr/bin/python3 tests/pear-stock-install.py "$RUNNER_TEMP/oneos-previous/dist/ONE-OS-12.0.6-x86_64.iso" \
+            --offline-usb --update-only --update "$RUNNER_TEMP/oneos-migration.iso" --evidence evidence/migration
 
       - name: Retain installed-system screenshots and verification logs
         if: ${{ !cancelled() && steps.signed.outcome == 'success' }}
@@ -199,12 +257,30 @@ jobs:
           (( parts >= 1 && parts <= 16 ))
           read -r sha _ < dist/SHA256SUMS.txt
           if [[ "$ONEOS_PREVIEW" == yes ]]; then
-            printf 'Owner preview. SHA-256, automatic installer, offline installation and account creation, fresh UEFI disk boot, graphics compatibility, local authentication, BIX, desktop apps and lock/unlock verified in QEMU. Physical hardware and in-place upgrade validation pending.\n'
+            printf 'Owner preview. SHA-256, automatic installer, offline installation and account creation, fresh UEFI disk boot, graphics compatibility, local authentication, BIX, desktop apps and lock/unlock verified in QEMU. Physical hardware pending. The desktop package update and recovery also passed the maintenance fixture.\n'
           else
-            printf 'Live desktop, offline installation from USB, local setup, UEFI disk boot, in-place update and recovery, and BIOS verified in QEMU.\nSecure Boot test: %s\n' "$ONEOS_SECURE_BOOT_RESULT"
+            printf 'Offline installation from USB, UEFI disk boot, in-place update from reconstructed 12.0.6, package recovery, and BIOS verified in QEMU.\nSecure Boot test: %s\n' "$ONEOS_SECURE_BOOT_RESULT"
           fi | sudo tee -a dist/BUILD-REPORT.txt >/dev/null
           printf 'sha256=%s\nparts=%s\n' "$sha" "$parts" | tee relay/transfer.txt
           printf 'parts=%s\n' "$parts" >> "$GITHUB_OUTPUT"
+      - name: Stage the authenticated update for private delivery
+        if: ${{ success() && steps.migration.outcome == 'success' && !inputs.preview }}
+        env:
+          ONEOS_TRANSFER_RECIPIENT: ${{ inputs.recipient || env.ONEOS_ISO_RECIPIENT }}
+        run: |
+          set -o pipefail
+          tar -C dist -cf - oneos-desktop-plasma_12.0.7_amd64.deb oneos-desktop-plasma_12.0.7_amd64.deb.sigstore.json |
+            age --encrypt --recipient "$ONEOS_TRANSFER_RECIPIENT" --output relay/oneos-12.0.7-update.tar.age
+
+      - name: Retain the encrypted software update
+        if: ${{ success() && steps.migration.outcome == 'success' && !inputs.preview }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ONE-OS-12.0.7-actualizacion-privada
+          path: relay/oneos-12.0.7-update.tar.age
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Retain the verified transfer manifest
         if: ${{ !cancelled() && steps.transfer.outcome == 'success' }}
         uses: actions/upload-artifact@v4

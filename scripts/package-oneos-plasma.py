@@ -13,6 +13,7 @@ import tempfile
 OWNED = (
     'etc/oneos-plasma-release',
     'etc/sddm.conf.d/90-oneos-theme.conf',
+    'etc/xdg/autostart/oneos-shortcut-migration.desktop',
     'usr/bin/oneos-settings',
     'usr/lib/oneos',
     'usr/lib/systemd/system/oneos-rollback.service',

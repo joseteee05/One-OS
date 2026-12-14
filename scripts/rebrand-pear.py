@@ -295,6 +295,11 @@ def oneos_apps(root):
         'Exec': '/usr/bin/python3 /usr/lib/oneos/desktop_tools.py search',
         'Icon': 'system-search', 'Categories': 'Utility;', 'Terminal': 'false',
     })
+    set_values(root / 'etc/xdg/autostart/oneos-shortcut-migration.desktop', 'Desktop Entry', {
+        'Type': 'Application', 'Name': 'One OS desktop migration',
+        'Exec': '/usr/bin/python3 /usr/lib/oneos/desktop_tools.py migrate-shortcut',
+        'NoDisplay': 'true',
+    })
     copy(BRAND / 'org.oneos.maintain.policy', root / 'usr/share/polkit-1/actions/org.oneos.maintain.policy')
     for file, name, translated, executable, icon in (
         ('oneos-updates.desktop', 'One OS Updates', 'Actualizaciones de One OS', '/usr/lib/oneos/updates-dialog', 'updates'),

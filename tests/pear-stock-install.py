@@ -274,6 +274,23 @@ def verify_bix(vm):
     vm.key('esc')
 
 
+def verify_settings_sections(vm):
+    pages = (
+        ('appearance', r'Appearance|Apariencia', 'apariencia'),
+        ('desktop', r'Desktop and Dock|Escritorio y Dock', 'escritorio-dock'),
+        ('displays', r'Displays|Pantallas', 'pantallas'),
+        ('energy', r'Power and Battery|Energ.a y bater.a', 'bateria'),
+        ('touchpad', r'Test clicks and scrolling|Prueba de clics', 'panel-tactil'),
+        ('notifications', r'Notifications|Notificaciones', 'notificaciones'),
+        ('printers', r'Printers|Impresoras', 'impresoras'),
+        ('privacy', r'Recent file history|Historial de archivos', 'privacidad'),
+    )
+    for section, heading, stage in pages:
+        open_from_launcher(vm, f'oneos-settings {section}')
+        vm.wait_text([heading], timeout=35, stage=stage, region=(.30, .055, .95, .84), psm=11)
+        vm.key('alt', 'f4')
+
+
 def verify_apps(vm, mode, switch_theme=False):
     settings = [r'System storage|System information|Almacenamiento del sistema']
     if switch_theme:
@@ -281,7 +298,7 @@ def verify_apps(vm, mode, switch_theme=False):
         time.sleep(4)
     open_from_launcher(vm, 'oneos-settings')
     vm.wait_text(settings, timeout=100, stage='ajustes-' + mode)
-    if mode == 'instalado' and vm.screen_text(region=(.04, .20, .34, .70)):
+    if mode == 'instalado':
         vm.click_text(r'Device tools|Herramientas del equipo', 'abrir-herramientas',
                       timeout=30, region=(.055, .185, .36, .58), psm=11)
         vm.wait_text([r'Hardware diagnostics|Diagnóstico de hardware'], timeout=25, stage='herramientas-del-equipo')
@@ -396,9 +413,18 @@ def verify_maintenance(tools, directory, disk, iso, firmware, update, *, wireles
     with tools.Qemu(directory, disk, '-boot', 'order=c', *firmware, *tools.report_port(persisted)) as vm:
         sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
         authenticate_in_terminal(vm, tools.PASSWORD, 'reinicio')
-        vm.text(f'cat Documents/keep-me.txt | sudo tee /dev/virtio-ports/{tools.MAINTENANCE_PORT}')
+        check = (
+            'p=/var/tmp/oneos-qa-persistence; '
+            'sha256sum --quiet --check "$p/files.sha256" && '
+            'getent passwd oneosqa oneosqa-alt | cmp - "$p/accounts" && '
+            'dpkg-query -W -f="${Version}\\n" oneos-desktop-plasma | cmp - "$p/version" && '
+            'if test -f "$p/rollback"; then '
+            'grep -qw oneos.rollback /proc/cmdline && systemctl is-active --quiet oneos-rollback.service; '
+            'else true; fi && echo "one os data and accounts verified after reboot"'
+        )
+        vm.text(f"sudo sh -c '{check}' | sudo tee /dev/virtio-ports/{tools.MAINTENANCE_PORT}")
         vm.key('ret')
-        vm.wait_report(persisted, 'One OS personal file fixture', stage='datos-personales-conservados')
+        vm.wait_report(persisted, 'one os data and accounts verified after reboot', stage='datos-personales-conservados')
         vm.command('quit')
     if not reinstall:
         return
@@ -483,6 +509,8 @@ def main():
                 if args.verify_bix:
                     verify_bix(vm)
                 verify_apps(vm, 'instalado')
+                if args.verify_bix:
+                    verify_settings_sections(vm)
                 vm.key('meta_l', 'l')
                 time.sleep(2)
                 vm.key('shift')

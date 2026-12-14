@@ -12,14 +12,16 @@ ApplicationWindow {
     minimumHeight: 480
     flags: Qt.Window | Qt.FramelessWindowHint
     visible: true
-    color: "transparent"
+    color: dark ? "#172440" : "#e8effb"
 
     readonly property bool spanish: Qt.locale().name.startsWith("es")
     readonly property bool dark: desktopSettings.dark
+    readonly property real material: desktopSettings.glassStrength / 100
     readonly property color ink: dark ? "#f5f7ff" : "#18253b"
     readonly property color secondary: dark ? "#c2cde7" : "#3e5070"
     readonly property color rim: dark ? "#694f669f" : "#cffbffff"
-    readonly property color panel: dark ? "#293955" : "#edf3ff"
+    readonly property color panelTone: dark ? "#293955" : "#edf3ff"
+    readonly property color panel: glassColor(panelTone, 1 - material * .24)
     readonly property color panelHover: dark ? "#354b70" : "#f8fbff"
     readonly property color accent: dark ? "#83c7ff" : "#166cbd"
     readonly property color selection: dark ? "#674285bc" : "#6376b9ff"
@@ -29,13 +31,17 @@ ApplicationWindow {
         [words("Devices", "Dispositivos"), ["sound", "notifications", "energy", "keyboard", "mouse", "touchpad"]],
         [words("Accounts and privacy", "Usuarios y privacidad"), ["users", "privacy", "defaults"]]
     ]
-    property var history: [sections[0]]
+    property var history: [sections.find(entry => entry[0] === requestedSection) || sections[0]]
     property int position: 0
     readonly property var selected: history[position]
     property string notice: ""
 
     function words(english, translated) {
         return spanish ? translated : english
+    }
+
+    function glassColor(color, opacity) {
+        return Qt.rgba(color.r, color.g, color.b, opacity)
     }
 
     function searchKey(text) {
@@ -231,12 +237,20 @@ ApplicationWindow {
 
     Rectangle {
         anchors.fill: parent
-        radius: screen.visibility === Window.Maximized ? 0 : 26
         border.color: screen.rim
         gradient: Gradient {
             GradientStop { position: 0; color: screen.dark ? "#293c62" : "#cfdef5" }
             GradientStop { position: .58; color: screen.dark ? "#172440" : "#e8effb" }
             GradientStop { position: 1; color: screen.dark ? "#24213e" : "#e2d9ef" }
+        }
+        Image {
+            anchors.fill: parent
+            visible: screen.material > 0
+            opacity: screen.material * .48
+            source: visible ? wallpaperUrl : ""
+            asynchronous: true
+            fillMode: Image.PreserveAspectCrop
+            sourceSize.width: 1024
         }
     }
 
@@ -675,6 +689,94 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 ThemeTile { night: false }
                                 ThemeTile { night: true }
+                            }
+                        }
+                        Card {
+                            RowLayout {
+                                Layout.fillWidth: true
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Label {
+                                        text: "Liquid Glass"
+                                        color: screen.ink
+                                        font.pixelSize: 17
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: screen.words("Adjust the translucent finish over the Settings backdrop.",
+                                                           "Ajusta el acabado translúcido sobre el fondo de Ajustes.")
+                                        color: screen.secondary
+                                        wrapMode: Text.Wrap
+                                    }
+                                }
+                                Switch {
+                                    id: glassToggle
+                                    Accessible.name: "Liquid Glass"
+                                    checked: desktopSettings.glassStrength > 0
+                                    onToggled: desktopSettings.setGlassStrength(checked ? 25 : 0)
+                                    indicator: Rectangle {
+                                        implicitWidth: 52
+                                        implicitHeight: 28
+                                        x: glassToggle.leftPadding
+                                        y: (glassToggle.height - height) / 2
+                                        radius: height / 2
+                                        color: glassToggle.checked ? screen.accent : screen.selection
+                                        border.color: glassToggle.activeFocus ? screen.accent : screen.rim
+                                        Rectangle {
+                                            width: 20
+                                            height: 20
+                                            radius: 10
+                                            x: glassToggle.checked ? parent.width - width - 4 : 4
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            color: "#f4f8ff"
+                                        }
+                                    }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    text: screen.words("Intensity", "Intensidad")
+                                    color: screen.ink
+                                }
+                                Slider {
+                                    id: glassSlider
+                                    Layout.fillWidth: true
+                                    Accessible.name: screen.words("Liquid Glass intensity", "Intensidad de Liquid Glass")
+                                    from: 0
+                                    to: 60
+                                    stepSize: 5
+                                    value: desktopSettings.glassStrength
+                                    onMoved: desktopSettings.setGlassStrength(value)
+                                    background: Rectangle {
+                                        x: glassSlider.leftPadding
+                                        y: (glassSlider.height - height) / 2
+                                        width: glassSlider.availableWidth
+                                        height: 6
+                                        radius: 3
+                                        color: screen.selection
+                                        Rectangle {
+                                            width: parent.width * glassSlider.visualPosition
+                                            height: parent.height
+                                            radius: 3
+                                            color: screen.accent
+                                        }
+                                    }
+                                    handle: Rectangle {
+                                        x: glassSlider.leftPadding + glassSlider.visualPosition * (glassSlider.availableWidth - width)
+                                        y: (glassSlider.height - height) / 2
+                                        implicitWidth: 20
+                                        implicitHeight: 20
+                                        radius: 10
+                                        color: "#f4f8ff"
+                                        border.color: glassSlider.activeFocus ? screen.accent : screen.rim
+                                    }
+                                }
+                                Label {
+                                    text: desktopSettings.glassStrength + "%"
+                                    color: screen.secondary
+                                }
                             }
                         }
                         ActionRow {
