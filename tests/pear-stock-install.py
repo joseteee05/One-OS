@@ -277,7 +277,7 @@ def verify_bix(vm):
 
 def verify_settings_sections(vm):
     pages = (
-        ('appearance', r'Appearance|Apariencia', 'apariencia'),
+        ('appearance', r'Liquid Glass', 'apariencia-liquid-glass'),
         ('desktop', r'Desktop and Dock|Escritorio y Dock', 'escritorio-dock'),
         ('displays', r'Displays|Pantallas', 'pantallas'),
         ('energy', r'Power and Battery|Energ.a y bater.a', 'bateria'),
@@ -288,7 +288,7 @@ def verify_settings_sections(vm):
     )
     for section, heading, stage in pages:
         open_from_launcher(vm, f'oneos-settings {section}')
-        vm.wait_text([heading], timeout=35, stage=stage, region=(.30, .055, .95, .84), psm=11)
+        vm.wait_text([heading], timeout=35, stage=stage, region=(.20, .07, .96, .91), psm=11)
         vm.key('alt', 'f4')
 
 

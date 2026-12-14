@@ -132,7 +132,7 @@ jobs:
         run: /usr/bin/python3 tests/pear-stock-install.py dist/ONE-OS-12.0.7-x86_64.iso --offline-usb --complete-setup --verify-bix --evidence evidence/installed
 
       - name: Keep the installation and desktop screenshots
-        if: ${{ !cancelled() && steps.preview-install.outcome == 'success' }}
+        if: ${{ !cancelled() && (steps.preview-install.outcome == 'success' || steps.preview-install.outcome == 'failure') }}
         uses: actions/upload-artifact@v4
         with:
           name: ONE-OS-12.0.7-escritorio
@@ -168,7 +168,10 @@ jobs:
         id: signed_release
         if: ${{ !cancelled() && steps.assemble.outcome == 'success' && (!inputs.preview || inputs.previous) }}
         run: |
-          package=dist/oneos-desktop-plasma_12.0.7_amd64.deb
+          release="$RUNNER_TEMP/oneos-release"
+          mkdir "$release"
+          package="$release/oneos-desktop-plasma_12.0.7_amd64.deb"
+          cp dist/oneos-desktop-plasma_12.0.7_amd64.deb "$package"
           cosign sign-blob --yes --bundle "$package.sigstore.json" "$package"
           cosign verify-blob --bundle "$package.sigstore.json" \
             --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
@@ -207,8 +210,9 @@ jobs:
         run: |
           fixture="$RUNNER_TEMP/oneos-migration"
           mkdir "$fixture"
-          cp dist/oneos-desktop-plasma_12.0.7_amd64.deb "$fixture/update.deb"
-          cp dist/oneos-desktop-plasma_12.0.7_amd64.deb.sigstore.json "$fixture/update.deb.sigstore.json"
+          release="$RUNNER_TEMP/oneos-release"
+          cp "$release/oneos-desktop-plasma_12.0.7_amd64.deb" "$fixture/update.deb"
+          cp "$release/oneos-desktop-plasma_12.0.7_amd64.deb.sigstore.json" "$fixture/update.deb.sigstore.json"
           cp tests/installed-maintenance.sh "$fixture/"
           if [[ '${{ inputs.preview }}' == 'true' ]]; then
             printf '%s\n' "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" > "$fixture/preview-identity.txt"
@@ -278,7 +282,7 @@ jobs:
           ONEOS_TRANSFER_RECIPIENT: ${{ inputs.recipient || env.ONEOS_ISO_RECIPIENT }}
         run: |
           set -o pipefail
-          tar -C dist -cf - oneos-desktop-plasma_12.0.7_amd64.deb oneos-desktop-plasma_12.0.7_amd64.deb.sigstore.json |
+          tar -C "$RUNNER_TEMP/oneos-release" -cf - oneos-desktop-plasma_12.0.7_amd64.deb oneos-desktop-plasma_12.0.7_amd64.deb.sigstore.json |
             age --encrypt --recipient "$ONEOS_TRANSFER_RECIPIENT" --output relay/oneos-12.0.7-update.tar.age
 
       - name: Retain the encrypted software update
