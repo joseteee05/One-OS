@@ -2,6 +2,7 @@
 import argparse
 import datetime
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,8 @@ PLASMA_PACKAGE = 'oneos-desktop-plasma'
 PLASMA_VERSION = re.compile(r'12\.\d+(?:\.\d+)?\Z')
 PLASMA_IDENTITY = 'https://github.com/joseteee05/One-OS/.github/workflows/pear-prototype.yml@refs/heads/one-os-12.0-pear'
 STATE = Path('/var/lib/oneos/updates')
+INITIAL_PACKAGE = Path('/usr/share/oneos-release/initial-package.deb')
+BOOT_CONFIG = Path('/boot/grub/grub.cfg')
 MAX_PACKAGE = 128 * 1024 * 1024
 MAX_BUNDLE = 1024 * 1024
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C.UTF-8', 'HOME': '/root', 'DEBIAN_FRONTEND': 'noninteractive'}
@@ -142,7 +145,14 @@ def record(previous, version, status, snapshot=None):
     with tempfile.NamedTemporaryFile(mode='w', dir=STATE, delete=False) as output:
         json.dump(log, output, indent=2)
         os.fchmod(output.fileno(), 0o644)
+        output.flush()
+        os.fsync(output.fileno())
     os.replace(output.name, filename)
+    descriptor = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def require_installed(*, allow_incomplete=False):
@@ -152,6 +162,119 @@ def require_installed(*, allow_incomplete=False):
     if not installed_version() and not (allow_incomplete and Path(f'/var/lib/dpkg/info/{package}.list').is_file()):
         raise ValueError('This installation has no One OS update channel')
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
+
+
+def package_version(package):
+    return run('/usr/bin/dpkg-deb', '-f', package, 'Version', capture=True).stdout.strip()
+
+
+def hash_file(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def remember_package(package, version):
+    if not PLASMA_VERSION.fullmatch(version):
+        raise ValueError('Invalid One OS release number')
+    cache = STATE / 'packages'
+    cache.mkdir(mode=0o755, exist_ok=True)
+    package_path = cache / f'{version}.deb'
+    digest_path = cache / f'{version}.sha256'
+    with tempfile.TemporaryDirectory(dir=cache) as directory:
+        temporary = Path(directory) / 'package.deb'
+        copy_regular(package, temporary, MAX_PACKAGE)
+        name = run('/usr/bin/dpkg-deb', '-f', temporary, 'Package', capture=True).stdout.strip()
+        if name != PLASMA_PACKAGE or package_version(temporary) != version:
+            raise ValueError('The recovery archive does not match One OS')
+        digest = Path(directory) / 'sha256'
+        digest.write_text(hash_file(temporary) + '\n')
+        temporary.chmod(0o644)
+        digest.chmod(0o644)
+        os.replace(temporary, package_path)
+        os.replace(digest, digest_path)
+
+
+def cached_package(version):
+    if not PLASMA_VERSION.fullmatch(version):
+        raise ValueError('Invalid One OS release number')
+    cache = STATE / 'packages'
+    package = cache / f'{version}.deb'
+    digest = cache / f'{version}.sha256'
+    if not package.is_file() or not digest.is_file() or hash_file(package) != digest.read_text().strip():
+        raise ValueError(f'The verified recovery package for {version} is unavailable')
+    return package
+
+
+def apply_package(package, directory, *, downgrade=False):
+    # APT validates dependencies under its own lock. The transaction has no online sources
+    # and preserves locally edited conffiles, including the display manager configuration.
+    sources = directory / 'sources.list'
+    sources.touch()
+    package.chmod(0o644)
+    directory.chmod(0o711)  # APT's _apt user may read the authenticated package.
+    run('/usr/bin/apt-get', '-y', '--no-remove', *(['--allow-downgrades'] if downgrade else []),
+        '-o', f'Dir::Etc::sourcelist={sources}', '-o', 'Dir::Etc::sourceparts=-',
+        '-o', 'Dir::Cache::pkgcache=', '-o', 'Dir::Cache::srcpkgcache=',
+        '-o', 'Dpkg::Options::=--force-confdef', '-o', 'Dpkg::Options::=--force-confold',
+        '-o', 'DPkg::Lock::Timeout=15', 'install', str(package), stdin=subprocess.DEVNULL)
+
+
+def rollback_candidate():
+    for event in reversed(read_history()):
+        if event.get('status') == 'rolled-back':
+            break
+        if event.get('status') in {'installing', 'installed', 'interrupted'}:
+            return event
+    return None
+
+
+def rollback():
+    require_installed(allow_incomplete=True)
+    if not PLASMA_RELEASE.is_file():
+        raise ValueError('Package rollback requires One OS 12')
+    with (STATE / 'install.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        event = rollback_candidate()
+        if not event or not event.get('previous'):
+            raise ValueError('There is no One OS package update to undo')
+        current, previous = installed_version(), event['previous']
+        if current == previous:
+            raise ValueError('The previous One OS version is already installed')
+        if current and current != event['version']:
+            raise ValueError('The installed version no longer matches the recorded transaction')
+        package = cached_package(previous)
+        if run('/usr/bin/dpkg', '--audit', capture=True).stdout.strip():
+            run('/usr/bin/dpkg', '--force-confdef', '--force-confold', '--configure', '-a',
+                stdin=subprocess.DEVNULL)
+        with tempfile.TemporaryDirectory(prefix='rollback-', dir=STATE) as folder:
+            staging = Path(folder)
+            local = staging / package.name
+            copy_regular(package, local, MAX_PACKAGE)
+            apply_package(local, staging, downgrade=True)
+        if installed_version() != previous:
+            raise ValueError('The previous version did not finish configuring')
+        record(event['version'], previous, 'rolled-back')
+
+
+def graphics_once():
+    require_installed()
+    # Use an immutable generated entry ID. Names could contain translated text.
+    ids = re.findall(r"['\"](gnulinux-[^'\"]+-accelerated-([^'\"]+))['\"]", BOOT_CONFIG.read_text())
+    if not ids:
+        raise ValueError('No accelerated graphics entry is available on this bootloader')
+    entry, device_id = ids[0]
+    run('/usr/sbin/grub-reboot', f'gnulinux-advanced-{device_id}>{entry}', timeout=30)
+    pending = run('/usr/bin/grub-editenv', '/boot/grub/grubenv', 'list', capture=True, timeout=15).stdout
+    if f'next_entry=gnulinux-advanced-{device_id}>{entry}' not in pending.splitlines():
+        raise ValueError('The bootloader did not persist the one-time graphics selection')
+
+
+def repair_boot_menu():
+    require_installed(allow_incomplete=True)
+    if not BOOT_CONFIG.is_file() or not list(Path('/boot').glob('vmlinuz-*')):
+        raise ValueError('The existing One OS kernel and GRUB installation must be mounted')
+    run('/usr/sbin/update-grub', timeout=120)
+    run('/usr/bin/grub-script-check', str(BOOT_CONFIG), timeout=15)
 
 
 def install(source, signature):
@@ -170,7 +293,7 @@ def install(source, signature):
             copy_regular(signature, bundle, MAX_BUNDLE)
             signer = verify(package, bundle)
             name = run('/usr/bin/dpkg-deb', '-f', package, 'Package', capture=True).stdout.strip()
-            version = run('/usr/bin/dpkg-deb', '-f', package, 'Version', capture=True).stdout.strip()
+            version = package_version(package)
             if not accepts_upgrade(name, version, current, signer):
                 raise ValueError('This signed package does not upgrade this One OS installation')
             configuration = [str(path) for path in (
@@ -182,20 +305,15 @@ def install(source, signature):
                 archive.chmod(0o600)
                 os.replace(archive, STATE / 'previous-configuration.tar')
             snapshot = snapshot_if_supported(current)
+            if signer == 'plasma':
+                # The ISO seeds its own package. Each successful import then becomes a
+                # candidate for rolling back the next update.
+                if INITIAL_PACKAGE.is_file() and package_version(INITIAL_PACKAGE) == current:
+                    remember_package(INITIAL_PACKAGE, current)
+                remember_package(package, version)
             record(current, version, 'installing', snapshot)
             try:
-                # APT validates dependencies, takes the package locks, and refuses removals.
-                # Without repositories, APT can stage this local archive without fetching other packages.
-                sources = Path(folder) / 'sources.list'
-                sources.touch()
-                package.chmod(0o644)
-                Path(folder).chmod(0o711)  # APT's _apt user may read the authenticated package.
-                run('/usr/bin/apt-get', '-y', '--no-remove',
-                    '-o', f'Dir::Etc::sourcelist={sources}', '-o', 'Dir::Etc::sourceparts=-',
-                    '-o', 'Dir::Cache::pkgcache=', '-o', 'Dir::Cache::srcpkgcache=',
-                    '-o', 'Dpkg::Options::=--force-confdef', '-o', 'Dpkg::Options::=--force-confold',
-                    '-o', 'DPkg::Lock::Timeout=15', 'install', str(package),
-                    stdin=subprocess.DEVNULL)
+                apply_package(package, Path(folder))
                 if installed_version() != version:
                     raise ValueError('The installed version did not change')
             except (OSError, subprocess.SubprocessError, ValueError):
@@ -275,6 +393,9 @@ def main():
     update.add_argument('package')
     update.add_argument('bundle')
     commands.add_parser('repair')
+    commands.add_parser('rollback')
+    commands.add_parser('graphics-once')
+    commands.add_parser('repair-boot-menu')
     check = commands.add_parser('check')
     check.add_argument('--channel', choices=('beta', 'stable'), default='beta')
     fetch = commands.add_parser('download')
@@ -286,6 +407,12 @@ def main():
             install(args.package, args.bundle)
         elif args.operation == 'repair':
             repair()
+        elif args.operation == 'rollback':
+            rollback()
+        elif args.operation == 'graphics-once':
+            graphics_once()
+        elif args.operation == 'repair-boot-menu':
+            repair_boot_menu()
         elif args.operation == 'check':
             print(json.dumps(releases(args.channel)))
         else:

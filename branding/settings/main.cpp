@@ -7,19 +7,16 @@
 #include <QLocale>
 #include <QPalette>
 #include <QProcess>
-#include <QPainterPath>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
-#include <QRegion>
 #include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QTimer>
 #include <QVariant>
-#include <KWindowEffects>
 #include <NetworkManagerQt/Manager>
 #include <NetworkManagerQt/WirelessDevice>
 #include <NetworkManagerQt/WirelessNetwork>
@@ -190,6 +187,20 @@ public:
         return false;
     }
 
+    Q_INVOKABLE bool openTool(const QString &tool)
+    {
+        static const QSet<QString> tools = {
+            QStringLiteral("disks"), QStringLiteral("diagnostics"), QStringLiteral("search"),
+            QStringLiteral("rollback"), QStringLiteral("repair-boot-menu"), QStringLiteral("graphics-once"),
+            QStringLiteral("history"), QStringLiteral("workspaces"), QStringLiteral("tiles"),
+            QStringLiteral("activity"), QStringLiteral("autostart"), QStringLiteral("phone"),
+            QStringLiteral("games"), QStringLiteral("scan"), QStringLiteral("media"),
+            QStringLiteral("lock"), QStringLiteral("energy"),
+        };
+        return tools.contains(tool) && QProcess::startDetached(QStringLiteral("/usr/bin/python3"),
+            {QStringLiteral("/usr/lib/oneos/desktop_tools.py"), tool});
+    }
+
     Q_INVOKABLE void setDark(bool dark)
     {
         if (busy() || dark == m_dark) {
@@ -247,21 +258,6 @@ int main(int argc, char **argv)
     engine.load(QUrl::fromLocalFile(directory + QStringLiteral("Main.qml")));
     if (engine.rootObjects().isEmpty()) {
         return 1;
-    }
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (window) {
-        const auto updateBlur = [window] {
-            if (KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind)) {
-                const int radius = window->visibility() == QWindow::Maximized ? 0 : 26;
-                QPainterPath backdrop;
-                backdrop.addRoundedRect(QRectF(QPointF(0, 0), window->size()), radius, radius);
-                KWindowEffects::enableBlurBehind(window, true, QRegion(backdrop.toFillPolygon().toPolygon()));
-            }
-        };
-        QObject::connect(window, &QWindow::widthChanged, window, updateBlur);
-        QObject::connect(window, &QWindow::heightChanged, window, updateBlur);
-        QObject::connect(window, &QWindow::visibilityChanged, window, updateBlur);
-        QTimer::singleShot(0, window, updateBlur);
     }
     return app.exec();
 }

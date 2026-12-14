@@ -1,5 +1,6 @@
 [
   ["general", "about", "General", "General", "System details, updates and recovery.", "Información, actualizaciones y recuperación del equipo.", "kcm_about-distro"],
+  ["tools", "about", "Device tools", "Herramientas del equipo", "Inspect the device and open workspace utilities.", "Revisa el equipo y abre utilidades del escritorio.", "kcm_about-distro"],
   ["appearance", "appearance", "Appearance", "Apariencia", "Choose the colors and backdrop for your workspace.", "Elige los colores y el fondo de tu escritorio.", "kcm_lookandfeel"],
   ["desktop", "dock", "Desktop and Dock", "Escritorio y Dock", "Adjust window behavior, effects and workspaces.", "Configura las ventanas, los efectos y las áreas de trabajo.", "kcm_workspace"],
   ["wifi", "wifi", "Wi-Fi and Networks", "Wi-Fi y redes", "Connect to networks and manage saved connections.", "Conéctate y administra tus redes guardadas.", "kcm_networkmanagement"],

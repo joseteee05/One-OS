@@ -1,0 +1,10 @@
+[Unit]
+Description=Monitor changes in capture activity while opted in
+
+[Timer]
+OnStartupSec=10s
+OnUnitInactiveSec=8s
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target

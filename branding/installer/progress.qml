@@ -11,6 +11,11 @@ Presentation {
 
         Rectangle {
             anchors.fill: parent
+            color: "#19233b"
+        }
+
+        Rectangle {
+            anchors.fill: parent
             radius: 16
             border.color: "#3d5076"
 

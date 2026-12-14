@@ -120,12 +120,14 @@ window.bix, window.bix.background {
 .bix-response.busy .bix-indicator { background: #ed9dcc; }
 .bix-response.error .bix-indicator { background: #ffb59f; }
 """
-HELP = 'Di «abre Ajustes», «abre el navegador» o «dime la hora». También puedes escribir «busca documentos».'
+HELP = 'Di «abre Ajustes», «abre el navegador» o «dime la hora». Prueba «pon el volumen al cincuenta por ciento» o «pon un temporizador de cinco minutos».'
 VOICE_PHRASES = (
     'abre los ajustes', 'abre ajustes', 'abre el navegador', 'abre one browser',
     'abre la calculadora', 'abre mis archivos', 'abre archivos', 'qué hora es',
     'dime la hora', 'hora', 'qué día es hoy', 'dime la fecha', 'fecha', 'ayuda',
-    'qué puedes hacer',
+    'qué puedes hacer', 'pon el volumen al cincuenta por ciento',
+    'pon el brillo al cincuenta por ciento', 'pon un temporizador de cinco minutos',
+    'activa no molestar', 'abre los ajustes de sonido', 'abre los ajustes de wifi', 'abre los ajustes de pantalla',
 )
 MONTHS = ('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
           'septiembre', 'octubre', 'noviembre', 'diciembre')
@@ -144,8 +146,44 @@ def open_app(app_id):
     return app.launch([], None)
 
 
+NUMBERS = {'uno': 1, 'dos': 2, 'tres': 3, 'cinco': 5, 'diez': 10, 'quince': 15,
+           'veinte': 20, 'treinta': 30, 'cuarenta': 40, 'cincuenta': 50, 'setenta': 70, 'cien': 100}
+SETTINGS = {'sonido': 'kcm_pulseaudio', 'wifi': 'kcm_networkmanagement',
+            'wi fi': 'kcm_networkmanagement', 'pantalla': 'kcm_kscreen', 'bateria': 'kcm_powerdevilprofilesconfig'}
+
+
+def system_action(command):
+    level = re.fullmatch(r'(?:pon|ajusta) (?:el )?(volumen|brillo) (?:al? )?(\w+)(?: por ciento)?', command)
+    timer = re.fullmatch(r'(?:pon |inicia )?(?:un )?temporizador (?:de |para )?(\w+) minutos?', command)
+    try:
+        if command in {'activa no molestar', 'pon no molestar'}:
+            subprocess.run(('/usr/bin/python3', '/usr/lib/oneos/desktop_tools.py', 'voice', 'quiet', '1800'),
+                           check=True, capture_output=True, timeout=15)
+            return 'No molestar durante treinta minutos.'
+        if level or timer:
+            amount = (level or timer)[2 if level else 1]
+            value = int(amount) if amount.isdecimal() else NUMBERS.get(amount, -1)
+            if not (0 <= value <= 100 if level else 1 <= value <= 120):
+                return 'Indica una cantidad válida.'
+            action = ('volume' if level[1] == 'volumen' else 'brightness') if level else 'timer'
+            subprocess.run(('/usr/bin/python3', '/usr/lib/oneos/desktop_tools.py', 'voice', action, str(value)),
+                           check=True, capture_output=True, timeout=15)
+            return (f'{level[1].capitalize()} al {value} por ciento.' if level
+                    else f'Temporizador de {value} minutos iniciado.')
+        prefix = 'abre los ajustes de '
+        if command.startswith(prefix) and (module := SETTINGS.get(command.removeprefix(prefix))):
+            subprocess.Popen(('/usr/bin/kcmshell6', module), start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return 'Abriendo el ajuste solicitado.'
+    except (OSError, subprocess.SubprocessError):
+        return 'Ese control no está disponible en este equipo o sesión.'
+    return None
+
+
 def reply(query):
     command = normalize(query)
+    if answer := system_action(command):
+        return answer
     if command in {'ayuda', 'que puedes hacer', 'como funciona bix'}:
         return HELP
     if command in {'hora', 'que hora es', 'dime la hora'}:

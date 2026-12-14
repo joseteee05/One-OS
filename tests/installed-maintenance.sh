@@ -42,6 +42,13 @@ files=("$home_dir/Documents/keep-me.txt" "$home_dir/.config/iOne/QA.conf"
        "$second_home/Documents/second.txt" "$second_home/.config/iOne/QA.conf")
 original=$(sha256sum "${files[@]}")
 accounts_before=$(getent passwd "$account" "$second_account")
+# A preview certificate is trusted only by the disposable guest. The release
+# binary continues to pin the canonical GitHub workflow.
+if [[ -f "$updates/preview-identity.txt" ]]; then
+  read -r identity < "$updates/preview-identity.txt"
+  [[ "$identity" == https://github.com/joseteee05/One-OS/.github/workflows/pear-prototype.yml@refs/heads/one-os-bix-interface ]]
+  sed -i "s|^PLASMA_IDENTITY = .*|PLASMA_IDENTITY = '$identity'|" /usr/lib/oneos/one_updates.py
+fi
 cp "$updates/update.deb" /tmp/oneos-update-corrupted.deb
 printf 'modified\n' >> /tmp/oneos-update-corrupted.deb
 if /usr/lib/oneos/maintain install /tmp/oneos-update-corrupted.deb "$updates/update.deb.sigstore.json"; then
@@ -60,6 +67,25 @@ if [[ "$package" == oneos-desktop-plasma ]]; then
 fi
 [[ "$(getent passwd "$account" "$second_account")" == "$accounts_before" ]]
 [[ "$(sha256sum "${files[@]}")" == "$original" ]]
+
+if [[ -f "$updates/test-rollback" ]]; then
+  /usr/lib/oneos/maintain rollback
+  [[ "$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package")" == "installed $before" ]]
+  [[ "$(getent passwd "$account" "$second_account")" == "$accounts_before" ]]
+  [[ "$(sha256sum "${files[@]}")" == "$original" ]]
+  printf 'one os rollback verified\n'
+  /usr/lib/oneos/maintain repair-boot-menu
+  grep -Fq 'oneos.rollback' /boot/grub/grub.cfg
+fi
+
+runuser -u "$account" -- /usr/bin/python3 /usr/lib/oneos/file_history.py track "$home_dir/Documents/keep-me.txt"
+runuser -u "$account" -- sh -c 'printf "%s\n" "Edited in the disposable test account" > "$1"' sh "$home_dir/Documents/keep-me.txt"
+runuser -u "$account" -- /usr/bin/python3 /usr/lib/oneos/file_history.py update
+copy=$(runuser -u "$account" -- /usr/bin/python3 /usr/lib/oneos/file_history.py restore "$home_dir/Documents/keep-me.txt" 2)
+grep -Fxq 'One OS personal file fixture' "$copy"
+runuser -u "$account" -- cp -- "$copy" "$home_dir/Documents/keep-me.txt"
+[[ "$(sha256sum "${files[@]}")" == "$original" ]]
+printf 'one os file history verified\n'
 
 mkdir -p "$backup"
 mkfs.ext4 -F -L ONEOS_QA_BACKUP "$disk" >/dev/null

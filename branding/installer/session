@@ -8,6 +8,10 @@ wm=$!
 trap 'kill "$wm" 2>/dev/null || true' EXIT
 trap 'exit 1' HUP INT TERM
 
+if grep -Eq '(^| )oneos.storage-check( |$)' /proc/cmdline; then
+    /usr/bin/python3 /usr/lib/oneos/desktop_tools.py disks || :
+fi
+
 while :; do
     if /usr/bin/pkexec /usr/local/sbin/oneos-live-installer; then
         message='El instalador se ha cerrado. / The installer has closed.'

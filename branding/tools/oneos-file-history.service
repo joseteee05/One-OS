@@ -1,0 +1,6 @@
+[Unit]
+Description=Save versions of tracked files
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/lib/oneos/file_history.py update

@@ -281,6 +281,13 @@ def verify_apps(vm, mode, switch_theme=False):
         time.sleep(4)
     open_from_launcher(vm, 'oneos-settings')
     vm.wait_text(settings, timeout=100, stage='ajustes-' + mode)
+    if mode == 'instalado' and vm.screen_text(region=(.04, .20, .34, .70)):
+        vm.click_text(r'Device tools|Herramientas del equipo', 'abrir-herramientas',
+                      timeout=30, region=(.055, .185, .36, .58), psm=11)
+        vm.wait_text([r'Hardware diagnostics|Diagnóstico de hardware'], timeout=25, stage='herramientas-del-equipo')
+        vm.click_text(r'Hardware diagnostics|Diagnóstico de hardware', 'abrir-diagnostico', timeout=30)
+        vm.wait_text([r'Detected storage devices|Unidades detectadas'], timeout=35, stage='diagnostico-del-equipo')
+        vm.key('esc')
     vm.click_text(r'Wi\W*Fi (?:and Networks|y redes)', f'abrir-ajustes-wifi-{mode}', timeout=30)
     vm.wait_text([r'No Wi.Fi adapter detected|Other Networks|Available Networks'], timeout=30,
                  stage=f'ajustes-wifi-{mode}')
@@ -366,7 +373,7 @@ def install_and_start_setup(tools, directory, disk, iso, firmware, *, stock=Fals
             vm.command('quit')
 
 
-def verify_maintenance(tools, directory, disk, iso, firmware, update):
+def verify_maintenance(tools, directory, disk, iso, firmware, update, *, wireless=True, reinstall=True):
     backup = directory / 'backup.qcow2'
     report = tools.EVIDENCE / 'actualizacion-recuperacion.log'
     tools.run('qemu-img', 'create', '-f', 'qcow2', str(backup), '1G')
@@ -375,10 +382,11 @@ def verify_maintenance(tools, directory, disk, iso, firmware, update):
                     *tools.backup_options(backup), *tools.report_port(report), network=True) as vm:
         sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
         authenticate_in_terminal(vm, tools.PASSWORD, 'actualizacion')
-        tools.run_guest_fixture(vm, 'installed-wireless.sh')
-        vm.wait_text([r'ONE OS WPA2 TRANSFER PASSED'], timeout=100, stage='wifi-wpa2')
-        vm.text('sudo umount /mnt/oneos-qa')
-        vm.key('ret')
+        if wireless:
+            tools.run_guest_fixture(vm, 'installed-wireless.sh')
+            vm.wait_text([r'ONE OS WPA2 TRANSFER PASSED'], timeout=100, stage='wifi-wpa2')
+            vm.text('sudo umount /mnt/oneos-qa')
+            vm.key('ret')
         tools.run_guest_fixture(vm, 'installed-maintenance.sh')
         vm.wait_report(report, 'one os update verified', timeout=490, stage='actualizacion-firmada')
         vm.text('sudo reboot')
@@ -392,6 +400,8 @@ def verify_maintenance(tools, directory, disk, iso, firmware, update):
         vm.key('ret')
         vm.wait_report(persisted, 'One OS personal file fixture', stage='datos-personales-conservados')
         vm.command('quit')
+    if not reinstall:
+        return
     fresh_firmware = tools.uefi_options(directory, 'OVMF_VARS-reinstallation.fd')
     install_and_start_setup(tools, directory, disk, iso, fresh_firmware, complete_setup=True)
     restored = tools.EVIDENCE / 'restauracion-tras-reinstalar.log'
@@ -412,6 +422,7 @@ def main():
     parser.add_argument('--offline-usb', action='store_true', help='install from a USB image with no network adapter')
     parser.add_argument('--complete-setup', action='store_true', help='open apps and check graphics and authentication after installing')
     parser.add_argument('--update', type=Path, help='verify the signed update and personal-data restoration with this test medium')
+    parser.add_argument('--update-only', action='store_true', help='boot from disk and focus on update, recovery and preserved data')
     parser.add_argument('--firmware', choices=('uefi', 'bios', 'secureboot'), help='verify the automatic installer for this firmware')
     parser.add_argument('--evidence', type=Path, default=Path('evidence'))
     args = parser.parse_args()
@@ -447,7 +458,12 @@ def main():
                 sign_in_to_installed_system(vm, tools.ACCOUNT, tools.PASSWORD)
                 vm.command('quit')
             print('PASS: The internal disk started with fresh UEFI variables and no keyboard input.', flush=True)
-        if args.complete_setup:
+        if args.update_only:
+            if not args.update:
+                parser.error('--update-only requires --update')
+            verify_maintenance(tools, directory, disk, iso, firmware, args.update.resolve(strict=True),
+                               wireless=False, reinstall=False)
+        elif args.complete_setup:
             # The first disk boot used the firmware that ran Calamares. Fresh
             # variables also exercise the fallback for firmware that loses boot entries.
             fallback_firmware = tools.uefi_options(directory, 'OVMF_VARS-fallback.fd')

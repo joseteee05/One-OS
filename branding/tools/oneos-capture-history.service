@@ -1,0 +1,6 @@
+[Unit]
+Description=Record changes to local PipeWire capture activity
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/lib/oneos/desktop_tools.py media-record

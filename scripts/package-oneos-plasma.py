@@ -15,6 +15,13 @@ OWNED = (
     'etc/sddm.conf.d/90-oneos-theme.conf',
     'usr/bin/oneos-settings',
     'usr/lib/oneos',
+    'usr/lib/systemd/system/oneos-rollback.service',
+    'usr/lib/systemd/system/multi-user.target.wants/oneos-rollback.service',
+    'usr/lib/systemd/user/oneos-capture-history.service',
+    'usr/lib/systemd/user/oneos-capture-history.timer',
+    'usr/lib/systemd/user/oneos-file-history.service',
+    'usr/lib/systemd/user/oneos-file-history.timer',
+    'usr/share/applications/oneos-search.desktop',
     'usr/share/applications/oneos-recovery.desktop',
     'usr/share/applications/oneos-updates.desktop',
     'usr/share/color-schemes/OneMidnight.colors',
@@ -44,7 +51,10 @@ def build(root, output, version):
                     ignored.append('bix')  # Owned by the independent oneos-bix package.
                 shutil.copytree(source, target, symlinks=True, ignore=shutil.ignore_patterns(*ignored))
             else:
-                shutil.copy2(source, target)
+                shutil.copy2(source, target, follow_symlinks=False)
+        voice_app = stage / 'usr/lib/oneos/bix/app.py'
+        voice_app.parent.mkdir()
+        shutil.copy2(root / voice_app.relative_to(stage), voice_app)
         (stage / 'etc/oneos-plasma-release').write_text(version + '\n')
         control = stage / 'DEBIAN'
         control.mkdir()
@@ -55,6 +65,8 @@ Section: kde
 Priority: optional
 Maintainer: One OS <joseteee05@users.noreply.github.com>
 Depends: python3, plasma-workspace, pkexec
+Replaces: oneos-bix (<= 1.1.0)
+Recommends: brightnessctl, gamemode, mangohud, skanpage, plasma-systemmonitor, kdeconnect
 Description: ONE OS Plasma desktop identity and maintenance
  Native desktop layout, artwork, sounds, recovery and signed update tools.
 ''')

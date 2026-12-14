@@ -1,0 +1,10 @@
+[Unit]
+Description=Restore the previous verified One OS desktop package
+ConditionKernelCommandLine=oneos.rollback
+After=local-fs.target
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/oneos/maintain rollback
+RemainAfterExit=yes

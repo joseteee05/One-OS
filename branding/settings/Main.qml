@@ -19,12 +19,12 @@ ApplicationWindow {
     readonly property color ink: dark ? "#f5f7ff" : "#18253b"
     readonly property color secondary: dark ? "#c2cde7" : "#3e5070"
     readonly property color rim: dark ? "#694f669f" : "#cffbffff"
-    readonly property color panel: dark ? "#63364c78" : "#91ffffff"
-    readonly property color panelHover: dark ? "#86607fba" : "#d0ffffff"
+    readonly property color panel: dark ? "#293955" : "#edf3ff"
+    readonly property color panelHover: dark ? "#354b70" : "#f8fbff"
     readonly property color accent: dark ? "#83c7ff" : "#166cbd"
     readonly property color selection: dark ? "#674285bc" : "#6376b9ff"
     readonly property var groups: [
-        [words("System", "Sistema"), ["general", "appearance", "desktop", "displays", "language", "accessibility"]],
+        [words("System", "Sistema"), ["general", "tools", "appearance", "desktop", "displays", "language", "accessibility"]],
         [words("Connections", "Conexiones"), ["wifi", "bluetooth", "printers"]],
         [words("Devices", "Dispositivos"), ["sound", "notifications", "energy", "keyboard", "mouse", "touchpad"]],
         [words("Accounts and privacy", "Usuarios y privacidad"), ["users", "privacy", "defaults"]]
@@ -59,6 +59,11 @@ ApplicationWindow {
             notice = words("This tool could not be opened.", "No se pudo abrir esta herramienta.")
     }
 
+    function openTool(tool) {
+        if (!desktopSettings.openTool(tool))
+            notice = words("This tool could not be opened.", "No se pudo abrir esta herramienta.")
+    }
+
     function toggleMaximized() {
         if (screen.visibility === Window.Maximized)
             screen.showNormal()
@@ -81,7 +86,7 @@ ApplicationWindow {
     }
 
     Timer {
-        interval: 2200
+        interval: 5000
         repeat: true
         running: screen.active && screen.selected[0] === "wifi"
         triggeredOnStart: true
@@ -229,9 +234,9 @@ ApplicationWindow {
         radius: screen.visibility === Window.Maximized ? 0 : 26
         border.color: screen.rim
         gradient: Gradient {
-            GradientStop { position: 0; color: screen.dark ? "#f329406d" : "#eac9dfff" }
-            GradientStop { position: .58; color: screen.dark ? "#ed172440" : "#f3e8effb" }
-            GradientStop { position: 1; color: screen.dark ? "#ee30274e" : "#ead9cbef" }
+            GradientStop { position: 0; color: screen.dark ? "#293c62" : "#cfdef5" }
+            GradientStop { position: .58; color: screen.dark ? "#172440" : "#e8effb" }
+            GradientStop { position: 1; color: screen.dark ? "#24213e" : "#e2d9ef" }
         }
     }
 
@@ -394,7 +399,7 @@ ApplicationWindow {
                     }
 
                     Label {
-                        text: "ONE OS 12.0.6"
+                        text: "ONE OS 12.0.7"
                         color: screen.secondary
                         font.pixelSize: 12
                         Layout.leftMargin: 8
@@ -502,6 +507,101 @@ ApplicationWindow {
                             detail: screen.words("Save your files, restore a backup or prepare to reinstall.", "Guarda tus archivos, restaura una copia o prepara la reinstalación.")
                             artwork: "recovery"
                             onClicked: screen.openMaintenance("recovery")
+                        }
+                    }
+
+                    ColumnLayout {
+                        visible: screen.selected[0] === "tools"
+                        Layout.fillWidth: true
+                        spacing: 9
+
+                        Repeater {
+                            model: screen.selected[0] === "tools" ? [
+                                ["diagnostics", "about", "Hardware diagnostics", "Diagnóstico de hardware",
+                                 "Inspect detected devices and export a report.", "Comprueba los dispositivos detectados y exporta un informe."],
+                                ["disks", "backup", "Storage inspection", "Revisión de unidades",
+                                 "Check each drive’s model and capacity.", "Comprueba el modelo y la capacidad de cada unidad."],
+                                ["repair-boot-menu", "recovery", "Repair the boot menu", "Reparar el menú de arranque",
+                                 "Regenerate GRUB from the kernels on this disk.", "Regenera GRUB con los núcleos del disco."],
+                                ["graphics-once", "display", "Test accelerated graphics", "Probar gráficos acelerados",
+                                 "Use acceleration on the next boot. Compatible graphics remain the default.",
+                                 "Usa aceleración en el próximo arranque. El modo compatible sigue siendo el predeterminado."],
+                                ["rollback", "updates", "Undo a desktop update", "Deshacer una actualización del escritorio",
+                                 "Restore the previous verified package.", "Restaura el paquete verificado anterior."],
+                                ["search", "search", "Search One OS", "Buscar en One OS",
+                                 "Find applications, indexed files and settings.", "Busca aplicaciones, archivos indexados y ajustes."],
+                                ["workspaces", "dock", "Workspace applications", "Apps del espacio de trabajo",
+                                 "Save a group to reopen together.", "Guarda un grupo de aplicaciones para abrirlas juntas."],
+                                ["tiles", "display", "Window shortcuts", "Atajos de ventanas",
+                                 "Use the Plasma tiling controls.", "Consulta los controles de mosaico de Plasma."],
+                                ["activity", "about", "System activity", "Actividad del sistema",
+                                 "See apps using CPU, memory and storage.", "Consulta el consumo de CPU, memoria y almacenamiento."],
+                                ["autostart", "power", "Startup applications", "Apps al iniciar sesión",
+                                 "Choose which applications start with your session.", "Elige qué aplicaciones se abren al iniciar sesión."],
+                                ["history", "backup", "File versions", "Versiones de archivos",
+                                 "Track selected files and restore a copy of an earlier version.", "Guarda versiones de archivos elegidos y recupera copias."],
+                                ["games", "app-library", "Game mode", "Modo Juego",
+                                 "Launch an executable with GameMode and an optional performance overlay.", "Abre un juego con GameMode y estadísticas opcionales."],
+                                ["phone", "link", "Connect a phone", "Vincular un móvil",
+                                 "Pair devices and transfer files with KDE Connect.", "Vincula dispositivos y envía archivos con KDE Connect."],
+                                ["scan", "printer", "Scan a document", "Escanear un documento",
+                                 "Open the scanner and combine pages in a PDF.", "Abre el escáner y guarda varias páginas en PDF."],
+                                ["media", "privacy", "Camera and microphone activity", "Actividad de cámara y micrófono",
+                                 "Inspect active on-device PipeWire capture streams.", "Consulta los flujos de captura activos en PipeWire."],
+                                ["lock", "privacy", "Lock screen and contrast", "Bloqueo y contraste",
+                                 "Open lock screen and accessibility controls.", "Abre los controles de bloqueo y accesibilidad."],
+                            ] : []
+
+                            ActionRow {
+                                required property var modelData
+                                artwork: modelData[1]
+                                text: screen.words(modelData[2], modelData[3])
+                                detail: screen.words(modelData[4], modelData[5])
+                                onClicked: screen.openTool(modelData[0])
+                            }
+                        }
+                    }
+
+                    Card {
+                        visible: screen.selected[0] === "touchpad"
+
+                        Label {
+                            text: screen.words("Test clicks and scrolling", "Prueba de clics y desplazamiento")
+                            color: screen.ink
+                            font.pixelSize: 17
+                        }
+
+                        Rectangle {
+                            id: touchTest
+                            property string result: screen.words("Use the touchpad inside this area", "Usa el panel táctil dentro de esta zona")
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 128
+                            color: screen.dark ? "#1c2943" : "#dce8f9"
+                            radius: 12
+                            border.color: screen.rim
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: touchTest.result
+                                color: screen.ink
+                                font.pixelSize: 15
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                                onClicked: function(event) {
+                                    touchTest.result = event.button === Qt.RightButton
+                                        ? screen.words("Right click", "Clic derecho")
+                                        : event.button === Qt.MiddleButton
+                                          ? screen.words("Middle click", "Clic central")
+                                          : screen.words("Left click", "Clic izquierdo")
+                                }
+                                onWheel: function(event) {
+                                    touchTest.result = screen.words("Scroll detected", "Desplazamiento detectado")
+                                    event.accepted = true
+                                }
+                            }
                         }
                     }
 
@@ -747,7 +847,7 @@ ApplicationWindow {
                         onClicked: screen.openModule("kcm_soundtheme")
                     }
                     ActionRow {
-                        visible: !["general", "appearance", "wifi", "privacy"].includes(screen.selected[0])
+                        visible: !["general", "tools", "appearance", "wifi", "privacy"].includes(screen.selected[0])
                         artwork: screen.selected[1]
                         text: screen.words("Open settings", "Abrir ajustes")
                         detail: screen.selected[screen.spanish ? 5 : 4]

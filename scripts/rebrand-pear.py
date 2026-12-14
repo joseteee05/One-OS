@@ -72,7 +72,7 @@ def installed_visual_defaults(root):
     set_values(profile / 'kwinrc', 'Windows', {'Placement': 'Centered'})
     effects = ('macsimize6', 'truely-maximized', 'magiclamp', 'sheet', 'pearos-busywatcher')
     set_values(profile / 'kwinrc', 'Plugins', {name + 'Enabled': 'false' for name in effects})
-    set_values(profile / 'kdeglobals', 'KDE', {'AnimationDurationFactor': '0.65'})
+    set_values(profile / 'kdeglobals', 'KDE', {'AnimationDurationFactor': '0.5'})
     set_values(profile / 'autostart/pearos-notch.desktop', 'Desktop Entry', {'Hidden': 'true'})
 
     layout = profile / 'plasma-org.kde.plasma.desktop-appletsrc'
@@ -117,6 +117,16 @@ def remove_legacy_assistant_popup(root):
     privacy.write_text(source.replace('import QtWebEngine\n', ''))
 
 
+def installer_shortcuts(root):
+    for directory in ('etc/skel/Desktop', 'home/liveuser/Desktop'):
+        for path in (root / directory).glob('*.desktop'):
+            # These are deployment shortcuts in the base image's account skeleton.
+            if path.name in (INSTALL_APP, 'system_install.desktop') or (
+                    path.is_file() and re.search(r'(?im)^(?:Name=.*install.*pear\s*os|Exec=.*(?:calamares|pearOS-installer|system_install))',
+                                                 path.read_text())):
+                path.unlink()
+
+
 def desktop_identity(root, art, logo):
     apps = root / 'usr/share/icons/hicolor/256x256/apps'
     for image in sorted(art.glob('*.png')):
@@ -144,7 +154,7 @@ def desktop_identity(root, art, logo):
         'Keywords': 'system;installation;installer;', 'Exec': INSTALL_COMMAND,
         'Icon': '/usr/share/pixmaps/pearos-logo.png',
     })
-    (root / 'home/liveuser/Desktop/system_install.desktop').unlink(missing_ok=True)
+    installer_shortcuts(root)
     live_config = root / 'home/liveuser/.config'
     set_values(live_config / 'autostart/pearos-notch.desktop', 'Desktop Entry', {'Hidden': 'true'})
 
@@ -269,6 +279,22 @@ def oneos_apps(root):
     for source, target in (('oneos-maintain.sh', 'maintain'), ('oneos-plasma-update-dialog.sh', 'updates-dialog')):
         copy(BRAND / source, library / target)
         (library / target).chmod(0o755)
+    for tool in ('desktop_tools.py', 'file_history.py'):
+        copy(BRAND / 'tools' / tool, library / tool)
+    for unit in ('oneos-file-history.service', 'oneos-file-history.timer',
+                 'oneos-capture-history.service', 'oneos-capture-history.timer'):
+        copy(BRAND / 'tools' / unit, root / 'usr/lib/systemd/user' / unit)
+    system = root / 'usr/lib/systemd/system'
+    copy(BRAND / 'tools/oneos-rollback.service', system / 'oneos-rollback.service')
+    service = system / 'multi-user.target.wants/oneos-rollback.service'
+    service.parent.mkdir(parents=True, exist_ok=True)
+    service.unlink(missing_ok=True)
+    service.symlink_to('../oneos-rollback.service')
+    set_values(applications / 'oneos-search.desktop', 'Desktop Entry', {
+        'Type': 'Application', 'Name': 'One OS Search', 'Name[es]': 'Buscar en One OS',
+        'Exec': '/usr/bin/python3 /usr/lib/oneos/desktop_tools.py search',
+        'Icon': 'system-search', 'Categories': 'Utility;', 'Terminal': 'false',
+    })
     copy(BRAND / 'org.oneos.maintain.policy', root / 'usr/share/polkit-1/actions/org.oneos.maintain.policy')
     for file, name, translated, executable, icon in (
         ('oneos-updates.desktop', 'One OS Updates', 'Actualizaciones de One OS', '/usr/lib/oneos/updates-dialog', 'updates'),
@@ -431,7 +457,9 @@ def configure_installed_boot(root):
     if script.count(recovery_case) != 1:
         raise RuntimeError('Unexpected GRUB entry title logic')
     script = script.replace(recovery_case, '\n\t  accelerated)\n'
-                            '                title="${os}, Linux ${version} (accelerated graphics)" ;;'
+                            '                title="${os}, Linux ${version} (accelerated graphics)" ;;\n'
+                            '\t  oneos-rollback)\n'
+                            '                title="One OS - Restore previous desktop version" ;;'
                             + recovery_case)
     advanced = ('  linux_entry "${OS}" "${version}" advanced ' + chr(92) + '\n'
                 '              "${GRUB_CMDLINE_LINUX} ${GRUB_CMDLINE_LINUX_DEFAULT}"')
@@ -440,7 +468,8 @@ def configure_installed_boot(root):
     strip = " ".join(f"-e 's/ {arg} / /g'" for arg in COMPATIBLE_GRAPHICS)
     script = script.replace(advanced, advanced + '\n' +
                             '  accelerated_args=$(printf " %s " "$GRUB_CMDLINE_LINUX_DEFAULT" | sed ' + strip + ')\n' +
-                            '  linux_entry "${OS}" "${version}" accelerated "${GRUB_CMDLINE_LINUX} ${accelerated_args}"')
+                            '  linux_entry "${OS}" "${version}" accelerated "${GRUB_CMDLINE_LINUX} ${accelerated_args}"\n'
+                            '  linux_entry "${OS}" "${version}" oneos-rollback "${GRUB_CMDLINE_LINUX} ${GRUB_CMDLINE_LINUX_DEFAULT} oneos.rollback"')
     generator.write_text(script)
 
 
@@ -497,6 +526,7 @@ def boot_identity(root, media, logo):
     options = (
         ('install', 'Install One OS (Compatible Graphics)', base + COMPATIBLE_GRAPHICS + QUIET_BOOT),
         ('accelerated', 'Install One OS (Accelerated Graphics)', base + QUIET_BOOT),
+        ('diagnostics', 'One OS - Inspect storage', base + COMPATIBLE_GRAPHICS + QUIET_BOOT + ('oneos.storage-check',)),
     )
     uefi_config = [
         'banner /EFI/BOOT/theme/oneos-banner.png', 'timeout 3', 'silent_menu false',
