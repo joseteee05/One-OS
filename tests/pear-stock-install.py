@@ -418,6 +418,7 @@ def verify_maintenance(tools, directory, disk, iso, firmware, update, *, wireles
             'sha256sum --quiet --check "$p/files.sha256" && '
             'getent passwd oneosqa oneosqa-alt | cmp - "$p/accounts" && '
             'dpkg-query -W -f="${Version}\\n" oneos-desktop-plasma | cmp - "$p/version" && '
+            'grep -Fxq "VERSION_ID=\\"$(cat "$p/version")\\"" /etc/os-release && '
             'if test -f "$p/rollback"; then '
             'grep -qw oneos.rollback /proc/cmdline && systemctl is-active --quiet oneos-rollback.service; '
             'else true; fi && echo "one os data and accounts verified after reboot"'

@@ -279,7 +279,7 @@ def oneos_apps(root):
     for source, target in (('oneos-maintain.sh', 'maintain'), ('oneos-plasma-update-dialog.sh', 'updates-dialog')):
         copy(BRAND / source, library / target)
         (library / target).chmod(0o755)
-    for tool in ('desktop_tools.py', 'file_history.py'):
+    for tool in ('desktop_tools.py', 'file_history.py', 'release_label.py'):
         copy(BRAND / 'tools' / tool, library / tool)
     for unit in ('oneos-file-history.service', 'oneos-file-history.timer',
                  'oneos-capture-history.service', 'oneos-capture-history.timer'):

@@ -37,6 +37,7 @@ class DesktopSettings : public QObject
     Q_PROPERTY(QVariantMap currentNetwork MEMBER m_currentNetwork NOTIFY wifiChanged)
     Q_PROPERTY(QString storageSummary READ storageSummary CONSTANT)
     Q_PROPERTY(double storageUsed READ storageUsed CONSTANT)
+    Q_PROPERTY(QString releaseVersion READ releaseVersion CONSTANT)
 
 public:
     explicit DesktopSettings(const QJsonArray &sections)
@@ -91,6 +92,12 @@ public:
     bool wifiHardwareEnabled() const { return NetworkManager::isWirelessHardwareEnabled(); }
     bool wifiEnabled() const { return NetworkManager::isWirelessEnabled(); }
     bool wifiScanning() const { return m_scans > 0; }
+
+    QString releaseVersion() const
+    {
+        QFile release(QStringLiteral("/etc/oneos-plasma-release"));
+        return release.open(QIODevice::ReadOnly) ? QString::fromUtf8(release.readAll()).trimmed() : QString();
+    }
 
     QString storageSummary() const
     {

@@ -309,12 +309,15 @@ def native(group):
 
 
 def voice(action, value):
+    if action in ('volume', 'brightness') and not 0 <= value <= 100:
+        raise ValueError('Choose an intensity between 0 and 100')
     if action == 'volume':
         command('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', f'{value}%')
     elif action == 'brightness':
-        command('brightnessctl', 'set', f'{value}%')
+        command('brightnessctl', '--class=backlight', 'set', f'{value}%')
     elif action == 'quiet':
-        command('systemd-run', '--user', '--collect', '--quiet', '/usr/bin/python3',
+        command('systemd-run', '--user', '--collect', '--quiet', '--property=Type=notify',
+                '--property=NotifyAccess=all', '--property=TimeoutStartSec=8s', '/usr/bin/python3',
                 str(LIBRARY / 'desktop_tools.py'), 'inhibit', str(value))
     elif action == 'timer':
         if not 1 <= value <= 120:
@@ -353,6 +356,7 @@ def main():
     action = sys.argv[1]
     if action == 'inhibit':
         with quiet_notifications('BIX'):
+            command('systemd-notify', '--ready')
             time.sleep(min(max(int(sys.argv[2]), 1), 3600))
         return
     if action == 'media-record':

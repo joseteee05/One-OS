@@ -71,6 +71,14 @@ Recommends: brightnessctl, gamemode, mangohud, skanpage, plasma-systemmonitor, k
 Description: ONE OS Plasma desktop identity and maintenance
  Native desktop layout, artwork, sounds, recovery and signed update tools.
 ''')
+        postinst = control / 'postinst'
+        postinst.write_text('''#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then
+    /usr/bin/python3 -I /usr/lib/oneos/release_label.py
+fi
+''')
+        postinst.chmod(0o755)
         (control / 'conffiles').write_text('/etc/sddm.conf.d/90-oneos-theme.conf\n')
         subprocess.run(['dpkg-deb', '--root-owner-group', '--build', str(stage), str(output)], check=True)
 

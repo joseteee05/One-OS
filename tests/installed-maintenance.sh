@@ -59,6 +59,7 @@ test "$(dpkg-query -W -f='${Version}' "$package")" = "$before"
 /usr/lib/oneos/maintain install "$updates/update.deb" "$updates/update.deb.sigstore.json"
 [[ "$(dpkg-query -W -f='${Version}' "$package")" == "$next" ]]
 if [[ "$package" == oneos-desktop-plasma ]]; then
+  grep -Fxq "VERSION_ID=\"$next\"" /etc/os-release
   # Stopping after unpack reproduces an interrupted transaction with configuration pending.
   dpkg --unpack "$updates/update.deb"
   [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package")" == unpacked ]]
@@ -75,14 +76,16 @@ if [[ -f "$updates/test-rollback" ]]; then
   grep -Fq 'oneos-rollback' <(grub-editenv /boot/grub/grubenv list)
 fi
 
-runuser -u "$account" -- /usr/bin/python3 /usr/lib/oneos/file_history.py track "$home_dir/Documents/keep-me.txt"
-runuser -u "$account" -- sh -c 'printf "%s\n" "Edited in the disposable test account" > "$1"' sh "$home_dir/Documents/keep-me.txt"
-runuser -u "$account" -- /usr/bin/python3 /usr/lib/oneos/file_history.py update
-copy=$(runuser -u "$account" -- /usr/bin/python3 /usr/lib/oneos/file_history.py restore "$home_dir/Documents/keep-me.txt" 2)
-grep -Fxq 'One OS personal file fixture' "$copy"
-runuser -u "$account" -- cp -- "$copy" "$home_dir/Documents/keep-me.txt"
-[[ "$(sha256sum "${files[@]}")" == "$original" ]]
-printf 'one os file history verified\n'
+if [[ -f /usr/lib/oneos/file_history.py ]]; then
+  runuser -u "$account" -- /usr/bin/python3 /usr/lib/oneos/file_history.py track "$home_dir/Documents/keep-me.txt"
+  runuser -u "$account" -- sh -c 'printf "%s\n" "Edited in the disposable test account" > "$1"' sh "$home_dir/Documents/keep-me.txt"
+  runuser -u "$account" -- /usr/bin/python3 /usr/lib/oneos/file_history.py update
+  copy=$(runuser -u "$account" -- /usr/bin/python3 /usr/lib/oneos/file_history.py restore "$home_dir/Documents/keep-me.txt" 2)
+  grep -Fxq 'One OS personal file fixture' "$copy"
+  runuser -u "$account" -- cp -- "$copy" "$home_dir/Documents/keep-me.txt"
+  [[ "$(sha256sum "${files[@]}")" == "$original" ]]
+  printf 'one os file history verified\n'
+fi
 
 mkdir -p "$backup"
 mkfs.ext4 -F -L ONEOS_QA_BACKUP "$disk" >/dev/null

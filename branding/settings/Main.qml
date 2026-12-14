@@ -413,7 +413,7 @@ ApplicationWindow {
                     }
 
                     Label {
-                        text: "ONE OS 12.0.7"
+                        text: "ONE OS" + (desktopSettings.releaseVersion ? " " + desktopSettings.releaseVersion : "")
                         color: screen.secondary
                         font.pixelSize: 12
                         Layout.leftMargin: 8
