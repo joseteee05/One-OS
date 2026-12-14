@@ -4,13 +4,19 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QImageReader>
+#include <QLinearGradient>
 #include <QLocale>
 #include <QPalette>
+#include <QPainter>
+#include <QPainterPath>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickPaintedItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QRegion>
 #include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
@@ -21,6 +27,62 @@
 #include <NetworkManagerQt/WirelessDevice>
 #include <NetworkManagerQt/WirelessNetwork>
 #include <algorithm>
+
+static const QString wallpaperPath = QStringLiteral("/usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg");
+
+class SettingsBackdrop : public QQuickPaintedItem
+{
+    Q_OBJECT
+    Q_PROPERTY(bool dark MEMBER m_dark NOTIFY appearanceChanged)
+    Q_PROPERTY(qreal strength MEMBER m_strength NOTIFY appearanceChanged)
+    Q_PROPERTY(qreal radius MEMBER m_radius NOTIFY appearanceChanged)
+
+public:
+    explicit SettingsBackdrop(QQuickItem *parent = nullptr) : QQuickPaintedItem(parent)
+    {
+        connect(this, &SettingsBackdrop::appearanceChanged, this, [this] { update(); });
+    }
+
+    void paint(QPainter *painter) override
+    {
+        const QRectF frame = boundingRect().adjusted(.5, .5, -.5, -.5);
+        QPainterPath outline;
+        outline.addRoundedRect(frame, m_radius, m_radius);
+        painter->setRenderHint(QPainter::Antialiasing);
+        QLinearGradient gradient(frame.topLeft(), frame.bottomLeft());
+        gradient.setColorAt(0, QColor(m_dark ? "#293c62" : "#cfdef5"));
+        gradient.setColorAt(.58, QColor(m_dark ? "#172440" : "#e8effb"));
+        gradient.setColorAt(1, QColor(m_dark ? "#24213e" : "#e2d9ef"));
+        painter->fillPath(outline, gradient);
+
+        if (m_strength > 0) {
+            static const QImage wallpaper = [] {
+                QImageReader reader(wallpaperPath);
+                reader.setScaledSize(reader.size().scaled(1024, 1024, Qt::KeepAspectRatio));
+                return reader.read();
+            }();
+            if (!wallpaper.isNull()) {
+                QRectF target(QPointF(), QSizeF(wallpaper.size()).scaled(frame.size(), Qt::KeepAspectRatioByExpanding));
+                target.moveCenter(frame.center());
+                painter->save();
+                painter->setClipPath(outline);
+                painter->setRenderHint(QPainter::SmoothPixmapTransform);
+                painter->setOpacity(m_strength * .48);
+                painter->drawImage(target, wallpaper);
+                painter->restore();
+            }
+        }
+        painter->strokePath(outline, QPen(QColor(m_dark ? "#694f669f" : "#cffbffff")));
+    }
+
+Q_SIGNALS:
+    void appearanceChanged();
+
+private:
+    bool m_dark = true;
+    qreal m_strength = 0;
+    qreal m_radius = 0;
+};
 
 class DesktopSettings : public QObject
 {
@@ -189,6 +251,17 @@ public:
         emit wifiChanged();
     }
 
+    Q_INVOKABLE void setWindowRadius(QQuickWindow *window, qreal radius)
+    {
+        if (radius <= 0) {
+            window->setMask(QRegion());
+            return;
+        }
+        QPainterPath outline;
+        outline.addRoundedRect(QRectF(0, 0, window->width(), window->height()), radius, radius);
+        window->setMask(QRegion(outline.toFillPolygon().toPolygon()));
+    }
+
     Q_INVOKABLE bool openModule(const QString &module)
     {
         return m_modules.contains(module) && QProcess::startDetached(QStringLiteral("/usr/bin/kcmshell6"), {module});
@@ -256,6 +329,7 @@ int main(int argc, char **argv)
     app.setApplicationName(QStringLiteral("One OS Settings"));
     app.setDesktopFileName(QStringLiteral("pearos-systemsettings"));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
+    qmlRegisterType<SettingsBackdrop>("OneOS.Settings", 1, 0, "SettingsBackdrop");
     const auto directory = QStringLiteral("/usr/share/oneos/settings/");
     QFile file(directory + QStringLiteral("sections.json"));
     if (!file.open(QIODevice::ReadOnly)) {
@@ -274,8 +348,9 @@ int main(int argc, char **argv)
         QStringLiteral("file:///usr/share/icons/hicolor/256x256/apps/"));
     engine.rootContext()->setContextProperty(QStringLiteral("browserIconUrl"),
         QStringLiteral("file:///usr/share/pixmaps/com.ione.onebrowser.png"));
-    engine.rootContext()->setContextProperty(QStringLiteral("wallpaperUrl"),
-        QStringLiteral("file:///usr/share/wallpapers/OneOS/contents/images/1920x1080.jpg"));
+    engine.rootContext()->setContextProperty(QStringLiteral("wallpaperUrl"), QUrl::fromLocalFile(wallpaperPath));
+    engine.rootContext()->setContextProperty(QStringLiteral("useTransparentCorners"),
+        app.platformName().startsWith(QStringLiteral("wayland")));
     engine.load(QUrl::fromLocalFile(directory + QStringLiteral("Main.qml")));
     if (engine.rootObjects().isEmpty()) {
         return 1;

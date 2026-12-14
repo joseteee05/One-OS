@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
+import OneOS.Settings 1.0
 
 ApplicationWindow {
     id: screen
@@ -12,7 +13,8 @@ ApplicationWindow {
     minimumHeight: 480
     flags: Qt.Window | Qt.FramelessWindowHint
     visible: true
-    color: dark ? "#172440" : "#e8effb"
+    color: useTransparentCorners ? "transparent" : (dark ? "#172440" : "#e8effb")
+    readonly property real windowRadius: visibility === Window.Windowed ? 22 : 0
 
     readonly property bool spanish: Qt.locale().name.startsWith("es")
     readonly property bool dark: desktopSettings.dark
@@ -76,6 +78,15 @@ ApplicationWindow {
         else
             screen.showMaximized()
     }
+
+    function updateWindowMask() {
+        desktopSettings.setWindowRadius(screen, screen.windowRadius)
+    }
+
+    onWidthChanged: updateWindowMask()
+    onHeightChanged: updateWindowMask()
+    onWindowRadiusChanged: updateWindowMask()
+    Component.onCompleted: updateWindowMask()
 
     onSelectedChanged: notice = ""
     Shortcut {
@@ -235,23 +246,11 @@ ApplicationWindow {
         }
     }
 
-    Rectangle {
+    SettingsBackdrop {
         anchors.fill: parent
-        border.color: screen.rim
-        gradient: Gradient {
-            GradientStop { position: 0; color: screen.dark ? "#293c62" : "#cfdef5" }
-            GradientStop { position: .58; color: screen.dark ? "#172440" : "#e8effb" }
-            GradientStop { position: 1; color: screen.dark ? "#24213e" : "#e2d9ef" }
-        }
-        Image {
-            anchors.fill: parent
-            visible: screen.material > 0
-            opacity: screen.material * .48
-            source: visible ? wallpaperUrl : ""
-            asynchronous: true
-            fillMode: Image.PreserveAspectCrop
-            sourceSize.width: 1024
-        }
+        dark: screen.dark
+        strength: screen.material
+        radius: screen.windowRadius
     }
 
     ColumnLayout {
