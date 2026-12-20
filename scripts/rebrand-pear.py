@@ -358,6 +358,7 @@ def configure_direct_installer(root, logo):
     for filename in ('stylesheet.qss', 'progress.qml', 'chevron.svg'):
         copy(style / filename, branding / filename)
     copy(logo, branding / 'logo.png')
+    copy(logo.with_name('oneos-installer-wordmark.png'), branding / 'wordmark.png')
     displaymanager = calamares / 'modules/displaymanager.conf'
     displaymanager.write_text(displaymanager.read_text().rstrip() +
                               '\ndefaultDesktopEnvironment:\n'

@@ -22,7 +22,7 @@ strings:
 images:
     productLogo: logo.png
     productIcon: logo.png
-    productBanner: logo.png
+    productBanner: wordmark.png
 
 # Calamares requires a style map even when the sidebar is hidden.
 style: {}

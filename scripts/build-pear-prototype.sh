@@ -115,6 +115,10 @@ done
 
 rsvg-convert --output "$work/oneos-logo.png" "$repo/branding/oneos-12-badge.svg"
 rsvg-convert --width=304 --output "$work/oneos-wordmark.png" "$repo/branding/oneos-12-wordmark.svg"
+# The installer has a light surface. Render the same mark with dark lettering.
+printf 'g[fill="#fafafa"] { fill: #182139 !important; }\n' > "$work/installer-wordmark.css"
+rsvg-convert --stylesheet "$work/installer-wordmark.css" --width=304 \
+  --output "$work/oneos-installer-wordmark.png" "$repo/branding/oneos-12-wordmark.svg"
 rsvg-convert --output "$work/oneos-boot.png" "$repo/branding/oneos-12-boot.svg"
 python3 "$repo/scripts/rebrand-pear.py" "$root" "$media" "$vivid" "$work/oneos-logo.png"
 chroot "$root" sha256sum /usr/bin/sudo /usr/bin/bash /usr/bin/sddm /usr/bin/kwin_wayland \
