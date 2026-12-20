@@ -24,5 +24,8 @@ images:
     productIcon: logo.png
     productBanner: logo.png
 
+# Calamares requires a style map even when the sidebar is hidden.
+style: {}
+
 slideshow: progress.qml
 slideshowAPI: 2

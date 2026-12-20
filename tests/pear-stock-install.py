@@ -90,10 +90,14 @@ def open_installer(vm, shortcut, stock):
 
 def boot_to_installer(vm):
     controls = [r'Welcome to the One OS(?: [0-9.]+)?', r'bienvenid[oa].*instalad']
-    result = vm.wait_text([r'Access Denied|Security Violation', *controls], timeout=270,
-                          stage='instalador-automatico')
-    if re.search(r'Access Denied|Security Violation', ' '.join(word['text'] for word in result), re.I):
+    boot_rejected = r'Access Denied|Security Violation'
+    installer_failed = r'No se pudo abrir el instalador|The installer could not start'
+    result = vm.wait_text([boot_rejected, installer_failed, *controls], timeout=270, stage='instalador-automatico')
+    message = ' '.join(word['text'] for word in result)
+    if re.search(boot_rejected, message, re.I):
         raise RuntimeError('UEFI rejected the USB loader')
+    if re.search(installer_failed, message, re.I):
+        raise RuntimeError(f'Calamares did not open: {message}')
 
 
 def next_installer_page(vm, marker, stage):
