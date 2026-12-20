@@ -4,7 +4,7 @@ QWidget {
     font-family: "Noto Sans";
     font-size: 15px;
     selection-background-color: #cbdcff;
-    selection-color: #ffffff;
+    selection-color: #182139;
 }
 
 WelcomePage QLabel#mainText, FinishedPage QLabel#mainText {
@@ -131,7 +131,7 @@ QProgressBar {
 }
 
 QProgressBar::chunk {
-    background-color: #476bc2;
+    background-color: #9db8ec;
     border-radius: 4px;
 }
 
