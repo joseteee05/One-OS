@@ -59,7 +59,7 @@ EOF
   "${apt[@]}" install --yes --no-install-recommends --no-upgrade --no-remove \
     wpasupplicant wireless-regdb iw cups avahi-daemon kclock plasma-discover \
     libkf6kcmutils-bin systemsettings kinfocenter kde-config-screenlocker plasma-firewall ufw \
-    intel-microcode amd64-microcode openbox kdialog brightnessctl gamemode mangohud skanpage plasma-systemmonitor kdeconnect \
+    intel-microcode amd64-microcode openbox feh kdialog brightnessctl gamemode mangohud skanpage plasma-systemmonitor kdeconnect \
     /tmp/oneos-apt/oneos-bix.deb
   "${apt[@]}" clean
 )
@@ -70,7 +70,7 @@ if [[ -s "$work/changed-upstream-packages.txt" ]]; then
   exit 1
 fi
 comm -13 "$work/packages-before.txt" "$work/packages-with-services.txt" > "$out/ADDED-PACKAGES.txt"
-for executable in /usr/bin/openbox /usr/bin/xmessage /usr/bin/xsetroot /usr/sbin/wpa_supplicant /usr/sbin/cupsd /usr/bin/kclock /usr/bin/plasma-discover /usr/bin/oneos-bix /usr/bin/pw-record; do
+for executable in /usr/bin/openbox /usr/bin/feh /usr/bin/xmessage /usr/bin/xsetroot /usr/sbin/wpa_supplicant /usr/sbin/cupsd /usr/bin/kclock /usr/bin/plasma-discover /usr/bin/oneos-bix /usr/bin/pw-record; do
   chroot "$root" test -x "$executable"
 done
 python3 - "$root" "$repo/branding/settings/sections.json" <<'PY'
@@ -125,7 +125,7 @@ chroot "$root" dpkg --install /tmp/oneos-desktop-plasma.deb
 install -Dm644 "$root/tmp/oneos-desktop-plasma.deb" "$root/usr/share/oneos-release/initial-package.deb"
 install -m 0644 "$root/tmp/oneos-desktop-plasma.deb" "$out/oneos-desktop-plasma_${version}_amd64.deb"
 rm "$root/tmp/oneos-desktop-plasma.deb"
-/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$out/oneos-plasma-qa-update.deb" --version 12.0.8
+/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$out/oneos-plasma-qa-update.deb" --version 12.0.9
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' |
   sed -E '/^ii  (one-browser|oneos-desktop-plasma):amd64 /d' | sort > "$work/packages-final.txt"
 cmp "$work/packages-with-services.txt" "$work/packages-final.txt"

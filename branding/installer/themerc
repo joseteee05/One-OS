@@ -1,27 +1,27 @@
 window.active.title.bg: flat solid
-window.active.title.bg.color: #172039
+window.active.title.bg.color: #f6f7fb
 window.inactive.title.bg: flat solid
-window.inactive.title.bg.color: #151d30
+window.inactive.title.bg.color: #eef1f7
 window.active.label.bg: parentrelative
 window.inactive.label.bg: parentrelative
-window.active.label.text.color: #eff3fb
-window.inactive.label.text.color: #b7c3df
+window.active.label.text.color: #182139
+window.inactive.label.text.color: #545f75
 window.label.text.justify: center
 window.active.handle.bg: flat solid
-window.active.handle.bg.color: #172039
+window.active.handle.bg.color: #f6f7fb
 window.inactive.handle.bg: flat solid
-window.inactive.handle.bg.color: #151d30
-window.active.border.color: #405276
-window.inactive.border.color: #3a4869
+window.inactive.handle.bg.color: #eef1f7
+window.active.border.color: #d2daeb
+window.inactive.border.color: #d2daeb
 window.active.button.unpressed.bg: parentrelative
 window.inactive.button.unpressed.bg: parentrelative
-window.active.button.unpressed.image.color: #e2eaff
-window.inactive.button.unpressed.image.color: #9aa8ca
+window.active.button.unpressed.image.color: #3e5078
+window.inactive.button.unpressed.image.color: #59657c
 window.active.button.hover.bg: flat solid
-window.active.button.hover.bg.color: #344673
-window.active.button.hover.image.color: #ffffff
-window.active.client.color: #19233b
-window.inactive.client.color: #19233b
+window.active.button.hover.bg.color: #e4ebfa
+window.active.button.hover.image.color: #18478c
+window.active.client.color: #f6f7fb
+window.inactive.client.color: #f6f7fb
 window.client.padding.width: 0
 window.client.padding.height: 0
 border.width: 1

@@ -11,24 +11,24 @@ Presentation {
 
         Rectangle {
             anchors.fill: parent
-            color: "#19233b"
+            color: "#f6f7fb"
         }
 
         Rectangle {
             anchors.fill: parent
             radius: 16
-            border.color: "#3d5076"
+            border.color: "#d2daeb"
 
             gradient: Gradient {
-                GradientStop { position: 0.0; color: "#243763" }
-                GradientStop { position: 1.0; color: "#111a30" }
+                GradientStop { position: 0.0; color: "#eef4ff" }
+                GradientStop { position: 1.0; color: "#e6eafb" }
             }
 
             Image {
                 anchors.centerIn: parent
-                width: Math.min(parent.width * 0.65, 304)
-                height: parent.height * 0.55
-                source: "wordmark.png"
+                width: Math.min(parent.width * 0.35, parent.height * 0.55, 116)
+                height: width
+                source: "logo.png"
                 fillMode: Image.PreserveAspectFit
             }
         }

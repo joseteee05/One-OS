@@ -7,7 +7,7 @@ windowExpanding: normal
 windowSize: 1060px,570px
 windowPlacement: center
 
-sidebar: widget
+sidebar: none
 navigation: widget
 
 strings:
@@ -22,13 +22,7 @@ strings:
 images:
     productLogo: logo.png
     productIcon: logo.png
-    productBanner: wordmark.png
-
-style:
-    SidebarBackground: "#111a30"
-    SidebarText: "#c5d0e7"
-    SidebarTextCurrent: "#ffffff"
-    SidebarBackgroundCurrent: "#334478"
+    productBanner: logo.png
 
 slideshow: progress.qml
 slideshowAPI: 2

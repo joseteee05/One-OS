@@ -1,20 +1,10 @@
 QWidget {
-    background-color: #19233b;
-    color: #eef3ff;
+    background-color: #f6f7fb;
+    color: #182139;
     font-family: "Noto Sans";
     font-size: 15px;
-    selection-background-color: #849eff;
-    selection-color: #111a30;
-}
-
-#sidebarApp {
-    background-color: #111a30;
-    border-right: 1px solid #344463;
-}
-
-#sidebarApp QAbstractItemView, #sidebarApp #qt_scrollarea_viewport, #logoApp {
-    background-color: #111a30;
-    border: 0;
+    selection-background-color: #cbdcff;
+    selection-color: #ffffff;
 }
 
 WelcomePage QLabel#mainText, FinishedPage QLabel#mainText {
@@ -23,9 +13,9 @@ WelcomePage QLabel#mainText, FinishedPage QLabel#mainText {
 }
 
 QLineEdit, QComboBox, QSpinBox, QAbstractItemView, QPlainTextEdit, QTextEdit, QTextBrowser {
-    background-color: #111a30;
-    border: 1px solid #526382;
-    border-radius: 7px;
+    background-color: #ffffff;
+    border: 1px solid #ccd4e5;
+    border-radius: 9px;
 }
 
 QLineEdit, QComboBox, QSpinBox {
@@ -34,12 +24,12 @@ QLineEdit, QComboBox, QSpinBox {
 }
 
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QAbstractItemView:focus {
-    border-color: #a4baff;
+    border-color: #3e63b8;
 }
 
 QComboBox::drop-down {
-    width: 23px;
-    border-left: 1px solid #526382;
+    width: 28px;
+    border: 0;
 }
 
 QComboBox::down-arrow {
@@ -49,22 +39,22 @@ QComboBox::down-arrow {
 }
 
 QAbstractItemView {
-    alternate-background-color: #1b2843;
+    alternate-background-color: #f6f8fd;
 }
 
 /* Partition choices use a scroll area's base palette. */
 #m_itemsScrollArea, #m_itemsScrollArea #qt_scrollarea_viewport, #scrollAreaWidgetContents,
 #summaryItemBody {
-    background-color: #202c46;
+    background-color: #eef2fa;
 }
 
 #m_itemsScrollArea {
-    border: 1px solid #405274;
-    border-radius: 8px;
+    border: 1px solid #d2daeb;
+    border-radius: 10px;
 }
 
 BootInfoWidget, DeviceInfoWidget, BootInfoWidget QLabel, DeviceInfoWidget QLabel {
-    background-color: #263757;
+    background-color: #e7edf8;
 }
 
 /* Calamares paints this diagram's labels with fixed dark colors. */
@@ -73,31 +63,31 @@ PartitionLabelsView {
 }
 
 QHeaderView::section {
-    background-color: #273655;
-    color: #eef3ff;
+    background-color: #e7edf8;
+    color: #182139;
     border: 0;
     padding: 5px 8px;
 }
 
 QPushButton, QToolButton {
-    background-color: #283756;
-    border: 1px solid #526382;
-    border-radius: 8px;
+    background-color: #ffffff;
+    border: 1px solid #ccd4e5;
+    border-radius: 10px;
     min-height: 22px;
     padding: 6px 12px;
 }
 
 QPushButton:hover, QToolButton:hover {
-    background-color: #344875;
+    background-color: #e9effb;
 }
 
 QPushButton:pressed, QToolButton:pressed {
-    background-color: #202e4c;
+    background-color: #dce7fa;
 }
 
 QPushButton:focus, QToolButton:focus, QCheckBox:focus, QRadioButton:focus {
     outline: none;
-    border: 1px solid #b5c5ff;
+    border: 1px solid #3e63b8;
 }
 
 QPushButton#view-button-back, QPushButton#view-button-next, QPushButton#view-button-cancel {
@@ -107,18 +97,18 @@ QPushButton#view-button-back, QPushButton#view-button-next, QPushButton#view-but
 }
 
 QPushButton#view-button-next:enabled, QPushButton:default:enabled {
-    background-color: #a4b8ff;
-    border-color: #b7c8ff;
-    color: #121b33;
+    background-color: #2854a2;
+    border-color: #2854a2;
+    color: #ffffff;
     font-weight: 600;
 }
 
 QPushButton#view-button-next:hover, QPushButton:default:hover {
-    background-color: #beccff;
+    background-color: #315eb2;
 }
 
 QPushButton#view-button-next:pressed, QPushButton:default:pressed {
-    background-color: #839cf5;
+    background-color: #1d448b;
 }
 
 QPushButton#view-button-next:focus, QPushButton:default:focus {
@@ -126,27 +116,27 @@ QPushButton#view-button-next:focus, QPushButton:default:focus {
 }
 
 QPushButton:disabled, QToolButton:disabled {
-    background-color: #202b42;
-    border-color: #3b4860;
-    color: #8290aa;
+    background-color: #e9eef6;
+    border-color: #dbe2ef;
+    color: #59657c;
 }
 
 QProgressBar {
-    background-color: #111a30;
-    color: #ffffff;
-    border: 1px solid #526382;
+    background-color: #ffffff;
+    color: #182139;
+    border: 1px solid #ccd4e5;
     border-radius: 5px;
     min-height: 14px;
     text-align: center;
 }
 
 QProgressBar::chunk {
-    background-color: #566ec9;
+    background-color: #476bc2;
     border-radius: 4px;
 }
 
 QToolTip {
-    background-color: #111a30;
-    border: 1px solid #526382;
+    background-color: #ffffff;
+    border: 1px solid #ccd4e5;
     padding: 5px;
 }
