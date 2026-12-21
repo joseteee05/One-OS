@@ -129,7 +129,7 @@ chroot "$root" dpkg --install /tmp/oneos-desktop-plasma.deb
 install -Dm644 "$root/tmp/oneos-desktop-plasma.deb" "$root/usr/share/oneos-release/initial-package.deb"
 install -m 0644 "$root/tmp/oneos-desktop-plasma.deb" "$out/oneos-desktop-plasma_${version}_amd64.deb"
 rm "$root/tmp/oneos-desktop-plasma.deb"
-/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$out/oneos-plasma-qa-update.deb" --version 12.0.9
+/usr/bin/python3 "$repo/scripts/package-oneos-plasma.py" "$root" "$out/oneos-plasma-qa-update.deb" --version 12.0.10
 chroot "$root" dpkg-query -W -f='${db:Status-Abbrev} ${Package}:${Architecture} ${Version}\n' |
   sed -E '/^ii  (one-browser|oneos-desktop-plasma):amd64 /d' | sort > "$work/packages-final.txt"
 cmp "$work/packages-with-services.txt" "$work/packages-final.txt"

@@ -89,7 +89,8 @@ def open_installer(vm, shortcut, stock):
 
 
 def boot_to_installer(vm):
-    controls = [r'Welcome to the One OS(?: [0-9.]+)?', r'bienvenid[oa].*instalad']
+    controls = [r'Choose the language for setup', r'Selecciona el idioma de la instalaci[oó]n',
+                r'Welcome to the One OS(?: [0-9.]+)?', r'bienvenid[oa].*instalad']
     boot_rejected = r'Access Denied|Security Violation'
     installer_failed = r'No se pudo abrir el instalador|The installer could not start'
     result = vm.wait_text([boot_rejected, installer_failed, *controls], timeout=270, stage='instalador-automatico')
@@ -101,18 +102,10 @@ def boot_to_installer(vm):
 
 
 def next_installer_page(vm, marker, stage):
-    # Click the primary button in the centered 1280x800 installer.
-    # A click is harmless while requirements are still enabling the button.
-    width, height = vm.size
-    for attempt in range(3):
-        vm.click(width * .75, height * .83)
-        vm.move(15, 35)
-        try:
-            vm.wait_text([marker], timeout=16, stage=stage)
-            return
-        except RuntimeError:
-            if attempt == 2:
-                raise
+    control = r'^\W*(?:Continue|Next)\W*$'
+    vm.click_text(control, f'{stage}-continue', timeout=45, region=(.62, .72, .92, .95), psm=11)
+    vm.move(15, 35)
+    vm.wait_text([marker], timeout=35, stage=stage)
 
 
 def enter_installer_account(vm, account, password):
@@ -146,7 +139,11 @@ def install(vm, account, password, *, stock=False):
         enter_installer_account(vm, account, password)
         next_installer_page(vm, r'This is an overview of what will happen', 'installer-summary')
         vm.wait_text([r'Erase disk.*vda'], timeout=20, stage='installer-summary-disk')
-    vm.key('alt', 'i')
+    if stock:
+        vm.key('alt', 'i')
+    else:
+        vm.click_text(r'^\W*Install\W*$', 'installer-start-install', timeout=35,
+                      region=(.62, .72, .92, .95), psm=11)
     confirmation_warning = r'You will not be able to undo these changes'
     confirmation = vm.wait_text([confirmation_warning, r'^Install Now$', r'Toggle log', r'Filling up filesystems',
                                  r'The rest of the installation is automated', r'All done'],

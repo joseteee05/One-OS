@@ -11,6 +11,7 @@
   </keyboard>
   <applications>
     <application class="calamares" type="normal">
+      <decor>no</decor>
       <position force="yes"><x>center</x><y>center</y></position>
       <focus>yes</focus>
     </application>

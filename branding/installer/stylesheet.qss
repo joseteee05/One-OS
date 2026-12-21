@@ -7,7 +7,7 @@ QWidget {
     selection-color: #182139;
 }
 
-WelcomePage QLabel#mainText, FinishedPage QLabel#mainText {
+FinishedPage QLabel#mainText {
     font-size: 16px;
     font-weight: 600;
 }
@@ -42,10 +42,18 @@ QAbstractItemView {
     alternate-background-color: #f6f8fd;
 }
 
+QStackedWidget#viewManagerStack {
+    padding: 0 24px 12px 24px;
+}
+
+QListView::item, QTreeView::item {
+    min-height: 25px;
+}
+
 /* Partition choices use a scroll area's base palette. */
 #m_itemsScrollArea, #m_itemsScrollArea #qt_scrollarea_viewport, #scrollAreaWidgetContents,
 #summaryItemBody {
-    background-color: #eef2fa;
+    background-color: #ffffff;
 }
 
 #m_itemsScrollArea {
@@ -54,7 +62,7 @@ QAbstractItemView {
 }
 
 BootInfoWidget, DeviceInfoWidget, BootInfoWidget QLabel, DeviceInfoWidget QLabel {
-    background-color: #e7edf8;
+    background-color: #f6f7fb;
 }
 
 /* Calamares paints this diagram's labels with fixed dark colors. */
@@ -63,7 +71,7 @@ PartitionLabelsView {
 }
 
 QHeaderView::section {
-    background-color: #e7edf8;
+    background-color: #f6f7fb;
     color: #182139;
     border: 0;
     padding: 5px 8px;
@@ -90,29 +98,11 @@ QPushButton:focus, QToolButton:focus, QCheckBox:focus, QRadioButton:focus {
     border: 1px solid #3e63b8;
 }
 
-QPushButton#view-button-back, QPushButton#view-button-next, QPushButton#view-button-cancel {
-    min-width: 90px;
-    min-height: 24px;
-    margin: 4px 5px 8px 0;
-}
-
-QPushButton#view-button-next:enabled, QPushButton:default:enabled {
-    background-color: #2854a2;
-    border-color: #2854a2;
+QPushButton:default:enabled {
+    background-color: #244da7;
+    border-color: #244da7;
     color: #ffffff;
     font-weight: 600;
-}
-
-QPushButton#view-button-next:hover, QPushButton:default:hover {
-    background-color: #315eb2;
-}
-
-QPushButton#view-button-next:pressed, QPushButton:default:pressed {
-    background-color: #1d448b;
-}
-
-QPushButton#view-button-next:focus, QPushButton:default:focus {
-    border-color: #ffffff;
 }
 
 QPushButton:disabled, QToolButton:disabled {

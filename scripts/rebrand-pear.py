@@ -355,8 +355,12 @@ def configure_direct_installer(root, logo):
     branding = calamares / 'branding/oneos'
     copy(style / 'branding.desc', branding / 'branding.desc')
     replace_text(branding / 'branding.desc', lambda text: text.replace('@VERSION@', VERSION))
-    for filename in ('stylesheet.qss', 'progress.qml', 'chevron.svg'):
+    for filename in ('stylesheet.qss', 'chevron.svg'):
         copy(style / filename, branding / filename)
+    for component in style.glob('*.qml'):
+        copy(component, branding / component.name)
+    for name in ('language', 'keyboard', 'disks', 'users', 'tasks'):
+        copy(BRAND / 'icons' / f'{name}.png', branding / f'{name}.png')
     copy(logo, branding / 'logo.png')
     copy(logo.with_name('oneos-installer-wordmark.png'), branding / 'wordmark.png')
     displaymanager = calamares / 'modules/displaymanager.conf'
@@ -365,6 +369,18 @@ def configure_direct_installer(root, logo):
                               '    executable: startplasma-wayland\n'
                               '    desktopFile: plasma\n')
     text = settings.read_text()
+    if text.count('  - welcome\n') != 1:
+        raise RuntimeError('Unexpected welcome page in the pinned Calamares sequence')
+    library = root / 'usr/lib'
+    welcome_plugin = 'calamares/modules/welcomeq/libcalamares_viewmodule_welcomeq.so'
+    if not (library / welcome_plugin).is_file() and not any(library.glob(f'*/{welcome_plugin}')):
+        raise RuntimeError('The pinned Calamares installation is missing its native QML welcome module')
+    welcome_config = calamares / 'modules/welcome.conf'
+    if not welcome_config.is_file():
+        welcome_config = root / 'usr/share/calamares/modules/welcome.conf'
+    welcome = welcome_config.read_text()
+    (calamares / 'modules/welcomeq.conf').write_text(welcome.rstrip() + '\nqmlSearch: branding\n')
+    text = text.replace('  - welcome\n', '  - welcomeq\n')
     text, count = re.subn(r'(?ms)^instances:\n.*?(?=^sequence:)', '''instances:
 - id: oneos-prepare
   module: shellprocess

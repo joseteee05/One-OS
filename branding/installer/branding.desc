@@ -4,11 +4,11 @@ componentName: oneos
 welcomeStyleCalamares: false
 
 windowExpanding: normal
-windowSize: 1060px,570px
+windowSize: 940px,600px
 windowPlacement: center
 
-sidebar: none
-navigation: widget
+sidebar: "qml,top"
+navigation: "qml,bottom"
 
 strings:
     productName: One OS
@@ -24,7 +24,7 @@ images:
     productIcon: logo.png
     productBanner: wordmark.png
 
-# Calamares requires a style map even when the sidebar is hidden.
+# Calamares requires a style map for the branding component.
 style: {}
 
 slideshow: progress.qml
