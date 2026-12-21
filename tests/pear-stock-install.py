@@ -101,18 +101,33 @@ def boot_to_installer(vm):
         raise RuntimeError(f'Calamares did not open: {message}')
 
 
-def next_installer_page(vm, marker, stage):
-    control = r'^\W*(?:Continue|Next)\W*$'
-    # Requirements are checked asynchronously, and the footer is visible before Continue is enabled.
-    for attempt in range(3):
-        vm.click_text(control, f'{stage}-continue', timeout=45, region=(.62, .72, .92, .95), psm=11)
-        vm.move(15, 35)
-        try:
-            vm.wait_text([marker], timeout=16, stage=stage)
+def click_installer_primary(vm, stage):
+    # The enabled action is blue in both installer revisions. The test only
+    # clicks an enabled control, and does not rely on OCR of white-on-blue text.
+    button_colors = {(36, 77, 167), (49, 94, 188), (40, 84, 162), (49, 94, 178)}
+    deadline = time.monotonic() + 55
+    vm.move(15, 35)
+    while time.monotonic() < deadline:
+        vm.command('screendump', filename=str(vm.image))
+        with Image.open(vm.image) as screen:
+            width, height = screen.size
+            pixels = screen.convert('RGB')
+            row = round(height * .835)
+            line = range(round(width * .69), round(width * .90), 3)
+            matches = [x for x in line if pixels.getpixel((x, row)) in button_colors]
+        if len(matches) >= 8:
+            vm.click((matches[0] + matches[-1]) / 2, row)
+            vm.move(15, 35)
             return
-        except RuntimeError:
-            if attempt == 2:
-                raise
+        time.sleep(1)
+    with Image.open(vm.image) as screen:
+        screen.save(vm.image.with_name(f'{stage}-primary-timeout.png'))
+    raise RuntimeError(f'{stage}: the installer action did not become available')
+
+
+def next_installer_page(vm, marker, stage):
+    click_installer_primary(vm, stage)
+    vm.wait_text([marker], timeout=35, stage=stage)
 
 
 def enter_installer_account(vm, account, password):
@@ -149,8 +164,7 @@ def install(vm, account, password, *, stock=False):
     if stock:
         vm.key('alt', 'i')
     else:
-        vm.click_text(r'^\W*Install\W*$', 'installer-start-install', timeout=35,
-                      region=(.62, .72, .92, .95), psm=11)
+        click_installer_primary(vm, 'installer-start-install')
     confirmation_warning = r'You will not be able to undo these changes'
     confirmation = vm.wait_text([confirmation_warning, r'^Install Now$', r'Toggle log', r'Filling up filesystems',
                                  r'The rest of the installation is automated', r'All done'],
