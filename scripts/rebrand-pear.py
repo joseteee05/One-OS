@@ -2,6 +2,7 @@
 """Apply One OS artwork and visible labels to the stock Goldwing desktop."""
 
 import argparse
+import gettext
 import json
 from pathlib import Path
 import re
@@ -332,6 +333,27 @@ def oneos_apps(root):
     (root / 'etc/oneos-plasma-release').write_text(VERSION + '\n')
 
 
+def write_installer_country_catalog(root, destination):
+    countries = json.loads((root / 'usr/share/iso-codes/json/iso_3166-1.json').read_text())['3166-1']
+    spanish = gettext.translation('iso_3166-1', localedir=root / 'usr/share/locale', languages=['es'], fallback=True)
+    zones = {}
+    for line in (root / 'usr/share/zoneinfo/zone.tab').read_text().splitlines():
+        if line and not line.startswith('#'):
+            country, _, timezone, *_ = line.split('\t')
+            zones.setdefault(country, []).append(timezone)
+    entries = []
+    for country in countries:
+        code = country['alpha_2']
+        if code in zones:
+            name = country.get('common_name', country['name'])
+            translated = spanish.gettext(name)
+            if translated == name:
+                translated = spanish.gettext(country['name'])
+            entries.append([code, name, translated, zones[code]])
+    destination.write_text('import QtQuick\nQtObject { readonly property var entries: ' +
+                           json.dumps(entries, ensure_ascii=False) + ' }\n')
+
+
 def configure_direct_installer(root, logo):
     packages = root / 'usr/share/oneos/installer'
     session = root / 'usr/local/bin/oneos-installer-session'
@@ -361,6 +383,7 @@ def configure_direct_installer(root, logo):
         copy(component, branding / component.name)
     for name in ('language', 'keyboard', 'disks', 'users', 'tasks'):
         copy(BRAND / 'icons' / f'{name}.png', branding / f'{name}.png')
+    write_installer_country_catalog(root, branding / 'CountryCatalog.qml')
     copy(logo, branding / 'logo.png')
     copy(logo.with_name('oneos-installer-wordmark.png'), branding / 'wordmark.png')
     displaymanager = calamares / 'modules/displaymanager.conf'
@@ -372,15 +395,17 @@ def configure_direct_installer(root, logo):
     if text.count('  - welcome\n') != 1:
         raise RuntimeError('Unexpected welcome page in the pinned Calamares sequence')
     library = root / 'usr/lib'
-    welcome_plugin = 'calamares/modules/welcomeq/libcalamares_viewmodule_welcomeq.so'
-    if not (library / welcome_plugin).is_file() and not any(library.glob(f'*/{welcome_plugin}')):
-        raise RuntimeError('The pinned Calamares installation is missing its native QML welcome module')
-    welcome_config = calamares / 'modules/welcome.conf'
-    if not welcome_config.is_file():
-        welcome_config = root / 'usr/share/calamares/modules/welcome.conf'
-    welcome = welcome_config.read_text()
-    (calamares / 'modules/welcomeq.conf').write_text(welcome.rstrip() + '\nqmlSearch: branding\n')
-    text = text.replace('  - welcome\n', '  - welcomeq\n')
+    for module in ('welcome', 'locale', 'users'):
+        plugin = f'calamares/modules/{module}q/libcalamares_viewmodule_{module}q.so'
+        if not (library / plugin).is_file() and not any(library.glob(f'*/{plugin}')):
+            raise RuntimeError(f'The pinned Calamares installation is missing its native {module}q module')
+    for module in ('welcome', 'locale'):
+        config = calamares / f'modules/{module}.conf'
+        if not config.is_file():
+            config = root / f'usr/share/calamares/modules/{module}.conf'
+        options = config.read_text().rstrip() if config.is_file() else '---'
+        (calamares / f'modules/{module}q.conf').write_text(options + '\nqmlSearch: branding\n')
+    text = text.replace('  - welcome\n', '  - welcomeq\n').replace('  - locale\n', '  - localeq\n')
     text, count = re.subn(r'(?ms)^instances:\n.*?(?=^sequence:)', '''instances:
 - id: oneos-prepare
   module: shellprocess
@@ -392,8 +417,8 @@ def configure_direct_installer(root, logo):
 ''', text)
     if count != 1 or text.count('  - shellprocess@pearosautouser\n') != 1:
         raise RuntimeError('Unexpected Calamares setup sequence in the pinned base')
-    text = text.replace('  - partition\n  - summary', '  - partition\n  - users\n  - summary')
-    text = text.replace('  - shellprocess@pearosautouser\n', '  - shellprocess@oneos-prepare\n  - users\n')
+    text = text.replace('  - partition\n  - summary', '  - partition\n  - usersq\n  - summary')
+    text = text.replace('  - shellprocess@pearosautouser\n', '  - shellprocess@oneos-prepare\n  - usersq\n')
     text = text.replace('  - umount\n', '  - shellprocess@oneos-verify\n  - umount\n')
     text = text.replace('branding: pearOS', 'branding: oneos')
     text = text.replace('prompt-install: false', 'prompt-install: true')
@@ -404,7 +429,8 @@ def configure_direct_installer(root, logo):
             f"script:\n    - command: '/usr/local/lib/oneos/installer-target {phase} \"${{ROOT}}\"'\n"
         )
     (calamares / 'modules/shellprocess-pearos-autouser.conf').unlink(missing_ok=True)
-    (calamares / 'modules/users.conf').write_text('''---
+    (calamares / 'modules/usersq.conf').write_text('''---
+qmlSearch: branding
 setRootPassword: false
 doAutologin: false
 sudoersGroup: sudo

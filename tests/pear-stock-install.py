@@ -101,7 +101,7 @@ def boot_to_installer(vm):
         raise RuntimeError(f'Calamares did not open: {message}')
 
 
-def installer_primary_position(vm, stage):
+def installer_primary_position(vm, stage, *, bounds=(.69, .74, .90, .97)):
     # The enabled action is blue in both installer revisions. The test only
     # clicks an enabled control, and does not rely on OCR of white-on-blue text.
     button_colors = {(36, 77, 167), (49, 94, 188), (40, 84, 162), (49, 94, 178)}
@@ -112,9 +112,10 @@ def installer_primary_position(vm, stage):
         with Image.open(vm.image) as screen:
             width, height = screen.size
             pixels = screen.convert('RGB')
-            columns = range(round(width * .69), round(width * .90), 3)
+            left, top, right, bottom = bounds
+            columns = range(round(width * left), round(width * right), 3)
             # Some Calamares pages expand the window and move the footer down.
-            for row in range(round(height * .97), round(height * .74), -4):
+            for row in range(round(height * bottom), round(height * top), -4):
                 matches = [x for x in columns if pixels.getpixel((x, row)) in button_colors]
                 if len(matches) >= 8:
                     return (matches[0] + matches[-1]) / 2, row
@@ -161,7 +162,7 @@ def install(vm, account, password, *, stock=False):
         vm.key('alt', 'n')
         vm.wait_text([r'Erase disk.*vda', r'Installation Summary'], timeout=70, stage='installer-summary')
     else:
-        next_installer_page(vm, r'What is your name|What name do you want to use', 'installer-account')
+        next_installer_page(vm, r'What is your name|What name do you want to use|Create your account', 'installer-account')
         enter_installer_account(vm, account, password)
         next_installer_page(vm, r'This is an overview of what will happen', 'installer-summary')
         vm.wait_text([r'Erase disk.*vda'], timeout=20, stage='installer-summary-disk')
@@ -174,10 +175,12 @@ def install(vm, account, password, *, stock=False):
                                  r'The rest of the installation is automated', r'All done'],
                                 timeout=120, stage='installer-confirm')
     confirmation_text = ' '.join(row['text'] for row in confirmation)
-    if re.search(confirmation_warning, confirmation_text, re.I):
-        vm.key('alt', 'i')
-    elif confirmation_text.lower() == 'install now':
-        vm.click_text(r'^Install Now$', 'installer-confirm-erase')
+    if re.search(confirmation_warning, confirmation_text, re.I) or confirmation_text.lower() == 'install now':
+        if stock:
+            vm.key('alt', 'i')
+        else:
+            vm.click(*installer_primary_position(vm, 'installer-confirm-erase', bounds=(.45, .54, .69, .67)))
+            vm.move(15, 35)
     if not stock:
         vm.wait_text([r'Toggle log|Show log|Filling up filesystems|The rest of the installation is automated'],
                      timeout=60, stage='installer-progress')

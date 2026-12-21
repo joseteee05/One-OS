@@ -14,7 +14,8 @@ Rectangle {
             required property string display
 
             anchors.fill: parent
-            visible: index > 0 && index === ViewManager.currentStepIndex
+            // The language, country and account pages have their own heading.
+            visible: index > 1 && index !== 4 && index === ViewManager.currentStepIndex
 
             readonly property var icons: ["logo.png", "language.png", "keyboard.png",
                                            "disks.png", "users.png", "tasks.png",
