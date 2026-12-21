@@ -46,7 +46,14 @@ accounts_before=$(getent passwd "$account" "$second_account")
 # binary continues to pin the canonical GitHub workflow.
 if [[ -f "$updates/preview-identity.txt" ]]; then
   read -r identity < "$updates/preview-identity.txt"
-  [[ "$identity" == https://github.com/joseteee05/One-OS/.github/workflows/pear-prototype.yml@refs/heads/one-os-bix-interface ]]
+  case "$identity" in
+    https://github.com/joseteee05/One-OS/.github/workflows/pear-prototype.yml@refs/heads/one-os-bix-interface|    https://github.com/joseteee05/One-OS/.github/workflows/pear-prototype.yml@refs/heads/one-os-installer-12.0.9)
+      ;;
+    *)
+      printf 'Unexpected workflow identity in the disposable update fixture: %s\n' "$identity" >&2
+      exit 1
+      ;;
+  esac
   sed -i "s|^PLASMA_IDENTITY = .*|PLASMA_IDENTITY = '$identity'|" /usr/lib/oneos/one_updates.py
 fi
 cp "$updates/update.deb" /tmp/oneos-update-corrupted.deb
