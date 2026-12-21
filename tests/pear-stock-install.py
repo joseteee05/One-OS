@@ -103,9 +103,16 @@ def boot_to_installer(vm):
 
 def next_installer_page(vm, marker, stage):
     control = r'^\W*(?:Continue|Next)\W*$'
-    vm.click_text(control, f'{stage}-continue', timeout=45, region=(.62, .72, .92, .95), psm=11)
-    vm.move(15, 35)
-    vm.wait_text([marker], timeout=35, stage=stage)
+    # Requirements are checked asynchronously, and the footer is visible before Continue is enabled.
+    for attempt in range(3):
+        vm.click_text(control, f'{stage}-continue', timeout=45, region=(.62, .72, .92, .95), psm=11)
+        vm.move(15, 35)
+        try:
+            vm.wait_text([marker], timeout=16, stage=stage)
+            return
+        except RuntimeError:
+            if attempt == 2:
+                raise
 
 
 def enter_installer_account(vm, account, password):
