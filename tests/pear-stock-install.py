@@ -101,7 +101,7 @@ def boot_to_installer(vm):
         raise RuntimeError(f'Calamares did not open: {message}')
 
 
-def click_installer_primary(vm, stage):
+def installer_primary_position(vm, stage):
     # The enabled action is blue in both installer revisions. The test only
     # clicks an enabled control, and does not rely on OCR of white-on-blue text.
     button_colors = {(36, 77, 167), (49, 94, 188), (40, 84, 162), (49, 94, 178)}
@@ -112,17 +112,21 @@ def click_installer_primary(vm, stage):
         with Image.open(vm.image) as screen:
             width, height = screen.size
             pixels = screen.convert('RGB')
-            row = round(height * .835)
-            line = range(round(width * .69), round(width * .90), 3)
-            matches = [x for x in line if pixels.getpixel((x, row)) in button_colors]
-        if len(matches) >= 8:
-            vm.click((matches[0] + matches[-1]) / 2, row)
-            vm.move(15, 35)
-            return
+            columns = range(round(width * .69), round(width * .90), 3)
+            # Some Calamares pages expand the window and move the footer down.
+            for row in range(round(height * .97), round(height * .74), -4):
+                matches = [x for x in columns if pixels.getpixel((x, row)) in button_colors]
+                if len(matches) >= 8:
+                    return (matches[0] + matches[-1]) / 2, row
         time.sleep(1)
     with Image.open(vm.image) as screen:
         screen.save(vm.image.with_name(f'{stage}-primary-timeout.png'))
     raise RuntimeError(f'{stage}: the installer action did not become available')
+
+
+def click_installer_primary(vm, stage):
+    vm.click(*installer_primary_position(vm, stage))
+    vm.move(15, 35)
 
 
 def next_installer_page(vm, marker, stage):
